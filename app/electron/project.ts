@@ -371,7 +371,7 @@ function clipTitle(t: string) { const one = t.replace(/\s+/g, " ").trim(); retur
 /** Database errors in words an analyst can act on. The original stays at the end for searching. */
 function friendly(e: string, kind: DbKind) {
   const server = kind === "postgres" ? "PostgreSQL" : kind === "mysql" ? "MySQL" : "";
-  if (/connection refused|could not connect|can't connect|Connection refused/i.test(e)) return `Nothing answered at that host and port. Is the ${server} server running, and reachable from this Mac?`;
+  if (/connection refused|could not connect|can't connect|Connection refused/i.test(e)) return `Nothing answered at that host and port. Is the ${server} server running, and reachable from this computer?`;
   if (/password authentication failed|Access denied/i.test(e)) return "The server turned down that user name or password.";
   if (/database ".*" does not exist|Unknown database/i.test(e)) return "The server is there, but it has no database with that name.";
   if (/could not translate host name|nodename nor servname|Unknown MySQL server host/i.test(e)) return "That host name couldn't be found. Check for a typo, or a VPN you need to be on.";

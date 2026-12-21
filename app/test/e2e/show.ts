@@ -1,4 +1,4 @@
-import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron } from "../lib.ts";
+import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron, MOD } from "../lib.ts";
 // Showcase: plots that follow the theme, in dark and light.
 import { cpSync, rmSync, mkdirSync } from "node:fs";
 const P = S + "/growth-panel", U = S + "/lathe-userdata-show";
@@ -10,7 +10,7 @@ let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(
 const run = async (lang: string, code: string, n: number) => {
   await w.locator(".seg.mini button", { hasText: lang }).click();
   await w.locator(".composer textarea").fill(code);
-  await w.keyboard.press("Meta+Enter");
+  await w.keyboard.press(`${MOD}+Enter`);
   await w.waitForFunction((k: number) => document.querySelectorAll(".card.done, .card.error").length >= k, n, { timeout: 60000 });
 };
 try {

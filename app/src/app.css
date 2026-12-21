@@ -53,7 +53,7 @@ kbd { font: 10.5px var(--mono); }
 .link-b:hover { color: var(--text); }
 
 /* ---------- title bar ---------- */
-.titlebar { height: 44px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 84px; border-bottom: 1px solid var(--line); background: var(--side); -webkit-app-region: drag; }
+.titlebar { height: 44px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 150px 0 10px; border-bottom: 1px solid var(--line); background: var(--side); -webkit-app-region: drag; }
 .titlebar button, .titlebar input, .titlebar .menu { -webkit-app-region: no-drag; }
 .tb-toggle.on { color: var(--text2); }
 .crumb { display: flex; align-items: center; gap: 7px; padding: 4px 8px; border-radius: 7px; color: var(--text2); margin-left: 4px; }
@@ -184,10 +184,11 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 
 .card { border: 1px solid var(--line); border-radius: 11px; background: var(--raised); overflow: hidden; transition: border-color .15s; }
 .card:hover { border-color: var(--line2); }
-.card-h { display: flex; align-items: center; gap: 9px; padding: 0 12px; min-height: 38px; }
+.card-h { display: flex; align-items: center; gap: 9px; padding: 0 16px; min-height: 38px; }
+.card-h .tag { width: 44px; }
 .card-h > * { flex: none; }
 .n { font: 500 11px var(--mono); color: var(--text3); min-width: 14px; text-align: right; font-variant-numeric: tabular-nums; }
-.card-t { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto !important; min-width: 0; }
+.card-t { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto !important; min-width: 0; }
 .card-h:hover .card-t { color: var(--text); }
 .uses { display: inline-flex; gap: 4px; flex: 0 1 auto !important; min-width: 0; overflow: hidden; }
 .uses code { color: var(--text3); font-size: 11px; background: var(--raised2); padding: 1px 6px; border-radius: 4px; }
@@ -631,6 +632,29 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .exp-h { display: flex; align-items: center; margin-bottom: 12px; }
 .pane:has(.paper) { display: flex; flex-direction: column; }
 .paper { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.pdf { flex: 1; min-height: 420px; width: 100%; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.pdf-pages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 2px; }
+.pdf-pages canvas { width: 100%; height: auto; background: #fff; border-radius: 4px; box-shadow: 0 0 0 1px var(--line), 0 2px 8px #0000000d; }
 .code.tex { white-space: pre; flex: 1; }
 .foot .verified { min-width: 0; }
+
+/* round 5 */
+.dt .fill { width: 100%; padding: 0; }
+.dt th.fill:hover { background: var(--raised); }
+.pk-list { margin: 0; }
+.side .tbl-i .ell { margin-left: 0; }
+.env .modal-x { right: 17px; top: 16px; }
+/* macOS: room for the traffic lights on the left. Elsewhere the window buttons sit on the right (titleBarOverlay). */
+[data-os="darwin"] .titlebar { padding: 0 10px 0 84px; }
+
+/* round 6 */
+.lang-m { font-size: 11.5px; color: var(--text3); width: 44px; text-align: right; }
+.card-h .badge:empty { width: 0; margin-left: -9px; }
+.var .f-name { color: var(--text); }
+.var .go-l { color: var(--text3); font-size: 12px; }
+.var:hover .go-l { color: var(--accent); }
+.side .item.hint { padding-left: 8px; margin-left: 0; }
+.mt th:first-child, .mt td:first-child { padding-left: 0; }
+.pk-row { padding-left: 0; padding-right: 0; }
+.ideas button::before { content: "→"; color: var(--text3); flex: none; align-self: flex-start; }
+.ideas .go { flex: none !important; }
+.var .f-size { color: var(--text3); font-size: 12px; font-variant-numeric: tabular-nums; }

@@ -1,4 +1,4 @@
-import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron } from "../lib.ts";
+import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron, MOD } from "../lib.ts";
 import { rmSync, mkdirSync, cpSync } from "node:fs";
 const M = S + "/lathe-manual";
 rmSync(M, { recursive: true, force: true }); rmSync(S + "/ud-manual", { recursive: true, force: true }); mkdirSync(M);
@@ -16,7 +16,7 @@ ok("both kernels idle", true); await shot("m0");
 const run = async (mode: string, code: string) => {
   await w.click(`.composer .seg >> text="${mode}"`);
   await w.fill(".composer textarea", code);
-  await w.keyboard.press("Meta+Enter");
+  await w.keyboard.press(`${MOD}+Enter`);
   const n = (await w.locator(".card").count()) + 1;
   try { await w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 30000 }); }
   catch (e) { await shot("fail"); console.log("STUCK", n, await w.locator(".thread").innerText()); throw e; }
@@ -41,5 +41,5 @@ await w.click('text="Rerun from scratch"');
 await w.waitForFunction(() => !!document.querySelector(".verified.same, .verified.failed, .verified.different"), null, { timeout: 60000 });
 ok("check: " + await w.locator(".verified").innerText(), (await w.locator(".verified").innerText()).includes("same"));
 await shot("m3");
-await w.keyboard.press("Meta+k"); await w.waitForTimeout(200); await shot("m4"); await w.keyboard.press("Escape");
+await w.keyboard.press(`${MOD}+k`); await w.waitForTimeout(200); await shot("m4"); await w.keyboard.press("Escape");
 console.log(bad, "failures"); await app.close();

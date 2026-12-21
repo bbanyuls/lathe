@@ -1,5 +1,5 @@
 // A thread with a big table, a small result table, a plot and two models becomes a LaTeX paper and a PDF.
-import { APP, ELECTRON, S, SHOTS, _electron } from "../lib.ts";
+import { APP, ELECTRON, S, SHOTS, _electron, MOD } from "../lib.ts";
 import { rmSync, mkdirSync, cpSync, readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const M = S + "/lathe-paper";
@@ -15,7 +15,7 @@ await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][d
 const run = async (mode: string, code: string) => {
   await w.click(`.composer .seg >> text="${mode}"`);
   await w.fill(".composer textarea", code);
-  await w.keyboard.press("Meta+Enter");
+  await w.keyboard.press(`${MOD}+Enter`);
   const n = (await w.locator(".card").count()) + 1;
   await w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 60000 });
 };
@@ -36,7 +36,7 @@ await shot("paper-1-source");
 
 const t0 = Date.now();
 await w.click('.paper >> text="Build PDF"');
-await w.waitForFunction(() => !!document.querySelector("iframe.pdf, .paper .verified.failed"), null, { timeout: 240000 });
+await w.waitForFunction(() => !!document.querySelector(".pdf-pages canvas, .paper .verified.failed"), null, { timeout: 240000 });
 const foot = await w.locator(".paper .foot").innerText();
 const dir = M + "/paper";
 const pdf = existsSync(dir) ? readdirSync(dir).find((f) => f.endsWith(".pdf")) : undefined;
@@ -48,7 +48,7 @@ ok("big table only mentioned", tex.includes("\\texttt{panel} (") && !tex.include
 ok("plot became a figure, copied next to the paper", /\\includegraphics\[[^\]]*\]\{([^}]+)\}/.test(tex) && existsSync(`${dir}/${/\\includegraphics\[[^\]]*\]\{([^}]+)\}/.exec(tex)![1]}`));
 ok("models compared", tex.includes("\\label{tab:models}") && tex.includes("catch-up") && tex.includes("mean only"));
 ok("code appendix", tex.includes("\\label{app:code}") && tex.includes("log\\_model") === false && tex.includes("log_model(\"catch-up\""));
-ok("PDF shown in the panel", await w.locator("iframe.pdf").count() === 1);
+ok("PDF pages drawn in the panel", await w.waitForFunction(() => document.querySelectorAll(".pdf-pages canvas").length >= 2, null, { timeout: 15000 }).then(() => true, () => false));
 if (pdf) {
   try {
     const pages = execFileSync("mdls", ["-raw", "-name", "kMDItemNumberOfPages", `${dir}/${pdf}`]).toString();

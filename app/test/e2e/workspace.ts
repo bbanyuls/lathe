@@ -1,4 +1,4 @@
-import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron } from "../lib.ts";
+import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron, MOD } from "../lib.ts";
 // Projects, threads, databases, themes. Starts from a copy of a version-1 project to check the migration.
 import { cpSync, rmSync, readFileSync, existsSync } from "node:fs";
 const P = S + "/lathe-v2", U = S + "/lathe-userdata";
@@ -33,18 +33,18 @@ try {
   ok("loaded into thread as a table", (await w.locator(".side").innerText()).includes("countries"));
 
   // A second thread, with SQL against the database.
-  await w.keyboard.press("Meta+n");
+  await w.keyboard.press(`${MOD}+n`);
   await w.waitForSelector(".welcome", { timeout: 10000 });
   ok("new thread welcome shows databases", (await w.locator(".welcome").innerText()).includes("growth"));
   await shot(w, "2-new-thread");
   await w.locator(".seg.mini button", { hasText: "SQL" }).click();
   await w.locator(".composer textarea").fill("select country, avg_growth_pct\nfrom growth.countries\norder by avg_growth_pct desc\nlimit 8");
-  await w.keyboard.press("Meta+Enter");
+  await w.keyboard.press(`${MOD}+Enter`);
   await w.waitForSelector(".card.done", { timeout: 30000 });
   ok("SQL on attached db: " + (await w.locator(".card .out").first().innerText()).split("\n")[1], (await w.locator(".card .out").first().innerText()).includes("China"));
   await w.locator(".seg.mini button", { hasText: "Python" }).click();
   await w.locator(".composer textarea").fill("import matplotlib.pyplot as plt\ng = pd.read_csv('gdp.csv')\nmid = g.groupby('year').gdp.median()\nfig, ax = plt.subplots()\nax.plot(mid.index, mid.values, color='#6160ad', lw=2)\nax.set_title('Median GDP per capita, 152 countries')");
-  await w.keyboard.press("Meta+Enter");
+  await w.keyboard.press(`${MOD}+Enter`);
   await w.waitForSelector(".plot-frame img", { timeout: 30000 });
   await w.waitForTimeout(400);
   await shot(w, "3-second-thread");
@@ -64,7 +64,7 @@ try {
   ok("first thread back with its tables", (await w.locator(".side").innerText()).includes("countries"));
 
   // Settings and themes.
-  await w.keyboard.press("Meta+,");
+  await w.keyboard.press(`${MOD}+,`);
   await w.waitForSelector(".settings");
   await shot(w, "4-settings");
   await w.locator(".theme-c", { hasText: "Sand" }).click();
@@ -74,19 +74,19 @@ try {
   await w.keyboard.press("Escape");
   await w.waitForTimeout(250);
   await shot(w, "6-sand");
-  await w.keyboard.press("Meta+,");
+  await w.keyboard.press(`${MOD}+,`);
   await w.locator(".theme-c", { hasText: "Ink" }).click();
   await w.locator(".sw[title=Teal]").click();
   await w.keyboard.press("Escape");
   await w.waitForTimeout(250);
   ok("dark again", await w.evaluate(() => document.documentElement.dataset.mode) === "dark");
   await shot(w, "7-ink-teal");
-  await w.keyboard.press("Meta+k");
+  await w.keyboard.press(`${MOD}+k`);
   await w.keyboard.type("grow");
   await w.waitForTimeout(150);
   await shot(w, "8-palette");
   await w.keyboard.press("Escape");
-  await w.keyboard.press("Meta+Shift+d");
+  await w.keyboard.press(`${MOD}+Shift+d`);
   await w.locator(".db-kinds button", { hasText: "PostgreSQL" }).click();
   await w.waitForTimeout(150);
   await shot(w, "9-add-db");

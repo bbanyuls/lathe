@@ -9,6 +9,7 @@ import { Kernel, type Lang, type RunReply } from "./kernel.js";
 import type { State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme } from "../src/types.js";
 import { toQuarto } from "./script.js";
 import { toLatex, compile, SMALL } from "./paper.js";
+import { paperKey } from "../src/paperKey.js";
 
 const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table"].map((t) => `mcp__lathe__${t}`);
 const kernelFor = (lang: StepLang): Lang => (lang === "r" ? "r" : "python");
@@ -461,7 +462,7 @@ ${tables || "(none yet)"}`;
       });
       const pdf = path.join(dir, `${slug}.pdf`);
       this.state.paper = r.ok && existsSync(pdf)
-        ? { status: "done", detail: "", tex: file, pdf, built: Date.now() }
+        ? { status: "done", detail: "", tex: file, pdf, built: Date.now(), key: paperKey(kept) }
         : { status: "failed", detail: r.error ?? "The PDF wasn't made.", tex: file };
     } catch (e) {
       this.state.paper = { status: "failed", detail: String((e as Error).message ?? e) };

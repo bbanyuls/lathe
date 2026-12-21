@@ -99,7 +99,7 @@ function Side({ s, lang }: { s: State; lang: Lang }) {
   );
 }
 
-/** Where the packages come from: this project's own environment, or one shared with the rest of the Mac. */
+/** Where the packages come from: this project's own environment, or one shared with the rest of the computer. */
 function Source({ s, lang, busy }: { s: State; lang: Lang; busy: boolean }) {
   const c = s.workspace.env.config;
   const [found, setFound] = useState<Interpreter[] | null>(null);
@@ -134,7 +134,7 @@ function Source({ s, lang, busy }: { s: State; lang: Lang; busy: boolean }) {
           </select>
           {(mode !== "uv" || (pick && pick !== uvVersion)) && <button className="btn sm pri" disabled={disabled} onClick={() => apply({ mode: "uv", version: pick || uvVersion })}>{changing ? <><span className="spin" />Setting up</> : mode === "uv" ? "Switch" : "Use it"}</button>}
         </Opt>
-        <Opt on={mode === "system"} title="A Python on this Mac" text="Shared with everything else that uses it. Quick to start with, harder for someone else to repeat.">
+        <Opt on={mode === "system"} title="A Python on this computer" text="Shared with everything else that uses it. Quick to start with, harder for someone else to repeat.">
           <select value={sysPath} disabled={disabled} onChange={(ev) => ev.target.value && apply({ mode: "system", path: ev.target.value })}>
             {c.python.mode !== "system" && <option value="">Choose a Python…</option>}
             {sysPath && !installed.some((i) => i.path === sysPath) && <option value={sysPath}>{home(sysPath)}</option>}
@@ -151,7 +151,7 @@ function Source({ s, lang, busy }: { s: State; lang: Lang; busy: boolean }) {
         text={<>Packages go into <code>.lathe/r-library</code>, and <code>r-packages.json</code> records their versions. Other projects aren't affected.</>}>
         {mode !== "project" && <button className="btn sm pri" disabled={disabled} onClick={() => apply({ mode: "project", path: c.r.path })}>Use it</button>}
       </Opt>
-      <Opt on={mode === "shared"} title="The shared R library" text="Packages you install are there for every project on this Mac.">
+      <Opt on={mode === "shared"} title="The shared R library" text="Packages you install are there for every project on this computer.">
         {mode !== "shared" && <button className="btn sm" disabled={disabled} onClick={() => apply({ mode: "shared", path: c.r.path })}>Use it</button>}
       </Opt>
       <div className="src-r">
@@ -160,7 +160,7 @@ function Source({ s, lang, busy }: { s: State; lang: Lang; busy: boolean }) {
           {!rs.some((i) => i.path === c.r.path) && <option value={c.r.path}>{home(c.r.path)}</option>}
           {rs.map((i) => <option key={i.path!} value={i.path!}>R {i.version} · {i.source}</option>)}
         </select>
-        {rs.length === 1 && <small className="dim">Only one R on this Mac. <a href="https://github.com/r-lib/rig" target="_blank" rel="noreferrer">rig</a> installs more side by side.</small>}
+        {rs.length === 1 && <small className="dim">Only one R on this computer. <a href="https://github.com/r-lib/rig" target="_blank" rel="noreferrer">rig</a> installs more side by side.</small>}
       </div>
     </section>
   );

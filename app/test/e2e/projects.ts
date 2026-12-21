@@ -1,4 +1,4 @@
-import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron } from "../lib.ts";
+import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron, MOD } from "../lib.ts";
 // Projects in the sidebar, and the new database dialog.
 import { cpSync, rmSync, mkdirSync, copyFileSync } from "node:fs";
 const D = S + "/p3", U = S + "/p3-userdata", A = D + "/growth-panel", B = D + "/housing-2026";
@@ -44,7 +44,7 @@ try {
   // The database dialog: a file, checked as soon as it's chosen.
   await w.evaluate((a: string) => (window as any).lathe.openProject(a), A);
   await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 15000 });
-  await w.keyboard.press("Meta+Shift+d");
+  await w.keyboard.press(`${MOD}+Shift+d`);
   await w.waitForSelector(".add-db");
   await shot(w, "2-db-empty");
   await app.evaluate(({ dialog }, p) => { (dialog as any).showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); }, DBS + "/growth.duckdb");

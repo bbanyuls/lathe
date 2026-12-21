@@ -72,7 +72,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
         {section === "ai" && (
           <>
             <h2>AI</h2>
-            <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this Mac, signed in to your own plan or key.</p>
+            <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this computer, signed in to your own plan or key.</p>
             <div className="prov on">
               <span className="mono-b">C</span>
               <div className="rt"><b>Claude</b><small>{s.agent.account ? `Connected through Claude Code · ${s.agent.account}` : "Through Claude Code · connects on your first question"}</small></div>
@@ -91,10 +91,10 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
         {section === "privacy" && (
           <>
             <h2>What the AI can see</h2>
-            <p className="lead">Your code runs on this Mac. The AI reads what you allow here, plus printed output and plots.</p>
+            <p className="lead">Your code runs on this computer. The AI reads what you allow here, plus printed output and plots.</p>
             <div className="s-row"><div className="rt"><b>Column names and types</b><small>Always, so it writes code that runs</small></div><Toggle on set={() => {}} label="Column names" /></div>
             <div className="s-row"><div className="rt"><b>A sample of 20 rows</b><small>When it asks to look at a table</small></div><Toggle on={st.shareRows} set={(v) => set({ shareRows: v })} label="Sample rows" /></div>
-            <div className="s-row"><div className="rt"><b>Whole tables</b><small>Never. Only printed output and plots leave this Mac</small></div><Toggle on={false} set={() => {}} label="Whole tables" /></div>
+            <div className="s-row"><div className="rt"><b>Whole tables</b><small>Never. Only printed output and plots leave this computer</small></div><Toggle on={false} set={() => {}} label="Whole tables" /></div>
             <div className="s-row"><div className="rt"><b>Databases</b><small>Attached read-only. Passwords are encrypted with the macOS Keychain</small></div><Icon.shield className="dim" /></div>
           </>
         )}

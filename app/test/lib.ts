@@ -6,7 +6,9 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 export const APP = path.resolve(import.meta.dirname, "..");
-export const ELECTRON = path.join(APP, "node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
+export const ELECTRON = path.join(APP, "node_modules/electron/dist", { darwin: "Electron.app/Contents/MacOS/Electron", win32: "electron.exe" }[process.platform as string] ?? "electron");
+/** The app-shortcut modifier, as Playwright names it. */
+export const MOD = process.platform === "darwin" ? "Meta" : "Control";
 export const PACKAGED = path.join(APP, "release/Lathe-darwin-arm64/Lathe.app/Contents/MacOS/Lathe");
 export const FIX = path.join(APP, "test/fixtures");
 export const S = path.join(APP, "test/.out");
@@ -15,4 +17,4 @@ export const DBS = path.join(S, "dbs");
 export const { _electron } = createRequire(import.meta.url)("playwright");
 
 mkdirSync(SHOTS, { recursive: true });
-if (!existsSync(path.join(DBS, "growth.sqlite"))) execFileSync("python3", [path.join(FIX, "make.py"), DBS]);
+if (!existsSync(path.join(DBS, "growth.sqlite"))) execFileSync(process.platform === "win32" ? "python" : "python3", [path.join(FIX, "make.py"), DBS]);

@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import type { Grid, State, Step, Table } from "./types";
 import { paint } from "./paint";
 import { plotTheme } from "./theme";
+const PdfPages = lazy(() => import("./PdfPages").then((m) => ({ default: m.PdfPages })));
+import { paperKey } from "./paperKey";
 import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
-import { Empty, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
+import { Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
 
 export type Tab = "plot" | "table" | "data" | "models" | "script";
 export type View = { kind: "table"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
@@ -19,7 +21,7 @@ export function Plots({ plots, current, pick, zoom }: { plots: PlotItem[]; curre
         <div><h3>{cur.step.title}</h3><p className="sub">Step {cur.step.n} · {LANG[cur.step.lang]}</p></div>
         <span className="grow" />
         <button className="icon-btn" title="Copy image" onClick={async () => { await lathe.copyPlot(cur.p); toast("Copied the plot"); }}><Icon.copy /></button>
-        <button className="icon-btn" title="Show in Finder" onClick={() => lathe.reveal(cur.p)}><Icon.folder /></button>
+        <button className="icon-btn" title={IS_MAC ? "Show in Finder" : "Show in folder"} onClick={() => lathe.reveal(cur.p)}><Icon.folder /></button>
       </div>
       <button className="plot-frame" onClick={() => zoom(cur.p)} title="Click to enlarge"><img src={fileUrl(cur.p)} alt={`Plot from step ${cur.step.n}: ${cur.step.title}`} /></button>
       {plots.length > 1 && (
@@ -127,18 +129,31 @@ function DataGrid({ grid, total }: { grid: Extract<Grid, { rows: string[][] }>; 
                 <span>{h}{sort?.col === j && <i className="arr">{sort.dir === 1 ? "↑" : "↓"}</i>}</span><small>{grid.types?.[j] ?? ""}</small>
               </th>
             ))}
+            <th className="fill" />
           </tr></thead>
-          <tbody>{rows.map((r, i) => <tr key={i}><td className="ix">{i + 1}</td>{r.map((c, j) => <td key={j} className={numeric[j] ? "n" : ""}>{fmt(c, j)}</td>)}</tr>)}</tbody>
+          <tbody>{rows.map((r, i) => <tr key={i}><td className="ix">{i + 1}</td>{r.map((c, j) => <td key={j} className={numeric[j] ? "n" : ""}>{fmt(c, j)}</td>)}<td className="fill" /></tr>)}</tbody>
         </table>
       </div>
     </>
   );
 }
 
-export function DataView({ s, open, openDb }: { s: State; open: (n: string) => void; openDb: (conn: string, schema: string, table: string) => void }) {
+export function DataView({ s, open, openDb, onSql }: { s: State; open: (n: string) => void; openDb: (conn: string, schema: string, table: string) => void; onSql: (code: string) => void }) {
   const tables = Object.values(s.tables);
   const conns = s.workspace.connections;
-  if (!tables.length && !conns.length) return <Empty icon={<Icon.layers />} title="No data yet" text="Each table made in R, Python or SQL is listed here, and every language can use it by name. Connected databases show up too." />;
+  const files = s.project.files.filter((f) => /\.(csv|tsv|parquet|json|xlsx?)$/i.test(f.name));
+  if (!tables.length && !conns.length && !files.length) return <Empty icon={<Icon.layers />} title="No data yet" text="Add files or connect a database. Each table made in R, Python or SQL is listed here, and every language can use it by name." />;
+  if (!tables.length && !conns.length) return (
+    <>
+      <h3>Files in this project</h3>
+      <p className="sub">Nothing is loaded yet. Ask about a file, or open it in SQL to look inside.</p>
+      <div className="vars">{files.map((f) => (
+        <button className="var" key={f.name} onClick={() => onSql(`select *\nfrom '${f.name}'\nlimit 100`)}>
+          <span className="f-name">{f.name}</span><span className="f-size">{f.size >= 1e6 ? `${(f.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1e3))} kB`}</span><span className="grow" /><span className="go-l">Open in SQL</span>
+        </button>
+      ))}</div>
+    </>
+  );
   const readers = (t: Table) => {
     const by = new Set(Object.values(s.steps).filter((st) => st.uses.includes(t.name)).map((st) => LANG[st.lang]));
     by.delete(t.owner === "r" ? "R" : "Python");
@@ -214,11 +229,12 @@ function PaperView({ s, keptCount }: { s: State; keptCount: number }) {
   const [source, setSource] = useState(false);
   useEffect(() => { if (source || !p.pdf) void lathe.paper().then(setTex); }, [source, p.pdf, s.items.length, keptCount]);
   const building = p.status === "building";
+  const stale = !!p.pdf && p.key !== paperKey(s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : [])).filter((x) => x.kept && x.status === "done"));
   return (
     <div className="paper">
       <p className="sub">The {keptCount} kept steps as a paper: your questions and the AI's notes become the text, small result tables become tables, plots become figures, models are compared, and the code goes in an appendix.</p>
       {p.pdf && !source && p.status !== "building"
-        ? <iframe className="pdf" key={p.built} src={`${fileUrl(p.pdf)}?v=${p.built}#toolbar=0&navpanes=0&view=FitH`} title="Paper preview" />
+        ? <Suspense fallback={<div className="pdf-pages" />}><PdfPages file={p.pdf} version={p.built} /></Suspense>
         : <>
             <div className="file-h"><Icon.file /><span>{p.tex ? p.tex.split("/").pop() : "paper.tex"}</span><span className="grow" /><span className="dim">{tex.split("\n").length} lines</span>
               <button className="icon-btn" title="Copy" onClick={() => { void navigator.clipboard.writeText(tex); toast("Copied the LaTeX"); }}><Icon.copy /></button>
@@ -228,12 +244,12 @@ function PaperView({ s, keptCount }: { s: State; keptCount: number }) {
       <div className="foot">
         <span className={`verified ${p.status === "failed" ? "failed" : ""}`} title={p.detail}>
           {building && <span className="spin" />}
-          <span className="ell">{building ? p.detail || "Typesetting…" : p.status === "failed" ? p.detail : p.pdf ? (ago(p.built ?? 0) === "now" ? "Built just now" : `Built ${ago(p.built ?? 0)} ago`) : "Builds with Tectonic or pdflatex, if installed."}</span>
+          <span className="ell">{building ? p.detail || "Typesetting…" : p.status === "failed" ? p.detail : p.pdf ? (stale ? "Steps changed since this was built" : ago(p.built ?? 0) === "now" ? "Built just now" : `Built ${ago(p.built ?? 0)} ago`) : "Builds with Tectonic or pdflatex, if installed."}</span>
         </span>
         <span className="grow" />
-        {p.pdf && <button className="btn" onClick={() => setSource(!source)}>{source ? "Show PDF" : "Show LaTeX"}</button>}
-        {p.pdf && <button className="btn" onClick={() => lathe.reveal(p.pdf!)}>Show in Finder</button>}
-        <button className="btn pri" disabled={building} onClick={() => { setSource(false); void lathe.buildPaper(printTheme(s)); }}>{p.pdf ? "Rebuild PDF" : "Build PDF"}</button>
+        {p.pdf && <button className="btn ghost" onClick={() => setSource(!source)}>{source ? "Show PDF" : "Show LaTeX"}</button>}
+        {p.pdf && <button className="btn ghost" onClick={() => lathe.reveal(p.pdf!)}>{IS_MAC ? "Show in Finder" : "Show in folder"}</button>}
+        <button className={`btn ${!p.pdf || stale ? "pri" : ""}`} disabled={building} onClick={() => { setSource(false); void lathe.buildPaper(printTheme(s)); }}>{p.pdf ? "Rebuild PDF" : "Build PDF"}</button>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Connection, State, ThreadMeta } from "./types";
 import { Icon } from "./icons";
-import { Dot, ago, bytes, home, lathe, modelName, num, toast, useLocal } from "./ui";
+import { Dot, ago, bytes, home, keys, lathe, num, toast, useLocal } from "./ui";
 
 export type SideActions = {
   openTable: (name: string) => void;
@@ -28,8 +28,8 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
     <aside className="side">
       <div className="side-scroll">
         {sec("projects", "Projects", <span className="sec-b">
-          <button className="icon-b" title="Open a folder as a project  ⌘O" onClick={() => lathe.openProject()}><Icon.folder /></button>
-          <button className="icon-b" title="New project  ⌘⇧N" onClick={a.newProject}><Icon.plus /></button>
+          <button className="icon-b" title={keys("Open a folder as a project  ⌘O")} onClick={() => lathe.openProject()}><Icon.folder /></button>
+          <button className="icon-b" title={keys("New project  ⌘⇧N")} onClick={a.newProject}><Icon.plus /></button>
         </span>)}
         {!fold.projects && <Projects s={s} />}
 
@@ -57,7 +57,7 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
               const kept = ws.saved.find((x) => x.name === t.name && x.thread === ws.active);
               return (
                 <div className="item tbl-i" key={t.name} onClick={() => a.openTable(t.name)} role="button">
-                  <Icon.table /><span className="ell mono">{t.name}</span>
+                  <span className="ell mono">{t.name}</span>
                   {kept && <span className="kept" title={`Saved to the project as ${kept.file}`}><Icon.keep /></span>}
                   <span className="meta">{num(t.rows)} × {t.cols}</span>
                   <button className="row-x" title={kept ? "Save again to the project" : "Save to the project, so every thread can use it"} onClick={(e) => { e.stopPropagation(); void saveTable(t.name); }}><Icon.keep /></button>
@@ -83,10 +83,6 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
           <button className="item hint" title="Tables reach R as CSV, which is slow for big data. nanoparquet makes it 5 to 15× faster." onClick={() => { void lathe.runCode("r", 'install.packages("nanoparquet", repos = "https://cloud.r-project.org")', undefined, "Install nanoparquet, so tables move to R faster"); toast("Installing nanoparquet in R"); }}><span className="ell">Make R tables faster</span><span className="meta">Install</span></button>
         )}
       </div>
-      <button className="who" onClick={() => a.settings("ai")}>
-        <span className="who-t" title={s.agent.account || "Through Claude Code on this Mac"}>Claude {modelName(s.settings.model)}</span>
-        <Icon.gear className="dim" />
-      </button>
     </aside>
   );
 }
@@ -213,7 +209,7 @@ function Database({ c, a }: { c: Connection; a: SideActions }) {
           <span className="meta">{t.rows != null ? num(t.rows) : `${t.columns.length} col`}</span>
         </button>
       ))}
-      {open && c.tables.length > 60 && <div className="item sub hint">{c.tables.length - 60} more tables: ask the AI or press ⌘K</div>}
+      {open && c.tables.length > 60 && <div className="item sub hint">{c.tables.length - 60} more tables: ask the AI or press {keys("⌘K")}</div>}
     </>
   );
 }

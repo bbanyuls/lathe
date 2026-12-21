@@ -3,7 +3,7 @@ import type { State, Step, StepLang } from "./types";
 import { paint, prose } from "./paint";
 import { Icon } from "./icons";
 import { missingPackage } from "./Environment";
-import { LANG, MODELS, Tag, lathe, num, toast } from "./ui";
+import { LANG, MODELS, Tag, keys, lathe, modKey, num, toast } from "./ui";
 
 export type Mode = "ai" | StepLang;
 export type ThreadActions = { showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
@@ -90,15 +90,16 @@ function Card({ step, open, a }: { step: Step; open: boolean; a: ThreadActions }
     <div id={`step-${step.id}`} className={`card ${step.status} ${step.kept ? "" : "left-out"} ${isOpen ? "open" : ""}`}>
       <div className="card-h" role="button" tabIndex={0} onClick={() => setShown(!isOpen)} onKeyDown={(e) => { if (e.key === "Enter") setShown(!isOpen); }}>
         <span className="n">{step.n}</span>
-        <Tag lang={step.lang} /><span className="card-t">{step.title}</span>
+        <span className="card-t">{step.title}</span>
         {step.uses.length > 0 && <span className="uses">{step.uses.slice(0, 3).map((u) => <code key={u}>{u}</code>)}</span>}
-        <span className="grow" />
+        
         <span className="acts">
           <button title="Copy code" onClick={(e) => act(e, () => { void navigator.clipboard.writeText(step.code); toast("Copied the code"); })}><Icon.copy /></button>
           <button title="Edit in the composer" onClick={(e) => act(e, () => a.edit(step.lang, step.code))}><Icon.pencil /></button>
           {step.status !== "skipped" && <button title="Run again" onClick={(e) => act(e, () => lathe.rerun(step.id))}><Icon.rerun /></button>}
           {step.status === "done" && <button className={step.kept ? "" : "out"} title={step.kept ? "Leave out of the script" : "Put back in the script"} onClick={(e) => act(e, () => lathe.keep(step.id, !step.kept))}>{step.kept ? "Leave out" : "Left out"}</button>}
         </span>
+        <span className="lang-m">{LANG[step.lang]}</span>
         <span className="badge" title={step.by === "you" ? "You ran this step" : "The AI proposed this step"}>{!step.kept && step.status === "done" ? "left out" : ""}</span>
         <span className="time">{step.status === "running" ? "running" : step.status === "skipped" ? "skipped" : step.ms < 1000 ? `${step.ms} ms` : `${(step.ms / 1000).toFixed(1)} s`}</span>
         <span className={`stat ${step.status}`}>{step.status === "done" ? <Icon.check /> : step.status === "error" ? "!" : step.status === "running" ? <span className="spin" /> : "–"}</span>
@@ -172,10 +173,10 @@ function Proposal({ step }: { step: Step }) {
       <div className="next-t"><span className="n">{step.n}</span><Tag lang={step.lang} /><b>{step.title}</b><span className="grow" /><span className="dim">The AI wants to run this</span></div>
       {editing
         ? <textarea className="code edit" value={code} spellCheck={false} autoFocus rows={Math.min(16, code.split("\n").length + 1)}
-            onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && e.metaKey) run(); if (e.key === "Escape") setEditing(false); }} />
+            onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && modKey(e)) run(); if (e.key === "Escape") setEditing(false); }} />
         : <pre className="code" dangerouslySetInnerHTML={{ __html: paint(code, step.lang) }} />}
       <div className="btns">
-        <button className="btn pri" onClick={run}>Run <kbd>{editing ? "⌘↵" : "↵"}</kbd></button>
+        <button className="btn pri" onClick={run}>Run <kbd>{editing ? keys("⌘↵") : "↵"}</kbd></button>
         {!editing && <button className="btn" onClick={() => setEditing(true)}>Edit <kbd>E</kbd></button>}
         <button className="btn ghost" onClick={() => lathe.decide(step.id, "skip")}>Skip <kbd>S</kbd></button>
       </div>
@@ -197,14 +198,14 @@ export function Composer({ s, mode, setMode, draft, setDraft, inputRef }: {
   useEffect(() => { const el = inputRef.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(260, el.scrollHeight) + "px"; } }, [draft, mode]);
   const placeholder = mode === "ai"
     ? working ? (blocked ? "Run or skip the step above to continue" : "Working… press Esc to stop") : s.items.length ? "Ask a follow-up" : "Ask about your data"
-    : `Write ${LANG[mode]} · ⌘↵ runs it in this thread`;
+    : `Write ${LANG[mode]} · ${keys("⌘↵")} runs it in this thread`;
   return (
     <div className="composer-wrap">
       <div className={`composer ${mode !== "ai" ? "code-mode" : ""}`}>
         <textarea ref={inputRef} value={draft} placeholder={placeholder} spellCheck={mode === "ai"} rows={mode === "ai" ? 1 : 3}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (mode === "ai" ? !e.shiftKey : e.metaKey)) { e.preventDefault(); send(); }
+            if (e.key === "Enter" && (mode === "ai" ? !e.shiftKey : modKey(e))) { e.preventDefault(); send(); }
           }} />
         <div className="cbar">
           <div className="seg mini">
@@ -223,7 +224,7 @@ export function Composer({ s, mode, setMode, draft, setDraft, inputRef }: {
           )}
           {mode === "ai" && working
             ? <button className="send stop" onClick={() => lathe.stop()} title="Stop  Esc"><Icon.stop /></button>
-            : <button className="send" onClick={send} disabled={!draft.trim()} title={mode === "ai" ? "Send  ↵" : "Run  ⌘↵"}><Icon.send /></button>}
+            : <button className="send" onClick={send} disabled={!draft.trim()} title={mode === "ai" ? "Send  ↵" : keys("Run  ⌘↵")}><Icon.send /></button>}
         </div>
       </div>
     </div>

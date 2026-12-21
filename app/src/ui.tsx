@@ -73,7 +73,13 @@ export function Dot({ status }: { status: string }) {
 
 export function Tag({ lang }: { lang: StepLang }) { return <span className={`tag ${lang}`}>{LANG[lang]}</span>; }
 
-export function Kbd({ k }: { k: string }) { return <span className="kbds">{k.split(" ").map((x) => <kbd key={x}>{x}</kbd>)}</span>; }
+/** Shortcuts are written the Mac way (⌘ ⇧); elsewhere they read Ctrl and Shift. */
+export const IS_MAC = navigator.userAgent.includes("Mac");
+export const keys = (s: string) => IS_MAC ? s : s.replace(/⌘ ?⇧ ?/g, "Ctrl+Shift+").replace(/⌘ ?↵/g, "Ctrl+Enter").replace(/⌘ ?/g, "Ctrl+");
+/** The modifier for app shortcuts: ⌘ on a Mac, Ctrl elsewhere. */
+export const modKey = (e: { metaKey: boolean; ctrlKey: boolean }) => (IS_MAC ? e.metaKey : e.ctrlKey);
+
+export function Kbd({ k }: { k: string }) { return <span className="kbds">{k.split(" ").map((x) => <kbd key={x}>{IS_MAC ? x : x === "⌘" ? "Ctrl" : x === "⇧" ? "Shift" : x}</kbd>)}</span>; }
 
 export function Empty({ icon, title, text, children }: { icon?: React.ReactNode; title: string; text: string; children?: React.ReactNode }) {
   return <div className="empty">{icon && <div className="empty-i">{icon}</div>}<b>{title}</b><p>{text}</p>{children}</div>;
