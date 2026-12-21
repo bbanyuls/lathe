@@ -839,3 +839,10 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .switch-path small { color: var(--text2); font-size: 12px; direction: rtl; unicode-bidi: plaintext; }
 .switcher .prow > svg { flex: none; color: var(--accent); }
 .switcher .switch-path ~ .grow { display: none; }
+.ideas small { color: var(--text3); padding: 6px 10px; font-size: 12px; }
+.ideas button > svg:last-child { color: var(--text3); width: 14px; flex: none; }
+.ideas button:hover > svg:last-child { color: var(--accent); }
+.paper-intro { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.paper-intro .models-lead { margin: 0; flex: 1; }
+.sources label { display: flex; align-items: center; gap: 10px; white-space: nowrap; min-width: 0; color: var(--text2); }
+.sources select { min-width: 0; max-width: 300px; padding: 6px 10px; color: var(--text); background: var(--raised); border: 1px solid var(--line2); border-radius: 7px; }

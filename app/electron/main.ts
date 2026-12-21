@@ -86,6 +86,7 @@ handle("sample", (name: string) => thread().sample(name));
 handle("script", () => thread().script());
 handle("saveScript", () => thread().saveScript());
 const threadTitle = () => { const w = need().workspace(); return w.threads.find((t) => t.id === w.active)?.title || need().workspace().active; };
+handle("saveLatex", () => thread().saveLatex(threadTitle()));
 handle("paper", () => thread().paperTex(threadTitle()));
 handle("readPdf", (file: string) => {
   const dir = path.join(need().dir, "paper");

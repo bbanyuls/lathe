@@ -1,5 +1,5 @@
 // One thread of work in a project: its R and Python kernels, the tables they share, the steps, and the AI.
-import { readdirSync, statSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, copyFileSync } from "node:fs";
+import { readdirSync, statSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { z } from "zod";
@@ -451,6 +451,27 @@ ${tables || "(none yet)"}`;
     for (const s of kept) for (const p of s.plots) { i++; figures[p] = figuresFor ? figuresFor(p, i, s) : `figures/step${s.n}-${i}.png`; }
     const date = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
     return toLatex({ title, state: this.state, kept, samples, figures, date });
+  }
+
+  // Create an independent copy so later PDF builds cannot overwrite manual edits.
+  async saveLatex(title: string) {
+    const parent = path.join(this.dir, "paper");
+    mkdirSync(parent, { recursive: true });
+    const dir = mkdtempSync(path.join(parent, "latex-"));
+    try {
+      const tex = await this.paperTex(title, (src, i, step) => {
+        const name = `figure-${step.n}-${i}.png`;
+        if (!existsSync(src)) throw new Error(`Missing figure from step ${step.n}. Rerun it before exporting.`);
+        copyFileSync(src, path.join(dir, name));
+        return name;
+      });
+      const file = path.join(dir, "main.tex");
+      writeFileSync(file, tex);
+      return file;
+    } catch (error) {
+      rmSync(dir, { recursive: true, force: true });
+      throw error;
+    }
   }
 
   /** Write paper/<title>.tex with its figures into the project, then compile it to PDF.

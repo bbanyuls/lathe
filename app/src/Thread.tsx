@@ -7,7 +7,7 @@ import { LANG, MODELS, Tag, keys, lathe, modKey, num, toast } from "./ui";
 import { staleSteps } from "./stale";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
+export type ThreadActions = { suggest: (text: string) => void; showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const end = useRef<HTMLDivElement>(null);
@@ -57,27 +57,41 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
 function Welcome({ s, a }: { s: State; a: ThreadActions }) {
   const files = s.project.files;
   const dbs = s.workspace.connections.filter((c) => c.status === "ok");
-  const file = files.find((f) => /\.(csv|parquet|tsv)$/i.test(f.name))?.name ?? files[0]?.name;
-  const dbTable = dbs[0]?.tables[0];
+  const sources = [
+    ...files.map(f => ({ id: "file:" + f.name, name: f.name, database: false })),
+    ...dbs.map(c => ({ id: "db:" + c.id, name: c.name, database: true })),
+  ];
+  const [picked, pick] = useState("");
+  const source = sources.find(x => x.id === picked) ?? sources.find(x => !x.database && /\.(csv|parquet|tsv)$/i.test(x.name)) ?? sources[0];
+  const target = source?.database ? `the ${source.name} database` : source?.name;
   const ideas = [
-    file && `What's in ${file}? Summarise it.`,
-    file === "gdp.csv" ? "Do poorer countries catch up with richer ones? Check for convergence clubs too." : file && `Find anything surprising in ${file}.`,
-    dbTable && `Explore the ${dbs[0].name} database: what tables are there and how do they join?`,
-    file && `Plot the main variables in ${file} over time.`,
-  ].filter(Boolean).slice(0, 3) as string[];
-  const hasData = files.length > 0 || dbs.length > 0;
+    [source?.database ? "Find related tables" : "Explore the data", source?.database
+      ? `Explore ${target}. Which tables can I join, and which keys should I check first?`
+      : `Summarise ${target}. Check for missing values, duplicates and unusual ranges.`],
+    ["Make a chart", `Suggest a chart for ${target}. Check the units and explain what the chart shows.`],
+    ["Test a hypothesis", target === "gdp.csv" ? "Using gdp.csv, do poorer countries catch up with richer ones? Show the assumptions and check residuals."
+      : `Suggest a testable hypothesis for ${target}. Explain the assumptions before fitting a model.`],
+    ["Plan a LaTeX paper", `Prepare a short research paper using ${target}. Start by proposing a question, then check data quality and plan a figure and a results table for LaTeX export. Ask me before fitting a model.`],
+  ];
+  const hasData = !!source;
   return (
     <div className="scroll">
       <div className="welcome">
         <h1>What do you want to find out?</h1>
-        <p>The AI works in small steps in R, SQL and Python. You see every step, and you can run, edit or skip it.</p>
+        <p>Ask a question or write R, SQL or Python. You can review, edit or skip each step the AI proposes.</p>
         {hasData ? (
           <>
             <div className="sources">
-              {files.length > 0 && <span className="src-lead">Using</span>}{files.slice(0, 4).map((f) => <span className="src-chip" key={f.name}><Icon.file />{f.name}</span>)}
-              {dbs.map((c) => <span className="src-chip" key={c.id}><Icon.db />{c.name}<i>{c.tables.length} tables</i></span>)}
+              <label>Draft about <select value={source.id} onChange={e => pick(e.target.value)}>
+                {sources.map(x => <option key={x.id} value={x.id}>{x.name}{x.database ? " · Database" : ""}</option>)}
+              </select></label>
             </div>
-            <div className="ideas">{ideas.map((i) => <button key={i} onClick={() => lathe.ask(i)}><Icon.sparkle /><span>{i}</span><span className="go">↵</span></button>)}</div>
+            <div className="ideas">
+              <small>Choose a draft to edit before sending</small>
+              {ideas.map(([label, prompt]) => <button key={label} title={prompt} onClick={() => a.suggest(prompt)}>
+                <Icon.sparkle /><span>{label}</span><Icon.pencil />
+              </button>)}
+            </div>
           </>
         ) : (
           <div className="starts">

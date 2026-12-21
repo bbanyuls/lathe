@@ -16,7 +16,7 @@ A desktop app for data analysis in **R, SQL and Python**, where the AI works in 
 - **Drop data in.** Drop CSV, Parquet, Excel or JSON files on the window to copy them into the project's `data/` folder; DuckDB and SQLite files are connected where they are. Lathe never writes to them again.
 - **Save a table to the project.** Any table a thread makes can be saved to `data/derived/` as Parquet. The project remembers which thread and step made it, every thread (and the AI) can read it, and clicking it in the sidebar opens the thread that made it.
 - **Fast tables between languages.** A table is only written for the other language when a step there uses it, as Parquet when R has `nanoparquet` (the sidebar offers to install it) and as typed CSV otherwise. For 2 million rows: a Python step that made the table went from 3.0 s to 0.14 s, and moving it to R from 12.2 s to 0.35 s, with dates and time zones kept.
-- **Themes.** Seven themes (four dark, three light), six accents, text size, density and code font. Plots from R and Python are drawn in the theme's colours, or on white paper for documents.
+- **Themes.** Eight themes (five dark, three light), six accents, text size, density and code font. Plots from R and Python are drawn in the theme's colours, or on white paper for documents.
 - **Keyboard first.** ⌘K finds any command, thread, table or database table. ⌘N new thread, ⌘B and ⌘J hide the panels, ↵ / E / S run, edit or skip a proposed step.
 
 ## Needs
@@ -52,3 +52,7 @@ The Windows build is tested and packaged by `.github/workflows/windows.yml` on a
 - `electron/script.ts` writes the Quarto file; `electron/paper.ts` writes the LaTeX paper and compiles it.
 - `electron/platform.ts` holds what differs between macOS, Windows and Linux: finding programs, the virtualenv layout and where R is installed.
 - `src/` is the window (React). Themes are data in `src/theme.ts`.
+
+## Editable LaTeX
+
+In Export → Paper, choose **Save LaTeX** to create a fresh folder under `paper/` with `main.tex` and the current plot images. This uses the existing figures without rerunning steps. If you have reopened a saved thread, rerun the kept steps to load its tables before exporting. You can edit the copy independently of subsequent PDF builds.

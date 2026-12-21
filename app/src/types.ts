@@ -172,6 +172,7 @@ export type Api = {
   sample(name: string): Promise<Grid>;
   script(): Promise<string>;
   paper(): Promise<string>;
+  saveLatex(): Promise<string>;
   rerunStale(): Promise<void>;
   profile(name: string): Promise<Profile>;
   buildPaper(print?: PlotTheme): Promise<void>;

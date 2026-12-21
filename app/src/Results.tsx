@@ -238,12 +238,28 @@ function PaperView({ s, keptCount }: { s: State; keptCount: number }) {
   const p = s.paper;
   const [tex, setTex] = useState("");
   const [source, setSource] = useState(false);
-  useEffect(() => { if (source || !p.pdf) void lathe.paper().then(setTex); }, [source, p.pdf, s.items.length, keptCount]);
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const file = await lathe.saveLatex();
+      toast("Saved main.tex and figures in paper/" + file.split(/[\\/]/).at(-2), { label: "Show file", run: () => void lathe.reveal(file) });
+    } catch (error) { toast(String(error)); }
+    finally { setSaving(false); }
+  };
+  useEffect(() => {
+    let current = true;
+    if (source || !p.pdf) void lathe.paper().then(text => { if (current) setTex(text); });
+    return () => { current = false; };
+  }, [source, p.pdf, s.project.dir, s.workspace.active, s.items.length, keptCount, s.restored?.saved]);
   const building = p.status === "building";
   const stale = !!p.pdf && p.key !== paperKey(s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : [])).filter((x) => x.kept && x.status === "done"));
   return (
     <div className="paper">
-      <p className="models-lead">The {keptCount} kept steps as a LaTeX paper, with tables, figures, models and a code appendix.</p>
+      <div className="paper-intro">
+        <p className="models-lead">{keptCount} kept {keptCount === 1 ? "step" : "steps"} · Save editable source and figures without a TeX installation.</p>
+        <button className="btn sm" title="Save a new folder under paper/ with main.tex and the current figures" disabled={saving || building} onClick={save}>{saving ? "Saving…" : "Save LaTeX"}</button>
+      </div>
       {p.pdf && !source && p.status !== "building"
         ? <Suspense fallback={<div className="pdf-pages" />}><PdfPages file={p.pdf} version={p.built} /></Suspense>
         : <>

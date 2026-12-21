@@ -159,7 +159,7 @@ export function App() {
       <header className="titlebar">
         <button className="lathe-brand" title={keys(homeOn ? "Back to thread  ⌘⇧H" : "Project overview  ⌘⇧H")}
           aria-label={homeOn ? "Lathe — back to thread" : "Lathe — project overview"} onClick={() => setHome(h => !h)}>
-          <img alt="" src={new URL("../build/icon.iconset/icon_32x32@2x.png", import.meta.url).href} />
+          <img alt="" src={new URL("./lathe.png", import.meta.url).href} />
           Lathe
         </button>
         <button className={`icon-b tb-toggle ${side.show ? "on" : ""}`} title={keys("Sidebar  ⌘B")} onClick={() => setSide({ ...side, show: !side.show })}><Icon.sidebar /></button>
@@ -185,7 +185,7 @@ export function App() {
         {homeOn ? (
           <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} /></main>
         ) : <main className="thread">
-          <Thread s={s} a={{ showPlot: (p) => { setPlot(p); setTab("plot"); setRes((r) => ({ ...r, show: true })); }, showTable: openTable, edit, addDb: () => setDialog("db") }} />
+          <Thread s={s} a={{ suggest: text => { setMode("ai"); setDraft(text); composer.current?.focus(); }, showPlot: (p) => { setPlot(p); setTab("plot"); setRes((r) => ({ ...r, show: true })); }, showTable: openTable, edit, addDb: () => setDialog("db") }} />
           <Composer s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
         </main>}
         {res.show && !homeOn && (

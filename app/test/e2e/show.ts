@@ -18,8 +18,14 @@ try {
   await w.evaluate(() => (window as any).lathe.settings({ appearance: "dark", darkTheme: "graphite", accent: "theme" }));
   await w.waitForTimeout(300);
   await w.screenshot({ path: SHOTS + "/show-0-welcome-dark.png" });
+  await w.locator(".ideas button", { hasText: "LaTeX" }).click();
+  ok("paper idea drafts without sending", (await w.locator(".composer textarea").inputValue()).includes("gdp.csv") && await w.locator(".welcome").isVisible());
+  await w.locator(".composer textarea").fill("");
   await w.evaluate((p: string) => (window as any).lathe.addFiles([p]), DBS + "/growth.duckdb");
   await w.waitForSelector(".item.db.ok", { timeout: 30000 });
+  await w.selectOption(".sources select", { index: 1 });
+  await w.locator(".ideas button").first().click();
+  ok("database selection updates the draft", (await w.locator(".composer textarea").inputValue()).includes("growth database"));
   await run("SQL", "select country, avg_growth_pct\nfrom growth.countries\norder by avg_growth_pct desc\nlimit 5", 1);
   await run("R", "g <- read.csv('gdp.csv')\nmid <- aggregate(gdp ~ year, g, median)\nplot(mid$year, mid$gdp, type = 'l', lwd = 2.5, col = palette()[1],\n     main = 'Median GDP per capita, 152 countries', xlab = '', ylab = 'US$ (2000)')\ngrid(col = NA, ny = NULL, lty = 1)", 2);
   await run("Python", "import matplotlib.pyplot as plt\ng = pd.read_csv('gdp.csv')\nfig, ax = plt.subplots()\nfor c in ['China', 'Korea, Republic of', 'Spain', 'Brazil', 'India']:\n    d = g[g.country == c]\n    ax.plot(d.year, d.gdp, label=c, lw=2)\nax.set_yscale('log')\nax.legend(frameon=False)\nax.set_title('GDP per capita, 1970 to 2003 (log scale)')", 3);
