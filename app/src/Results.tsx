@@ -4,6 +4,7 @@ import { paint } from "./paint";
 import { plotTheme } from "./theme";
 const PdfPages = lazy(() => import("./PdfPages").then((m) => ({ default: m.PdfPages })));
 import { paperKey } from "./paperKey";
+import { ChartPreview } from "./ChartPreview";
 import { ColumnsView } from "./Columns";
 import { ModelDetail } from "./ModelDetail";
 import { checks } from "./modelChecks";
@@ -37,8 +38,8 @@ export function Plots({ plots, current, pick, zoom }: { plots: PlotItem[]; curre
 }
 
 export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; view: View | null; pick: (v: View) => void; onSql: (sql: string) => void; onLoad: (sql: string, name: string, title: string) => void; onAsk: (text: string) => void }) {
-  const [show, setShow] = useState<"rows" | "columns">(() => (localStorage.getItem("lathe.tableShow") === "columns" ? "columns" : "rows"));
-  const pickShow = (x: "rows" | "columns") => { localStorage.setItem("lathe.tableShow", x); setShow(x); };
+  const [show, setShow] = useState<"rows" | "columns" | "chart">(() => (localStorage.getItem("lathe.tableShow") === "chart" ? "chart" : localStorage.getItem("lathe.tableShow") === "columns" ? "columns" : "rows"));
+  const pickShow = (x: "rows" | "columns" | "chart") => { localStorage.setItem("lathe.tableShow", x); setShow(x); };
   const tables = Object.values(s.tables);
   const v: View | null = view ?? (tables.at(-1) ? { kind: "table", name: tables.at(-1)!.name } : null);
   const t = v?.kind === "table" ? s.tables[v.name] : undefined;
@@ -80,6 +81,7 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
           <div className="seg mini">
             <button className={show === "rows" ? "on" : ""} onClick={() => pickShow("rows")}>Rows</button>
             <button className={show === "columns" ? "on" : ""} onClick={() => pickShow("columns")}>Columns</button>
+            <button className={show === "chart" ? "on" : ""} onClick={() => pickShow("chart")}>Chart</button>
           </div>
         )}
         <span className="grow" />
@@ -94,7 +96,9 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
       {t && show === "columns" ? <ColumnsView name={t.name} version={t.version} onAsk={onAsk} /> : <>
         {!data && <div className="loading"><span className="spin" />Loading</div>}
         {data && "error" in data && <p className="say err">{data.error}</p>}
-        {data && "rows" in data && <DataGrid grid={data} total={data.total ?? t?.rows ?? null} />}
+        {data && "rows" in data && (t && show === "chart"
+          ? <ChartPreview key={key} grid={data} name={t.name} onAsk={onAsk} />
+          : <DataGrid grid={data} total={data.total ?? t?.rows ?? null} />)}
       </>}
     </div>
   );

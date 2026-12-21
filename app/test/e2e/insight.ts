@@ -55,6 +55,17 @@ await w.locator(".col-p").last().hover();
 await w.locator(".col-p").last().locator(".ask-c").click();
 ok("Ask fills the composer, not sends", (await w.locator(".composer textarea").inputValue()).startsWith("Look at g in growth"));
 await shot("3-ask");
+await w.click('.t-head >> text="Chart"');
+await w.waitForSelector(".chart-preview circle", { timeout: 5000 });
+
+await w.locator(".chart-preview select").nth(2).selectOption({ label: "g" });
+ok("scatter previews all countries", await w.locator(".chart-preview circle").count() === 152);
+await shot("chart");
+await w.locator(".chart-preview select").first().selectOption("hist");
+ok("histogram counts all rows", (await w.locator(".chart-preview rect title").allTextContents()).reduce((a,b) => a + Number(b.split(" · ")[1].split(" ")[0]), 0) === 152);
+await w.click(".chart-preview button");
+ok("asks about the full table without running", (await w.locator(".composer textarea").inputValue()).includes("full table growth"));
+await w.click('.t-head >> text="Columns"');
 await w.selectOption(".t-pick select", "t:panel");
 await w.waitForFunction(() => document.querySelector(".col-p")?.textContent?.includes("balanced panel"), null, { timeout: 20000 }).catch(() => {});
 ok("a balanced panel is named as one: " + (await w.locator(".col-p .uniq").first().innerText()), (await w.locator(".col-p .uniq").first().innerText()).includes("152 values, each 33 times"));

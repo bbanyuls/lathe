@@ -11,36 +11,44 @@
 <script defer src="page.js"></script>
 </head>
 <body>
-<header><a class="brand" href="#top"><img src="lathe.png" alt="">Lathe</a><nav><a href="#workflow">Workspace</a><a href="#paper">LaTeX</a><a href="#faq">FAQ</a></nav><span class="status">Private preview</span></header>
+<header><a class="brand" href="#top"><img src="lathe.png" alt="">Lathe</a><nav><a href="#workflow">Workspace</a><a href="#example">Live example</a><a href="#paper">LaTeX</a><a href="#faq">FAQ</a></nav><span class="status">Private preview</span></header>
 <main id="top">
 <section class="hero">
 <div><p class="label">AI for data analysis</p>
-<h1>Ask a question.<br>Show <em>your work.</em></h1>
+<h1>From a question<br>to a <em>paper.</em></h1>
 <p>Explore data with AI, inspect each step in SQL, Python or R, and turn your analysis into a LaTeX paper.</p>
-<div class="links"><a class="primary" href="#workflow">Explore Lathe ↓</a><a href="lathe-example.pdf" target="_blank" rel="noopener">Read the paper ↗</a></div>
+<div class="links"><a class="primary" href="#workflow">Tour the app ↓</a><a href="lathe-example.pdf" target="_blank" rel="noopener">Sample PDF ↗</a></div>
 </div>
-<article class="demo">
-<div class="bar"><span>gdp.csv</span><span>Interactive example</span></div>
-<h2>How fast did GDP per capita grow?</h2>
-<div class="controls"><select id="country" aria-label="Country"></select><select id="year" aria-label="Starting year"><option value="1970">1970–2003</option><option value="1980">1980–2003</option><option value="1990">1990–2003</option></select></div>
-<div aria-live="polite"><strong id="rate"></strong> annual GDP per capita growth</div>
-<svg viewBox="0 0 460 190" role="img" aria-label="GDP per capita index, starting at 100" id="chart"></svg>
-<details><summary>How is this calculated?</summary>
-<p>The line starts at 100. Each point shows GDP per capita relative to the starting year. The headline is the compound annual growth rate.</p>
-<code>(last / first) ** (1 / years) − 1</code></details>
-</article>
+<a class="hero-shot" href="#workflow" aria-label="See the workspace tour">
+<img src="show-3-light.png" alt="Lathe showing a GDP growth chart next to the code that made it" width="1440" height="900">
+</a>
 </section>
 <section class="tour" id="workflow">
 <p class="label">Inside the desktop app</p>
 <h2>Follow the analysis.</h2>
 <div class="choices" role="group" aria-label="Workspace examples">
-<button aria-pressed="true">Explore</button><button aria-pressed="false">Check models</button><button aria-pressed="false">LaTeX</button><button aria-pressed="false">PDF</button>
+<button aria-pressed="true">Explore</button><button aria-pressed="false">Chart</button><button aria-pressed="false">Check models</button><button aria-pressed="false">LaTeX</button><button aria-pressed="false">PDF</button>
 </div>
 <p id="caption" aria-live="polite">Query a table in SQL, then compare growth curves in Python and R.</p>
 <a id="full" href="show-3-light.png" target="_blank" rel="noopener" title="Open full-size screenshot"><img id="screen" width="1440" height="900" src="show-3-light.png" alt="Lathe showing SQL, R and Python steps alongside a chart of GDP per capita"></a>
 </section>
+<section id="example">
+<div><p class="label">Try the data</p><h2>Which economy<br>grew <em>faster?</em></h2>
+<p>Choose two countries and a starting year. The lines show how much each economy grew relative to its own starting point.</p>
+<p class="note">GDP per capita · Index, first year = 100<br>Eight countries from Lathe’s sample dataset</p></div>
+<article class="demo">
+<div class="bar"><span>gdp.csv</span><span>Interactive example</span></div>
+<h2>Annual GDP per capita growth</h2>
+<div class="controls"><select id="country" aria-label="Country"></select><select id="compare" aria-label="Comparison country"></select><select id="year" aria-label="Starting year"><option value="1970">1970–2003</option><option value="1980">1980–2003</option><option value="1990">1990–2003</option></select></div>
+<div aria-live="polite"><div id="rate"></div></div>
+<svg viewBox="0 0 460 190" role="img" aria-label="GDP per capita index, starting at 100" id="chart"></svg>
+<details><summary>How is this calculated?</summary>
+<p>Both lines start at 100. Each point shows GDP per capita relative to the starting year. The headline is the compound annual growth rate.</p>
+<code>(last / first) ** (1 / years) − 1</code></details>
+</article>
+</section>
 <section id="paper">
-<div><p class="label">Research exports</p><h2>From the first query<br>to the <em>last footnote.</em></h2></div>
+<div><p class="label">Research exports</p><h2>Keep the figures.<br>Edit the <em>source.</em></h2></div>
 <div><p>Open a worked example using GDP per capita from 1970 to 2003. It ranks the eight fastest-growing economies in the sample and compares two models for that small group.</p>
 <p>The paper includes the table, figure, model checks and a code appendix. The ZIP contains the editable LaTeX and figure.</p>
 <div class="links"><a class="primary" href="lathe-example.pdf" target="_blank" rel="noopener">Open PDF ↗</a><a download href="lathe-example.zip">Download LaTeX ↓</a></div></div>
