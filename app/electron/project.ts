@@ -150,7 +150,9 @@ export class Project {
         const c = checks(m);
         return { name: m.name, target: m.target, lang: m.lang, metric: key ? [key, m.metrics[key]] as [string, number] : undefined, problems: c.filter((x) => !x.ok).length, checked: c.length > 0 };
       });
+      const output = order.flatMap(s => s.made ?? []).at(-1);
       out.push({
+        output: output && { name: output.name, rows: output.rows, cols: output.cols },
         id: t.id, title: t.title, updated: t.updated, steps: order.length, errors: order.filter((s) => s.status === "error").length,
         outline: order.slice(0, 5).map((s) => ({ title: s.title, lang: s.lang, status: s.status })),
         question: asked?.text, answer: said.at(-1)?.text, plot, models,

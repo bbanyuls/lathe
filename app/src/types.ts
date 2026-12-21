@@ -99,6 +99,7 @@ export type ThreadSummary = {
   outline: { title: string; lang: StepLang; status: Step["status"] }[]; // the first few steps
   question?: string; answer?: string; // the first question asked, and the AI's last answer
   plot?: string; // the newest plot
+  output?: Pick<Table, "name" | "rows" | "cols">;
   models: { name: string; target: string; lang: "r" | "python"; metric?: [string, number]; problems: number; checked: boolean }[];
   paper?: { pdf: string; built: number };
 };
