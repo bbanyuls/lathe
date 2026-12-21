@@ -510,6 +510,8 @@ ${tables || "(none yet)"}`;
     return { header: lines[0] ?? [], types: t.columns.map((c) => c.type), rows: lines.slice(1), total: t.rows };
   }
 
+  stopKernel(lang: Lang) { this.kernels[lang].stop(); }
+
   restart(lang: Lang) {
     this.kernels[lang].restart();
     this.loaded[lang] = {};

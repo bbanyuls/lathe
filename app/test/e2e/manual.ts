@@ -43,4 +43,17 @@ await w.waitForFunction(() => !!document.querySelector(".verified.same, .verifie
 ok("check: " + await w.locator(".verified").innerText(), (await w.locator(".verified").innerText()).includes("same"));
 await shot("m3");
 await w.keyboard.press(`${MOD}+k`); await w.waitForTimeout(200); await shot("m4"); await w.keyboard.press("Escape");
+
+// Restarting Python mid-step fails that step with a clear reason, and quick restarts in a row leave a working Python:
+// the old process exits after the new one starts, and must not mark the new one stopped.
+const before = await w.locator(".card").count();
+await w.click('.composer .seg >> text="Python"');
+await w.fill(".composer textarea", "import time\ntime.sleep(20)");
+await w.keyboard.press(`${MOD}+Enter`);
+await w.waitForFunction((n) => document.querySelectorAll(".card").length > n && !!document.querySelector(".card.running"), before, { timeout: 10000 });
+for (let i = 0; i < 3; i++) await w.evaluate(() => (window as any).lathe.restart("python"));
+await w.waitForFunction(() => !document.querySelector(".card.running"), null, { timeout: 10000 });
+ok("restart fails the running step: " + (await w.locator(".card").last().locator(".err, pre").last().innerText()).slice(0, 80), (await w.locator(".card").last().innerText()).includes("restarted before it finished"));
+await run("Python", "1 + 1");
+ok("Python works after three quick restarts", (await w.locator(".card").last().getAttribute("class"))?.includes("done"));
 console.log(bad, "failures"); await app.close();
