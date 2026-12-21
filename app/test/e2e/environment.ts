@@ -2,6 +2,9 @@
 // and a Python that lacks what the kernel needs. Everything installs inside test/.out, never into your own Python or R.
 import { APP, ELECTRON, S, SHOTS, _electron } from "../lib.ts";
 import { rmSync, mkdirSync, copyFileSync, existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+// uv puts the venv's Python in Scripts\python.exe on Windows and bin/python elsewhere.
+const VENV_PY = join(".venv", ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
 const P = S + "/env-project", U = S + "/env-userdata";
 rmSync(P, { recursive: true, force: true }); rmSync(U, { recursive: true, force: true });
 mkdirSync(P, { recursive: true }); copyFileSync(APP + "/demo/gdp.csv", P + "/gdp.csv");
@@ -28,10 +31,10 @@ try {
   await shot("0-system");
   await w.locator(".opt", { hasText: "own environment" }).locator(".btn").click();
   await w.waitForFunction(() => document.querySelector(".item.kernel")?.textContent?.includes("uv"), null, { timeout: 180000 });
-  ok("pyproject.toml, uv.lock and .venv made", ["pyproject.toml", "uv.lock", ".venv/bin/python"].every((f) => existsSync(`${P}/${f}`)));
+  ok("pyproject.toml, uv.lock and .venv made", ["pyproject.toml", "uv.lock", VENV_PY].every((f) => existsSync(join(P, f))));
   ok("kernel deps recorded in pyproject", ["pandas", "duckdb", "matplotlib", "pyarrow"].every((d) => readFileSync(P + "/pyproject.toml", "utf8").includes(d)));
   const st = await state();
-  ok("Python now runs from .venv: " + st.workspace.env.python.path.replace(P, "<project>"), st.workspace.env.python.path === P + "/.venv/bin/python");
+  ok("Python now runs from .venv: " + st.workspace.env.python.path.replace(join(P), "<project>"), st.workspace.env.python.path === join(P, VENV_PY));
   await w.waitForSelector(".pk-row", { timeout: 30000 });
   ok("package list shows the project's packages: " + (await w.locator(".pk-row .pk-n").allInnerTexts()).join(", "), (await w.locator(".pk-row").count()) >= 4);
   await shot("1-uv");
