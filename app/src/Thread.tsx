@@ -12,7 +12,7 @@ import { Note } from "./Note";
 import type { Names } from "./links";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; paper: () => void; suggest: (text: string) => void; showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
+export type ThreadActions = { names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; showTable: (n: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -193,7 +193,7 @@ function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: numbe
         <span className="card-t">{step.title}</span>
         <span className="acts">
           <button title="Copy code" onClick={(e) => act(e, () => { void navigator.clipboard.writeText(step.code); toast("Copied the code"); })}><Icon.copy /></button>
-          <button title="Edit in the composer" onClick={(e) => act(e, () => a.edit(step.lang, step.code))}><Icon.pencil /></button>
+          <button title="Open to edit" onClick={(e) => act(e, () => a.openStep(step.id))}><Icon.pencil /></button>
           {step.status !== "skipped" && step.status !== "ready" && <button title="Run again" onClick={(e) => act(e, () => lathe.rerun(step.id))}><Icon.rerun /></button>}
           {step.status === "done" && <button className={step.kept ? "" : "out"} title={step.kept ? "Leave out of the script" : "Put back in the script"} onClick={(e) => act(e, () => lathe.keep(step.id, !step.kept))}>{step.kept ? "Leave out" : "Left out"}</button>}
         </span>
@@ -215,7 +215,7 @@ function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: numbe
       {out && <Output key={spot?.k} out={out} raws={spot?.raws} />}
       {step.error && <pre className="out error">{step.error}</pre>}
       {step.status === "error" && <InstallMissing step={step} />}
-      {step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} open={() => a.showPlot(p)}
+      {step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} open={() => a.openStep(step.id)}
         ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}
       {step.made.length > 0 && (
         <div className="result">
@@ -330,8 +330,8 @@ function Proposal({ step }: { step: Step }) {
   );
 }
 
-export function Composer({ s, openNotebook, paper, mode, setMode, draft, setDraft, inputRef }: {
-  s: State; openNotebook: () => void; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
+export function Composer({ s, openNotebook, report, paper, mode, setMode, draft, setDraft, inputRef }: {
+  s: State; openNotebook: () => void; report: () => void; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const working = s.agent.status === "working";
   const blocked = s.items.some((i) => i.kind === "step" && s.steps[i.id].status === "proposed");
@@ -376,7 +376,7 @@ export function Composer({ s, openNotebook, paper, mode, setMode, draft, setDraf
             {(["sql", "r", "python"] as const).map(lang =>
               <button className="m-i" key={lang} onClick={() => { close(); setMode(lang); inputRef.current?.focus(); }}>{LANG[lang]}</button>)}
           </>}</Menu>
-          {mode === "ai" ? <button className="paper-link" title={keys("Write-up  ⌘3")} onClick={paper}><Icon.doc />Paper</button> :
+          {mode === "ai" ? <button className="paper-link" title="See this thread as a report" onClick={report}><Icon.doc />Report</button> :
             <button className="paper-link" onClick={() => { setMode("ai"); inputRef.current?.focus(); }} title="Return to chat">{LANG[mode]} <Icon.x /></button>}
           <span className="grow" />
           {mode === "ai" && (

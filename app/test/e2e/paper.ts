@@ -1,5 +1,5 @@
 // A thread with a big table, a small result table, a plot and two models becomes a LaTeX paper and a PDF.
-import { APP, ELECTRON, S, SHOTS, _electron, MOD } from "../lib.ts";
+import { APP, ELECTRON, S, SHOTS, _electron, MOD, list } from "../lib.ts";
 import { rmSync, mkdirSync, cpSync, readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 const M = S + "/lathe-paper";
@@ -27,9 +27,9 @@ await run("Python", "# Eight fastest growing economies\ngrowth = panel.sort_valu
 await run("Python", "# Annual growth by country\nimport matplotlib.pyplot as plt\nplt.figure(figsize=(6, 3.5))\nplt.barh(growth.country, growth.growth_pct, color='#6160ad')\nplt.xlabel('Average growth, % a year')\nplt.tight_layout()\nplt.show()");
 await run("R", "# Compare two models for the selected economies\nfit <- lm(growth_pct ~ log(first), data = growth)\nlog_model(\"catch-up\", fit)\nfit2 <- lm(growth_pct ~ 1, data = growth)\nlog_model(\"mean only\", fit2)");
 ok("four steps ran", await w.locator(".card .stat.done").count() === 4);
-ok("two models logged", (await w.click('.tabs >> text="Results"'), await w.locator(".r-list .var").count() === 2));
+ok("two models logged", (await list(w), await w.locator(".r-list .var:has(.r-metric)").count() === 2));
 
-await w.click(".paper-link");
+await w.click(".paper-link"); await w.click('.pane .seg >> text="Paper"');
 ok("paper opens in PDF mode", await w.locator(".paper-start").isVisible());
 await w.click('.paper-intro >> text="LaTeX"');
 await w.waitForFunction(() => (document.querySelector(".code.tex")?.textContent ?? "").includes("\\end{document}"), null, { timeout: 20000 });
@@ -75,10 +75,10 @@ ok("zooms the document", (await w.locator(".pdf-controls").innerText()).includes
 await w.click('[title="Fit width"]');
 await w.click('.paper-intro >> text="LaTeX"');
 await w.waitForSelector(".code.tex");
-await w.click('.paper-intro >> text="PDF"');
+await w.click('.paper-intro >> text="Paper"');
 await w.waitForSelector(".pdf-pages canvas");
 ok("returns from source to the typeset paper", true);
-await w.click('.tabs >> text="Results"'); await w.locator(".r-list .var").last().click();
+await list(w); await w.locator(".r-list .var:has(.r-metric)").last().click();
 await w.waitForTimeout(350);
 await shot("paper-3-models");
 // The local shortcut builds a separate snapshot without asking a model or replaying code.
@@ -92,7 +92,7 @@ ok("chat opens a new PDF and preserves the earlier build", after.paper.pdf !== b
   existsSync(after.paper.pdf) && readFileSync(before.paper.tex, "utf8") === tex);
 ok("shortcut skips AI and step execution", after.agent.turns === before.agent.turns &&
   JSON.stringify(after.steps) === JSON.stringify(before.steps) && after.items.length === before.items.length);
-await w.click('.tabs >> text="Data"');
+await list(w);
 await w.click(".thread-paper");
 await w.waitForSelector(".pdf-pages canvas", { timeout: 10000 });
 ok("thread links back to the built paper", true);

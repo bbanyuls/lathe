@@ -27,6 +27,7 @@ export type Step = {
   uses: string[];
   ms: number;
   kept: boolean;
+  edited?: boolean; // you changed its code after it first ran
   models?: Model[]; // logged with log_model() during the step
   read?: Record<string, number>; // version of each table the step read when it last ran
 };
@@ -172,7 +173,13 @@ export type Api = {
   stop(): Promise<void>;
   decide(id: string, choice: "run" | "skip", code?: string): Promise<void>;
   runCode(lang: StepLang, code: string, saveAs?: string, title?: string): Promise<void>;
-  rerun(id: string): Promise<void>;
+  rerun(id: string, code?: string): Promise<void>; // code: run this instead, and keep it
+  exportFigure(file: string, title: string): Promise<string>; // exports go to the project's exports/ folder and return the file
+  exportTable(name: string): Promise<{ file?: string; error?: string }>;
+  tableTex(name: string): Promise<string>;
+  modelsTex(): Promise<string>;
+  printFigures(print: PlotTheme): Promise<Record<string, string>>; // each kept figure drawn again for print
+  exportReport(html: string, kind: "html" | "pdf", title: string): Promise<string>;
   settings(patch: Partial<Settings>): Promise<void>;
   sample(name: string): Promise<Grid>;
   script(): Promise<string>;

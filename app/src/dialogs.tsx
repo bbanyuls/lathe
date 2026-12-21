@@ -3,7 +3,7 @@ import type { DbKind, DbTable, NewConnection, Settings, State } from "./types";
 import { ACCENTS, CODE_FONTS, THEMES, type Theme } from "./theme";
 import { Icon } from "./icons";
 import { printTheme } from "./Results";
-import type { Tab } from "./Results";
+import type { Pane } from "./Panel";
 import { IS_MAC, Kbd, MODELS, Seg, Toggle, home, lathe, num, sqlName, toast } from "./ui";
 
 function Modal({ title, close, className = "", children }: { title: string; close: () => void; className?: string; children: React.ReactNode }) {
@@ -112,7 +112,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
 
 export const SHORTCUTS: [string, string][] = [
   ["⌘ K", "Commands and search"], ["⌘ N", "New thread"], ["⌘ ⇧ N", "New project"], ["⌘ O", "Open a project folder"],
-  ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide results"], ["⌘ 1", "Plots"], ["⌘ 2", "Table"], ["⌘ 3", "Data"], ["⌘ 4", "Models"], ["⌘ 5", "Quarto script"], ["⌘ 6", "LaTeX paper"],
+  ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide the side panel"], ["⌘ 1", "Plots"], ["⌘ 2", "Table"], ["⌘ 3", "Data"], ["⌘ 4", "Models"], ["⌘ 5", "Quarto script"], ["⌘ 6", "LaTeX paper"],
   ["⌘ L", "Focus the composer"], ["⌘ ,", "Settings"], ["⌘ ⇧ D", "Connect a database"], ["⌘ ⇧ L", "Switch light and dark"],
   ["↵", "Run the proposed step"], ["E", "Edit the proposed step"], ["S", "Skip the proposed step"], ["Esc", "Stop the AI or close"],
 ];
@@ -320,7 +320,7 @@ export function Lightbox({ src, close }: { src: string; close: () => void }) {
 export type PaletteActions = {
   thread: () => void;
   switchProject: () => void;
-  mode: (m: "ai" | "sql" | "r" | "python") => void; tab: (t: Tab) => void; openNotebook: () => void;
+  mode: (m: "ai" | "sql" | "r" | "python") => void; open: (p: Pane) => void; openNotebook: () => void;
   settings: (x?: SettingsSection) => void; addDb: () => void; newProject: () => void; openDb: (conn: string, schema: string, table: string) => void; openTable: (n: string) => void;
   toggleSide: () => void; toggleResults: () => void; flipMode: () => void; env: (l: "python" | "r") => void; home: () => void;
 };
@@ -358,12 +358,10 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     ...ws.connections.flatMap((c) => c.tables.map((t) => ({ group: "Databases", text: `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`, sub: t.rows != null ? `${num(t.rows)} rows` : `${t.columns.length} columns`, run: () => a.openDb(c.id, t.schema, t.name) }))),
     { group: "Data", text: "Add data files…", run: async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); } },
     { group: "Data", text: "Connect a database…", key: "⌘ ⇧ D", run: a.addDb },
-    { group: "View", text: "Results", sub: "figures and models", key: "⌘ 1", run: () => a.tab("results") },
-    { group: "View", text: "Data", key: "⌘ 2", run: () => a.tab("data") },
-    { group: "View", text: "Write-up", sub: "PDF, LaTeX and Quarto", key: "⌘ 3", run: () => a.tab("paper") },
-    { group: "Export", text: "Make a Quarto script from this thread", run: () => a.tab("script") },
-    { group: "Export", text: "Write this thread up as a paper", sub: "LaTeX and PDF", run: () => { a.tab("paper"); void lathe.buildPaper(printTheme(s)); } },
-    { group: "Export", text: "Rerun everything from scratch", sub: "fresh R and Python", run: () => { a.tab("script"); void lathe.check(); } },
+    { group: "Export", text: "See this thread as a report", sub: "PDF, web page, LaTeX, Quarto", run: () => a.open({ kind: "report", form: "report" }) },
+    { group: "Export", text: "Make a Quarto script from this thread", run: () => a.open({ kind: "report", form: "script" }) },
+    { group: "Export", text: "Write this thread up as a paper", sub: "LaTeX and PDF", run: () => { a.open({ kind: "report", form: "pdf" }); void lathe.buildPaper(printTheme(s)); } },
+    { group: "Export", text: "Rerun everything from scratch", sub: "fresh R and Python", run: () => { a.open({ kind: "report", form: "script" }); void lathe.check(); } },
     { group: "Projects", text: "Switch project…", key: "⌘ ⇧ P", run: a.switchProject },
     ...projects,
     { group: "View", text: "Switch light and dark", key: "⌘ ⇧ L", run: a.flipMode },

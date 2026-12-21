@@ -9,36 +9,28 @@ import { ColumnsView } from "./Columns";
 import { ModelDetail } from "./ModelDetail";
 import { evidence, proseOnly, trace } from "./trace";
 import { checks, ranking } from "./modelChecks";
+import type { Form } from "./Panel";
 import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
-import { revealInThread, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
+import { Menu, saved, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
 
-/** Where you are on the right: a list, or one thing opened from it. */
-export type Tab = "results" | "plot" | "models" | "data" | "table" | "paper" | "tex" | "script";
-/** The three places. The first page of each is its list; Write-up holds three forms of the same document. */
-export const PLACES: { name: string; pages: Tab[] }[] = [
-  { name: "Results", pages: ["results", "plot", "models"] },
-  { name: "Data", pages: ["data", "table"] },
-  { name: "Write-up", pages: ["paper", "tex", "script"] },
-];
-const FORMS: [Tab, string][] = [["paper", "PDF"], ["tex", "LaTeX"], ["script", "Quarto"]];
-export const Forms = ({ tab, pick }: { tab: Tab; pick: (t: Tab) => void }) => (
-  <div className="seg mini">{FORMS.map(([t, name]) => <button key={t} aria-pressed={t === tab} className={t === tab ? "on" : ""} onClick={() => pick(t)}>{name}</button>)}</div>
+const FORMS: [Form, string][] = [["report", "Report"], ["pdf", "Paper"], ["tex", "LaTeX"], ["script", "Quarto"]];
+/** The same document four ways. */
+export const Forms = ({ form, pick }: { form: Form; pick: (f: Form) => void }) => (
+  <div className="seg mini">{FORMS.map(([f, name]) => <button key={f} aria-pressed={f === form} className={f === form ? "on" : ""} onClick={() => pick(f)}>{name}</button>)}</div>
 );
 export type View = { kind: "table"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
-export type PlotItem = { p: string; step: Step };
 
 const modelsOf = (s: State) => s.items.flatMap((i) => (i.kind === "step" ? (s.steps[i.id].models ?? []).map((m) => ({ ...m, stepTitle: s.steps[i.id].title, n0: s.steps[i.id].n })) : []));
 
-/** Everything the thread found, newest first: its figures, then its models. */
-export function ResultsList({ s, plots, openPlot, openModel }: { s: State; plots: PlotItem[]; openPlot: (p: string) => void; openModel: (i: number) => void }) {
-  const models = modelsOf(s);
-  if (!plots.length && !models.length) return <Empty icon={<Icon.plot />} title="No results yet" text="Figures and models from your steps collect here, so you can find them without scrolling the thread." />;
-  return <div className="r-list">
+/** The thread's figures, newest first, and its models. */
+export function ResultsList({ s, openStep, openModel }: { s: State; openStep: (id: string) => void; openModel: (i: number) => void }) {
+  const models = modelsOf(s), plots = s.items.flatMap((i) => (i.kind === "step" ? s.steps[i.id].plots.map((p) => ({ p, step: s.steps[i.id] })) : []));
+  return <>
     {plots.length > 0 && <section>
       <h4>Figures</h4>
-      <div className={`r-figs ${plots.length === 1 ? "one" : ""}`}>{[...plots].reverse().map(({ p, step }) => (
-        <button key={p} onClick={() => openPlot(p)}><img src={fileUrl(p)} alt="" loading="lazy" /><span><b>{step.n}</b><span className="ell">{step.title}</span></span></button>
+      <div className="r-figs">{plots.reverse().map(({ p, step }) => (
+        <button key={p} onClick={() => openStep(step.id)}><img src={fileUrl(p)} alt="" loading="lazy" /><span><b>{step.n}</b><span className="ell">{step.title}</span></span></button>
       ))}</div>
     </section>}
     {models.length > 0 && <section>
@@ -52,29 +44,7 @@ export function ResultsList({ s, plots, openPlot, openModel }: { s: State; plots
         </button>;
       })}</div>
     </section>}
-  </div>;
-}
-
-export function Plots({ plots, current, pick, zoom }: { plots: PlotItem[]; current: string | null; pick: (p: string) => void; zoom: (p: string) => void }) {
-  if (!plots.length) return <Empty icon={<Icon.plot />} title="No figures yet" text="Plots from R or Python steps show up here." />;
-  const at = Math.max(0, plots.findIndex((x) => x.p === current)), cur = plots[at];
-  return (
-    <>
-      <div className="p-head">
-        <h3 className="ell">{cur.step.title}</h3>
-        <span className="grow" />
-        {plots.length > 1 && <>
-          <button className="icon-btn back" title="Previous figure" disabled={at === 0} onClick={() => pick(plots[at - 1].p)}><Icon.chev /></button>
-          <span className="dim">{at + 1} of {plots.length}</span>
-          <button className="icon-btn" title="Next figure" disabled={at === plots.length - 1} onClick={() => pick(plots[at + 1].p)}><Icon.chev /></button>
-        </>}
-        <button className="icon-btn" title="Copy image" onClick={async () => { await lathe.copyPlot(cur.p); toast("Copied the plot"); }}><Icon.copy /></button>
-        <button className="icon-btn" title={IS_MAC ? "Show in Finder" : "Show in folder"} onClick={() => lathe.reveal(cur.p)}><Icon.folder /></button>
-      </div>
-      <button className="plot-frame" onClick={() => zoom(cur.p)} title="Click to enlarge"><img src={fileUrl(cur.p)} alt={`Plot from step ${cur.step.n}: ${cur.step.title}`} /></button>
-      <button className="origin" onClick={() => revealInThread(`step-${cur.step.id}`)}>Drawn in {LANG[cur.step.lang]} by step {cur.step.n}<b>Show the step</b></button>
-    </>
-  );
+  </>;
 }
 
 export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; view: View | null; pick: (v: View) => void; onSql: (sql: string) => void; onLoad: (sql: string, name: string, title: string) => void; onAsk: (text: string) => void }) {
@@ -125,7 +95,12 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
           </div>
         )}
         <span className="grow" />
-        {v.kind === "table" && t && <button className="btn sm" title="Write it to data/derived/ as Parquet, so every thread in the project can use it" onClick={() => saveTable(t.name)}><Icon.keep />{s.workspace.saved.some((x) => x.name === t.name && x.thread === s.workspace.active) ? "Save again" : "Save to project"}</button>}
+        {v.kind === "table" && t && <Menu align="right" button={(open, on) => <button className="btn sm" aria-expanded={on} onClick={open}>Export<Icon.down /></button>}>{(close) => <>
+          <button className="m-i" onClick={async () => { close(); const r = await lathe.exportTable(t.name); r.file ? saved(r.file) : toast(r.error ?? "The export failed"); }}>CSV file</button>
+          <button className="m-i" onClick={async () => { close(); await navigator.clipboard.writeText(await lathe.tableTex(t.name)); toast(t.rows > 12 ? "Copied the first 12 rows as a LaTeX table" : "Copied as a LaTeX table"); }}>Copy as LaTeX</button>
+          <div className="m-sep" />
+          <button className="m-i" title="Written to data/derived/ as Parquet, so every thread in the project can use it" onClick={() => { close(); void saveTable(t.name); }}>{s.workspace.saved.some((x) => x.name === t.name && x.thread === s.workspace.active) ? "Save to project again" : "Save to project"}</button>
+        </>}</Menu>}
         {v.kind === "db" && conn && (
           <>
             <button className="btn sm" onClick={() => onSql(`select *\nfrom ${qname}\nlimit 100`)}>Query in SQL</button>
@@ -138,19 +113,24 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
         {data && "error" in data && <p className="say err">{data.error}</p>}
         {data && "rows" in data && (t && show === "chart"
           ? <ChartPreview key={key} grid={data} name={t.name} onAsk={onAsk} />
-          : <DataGrid grid={data} total={data.total ?? t?.rows ?? null} />)}
+          : <DataGrid grid={data} total={data.total ?? t?.rows ?? null} keep={(where, order) => {
+            const base = v.kind === "table" ? v.name : v.table, taken = new Set(Object.keys(s.tables));
+            let name = `${base.replace(/[^A-Za-z0-9_]/g, "_")}_${where ? "filtered" : "sorted"}`;
+            for (let i = 2; taken.has(name); i++) name = name.replace(/(_\d+)?$/, `_${i}`);
+            onLoad(["select *", `from ${v.kind === "table" ? v.name : qname}`, where, order].filter(Boolean).join("\n"), name, `${where ? "Filter" : "Sort"} ${base}`);
+          }} />)}
       </>}
     </div>
   );
 }
 
-function DataGrid({ grid, total }: { grid: Extract<Grid, { rows: string[][] }>; total: number | null }) {
+function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: string[][] }>; total: number | null; keep: (where: string, order: string) => void }) {
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
   const [q, setQ] = useState("");
   const numeric = useMemo(() => grid.header.map((_, j) => grid.rows.every((r) => r[j] === "" || r[j] === "NA" || /^-?[\d.]+(e[+-]?\d+)?$/i.test(r[j]))), [grid]);
   const rows = useMemo(() => {
     let r = grid.rows;
-    if (q.trim()) { const needle = q.toLowerCase(); r = r.filter((row) => row.some((c) => c.toLowerCase().includes(needle))); }
+    if (q.trim()) { const needle = q.trim().toLowerCase(); r = r.filter((row) => row.filter((c) => c !== "" && c !== "NA").join(" ").toLowerCase().includes(needle)); }
     if (sort) {
       const { col, dir } = sort;
       r = [...r].sort((a, b) => numeric[col] ? dir * ((parseFloat(a[col]) || 0) - (parseFloat(b[col]) || 0)) : dir * a[col].localeCompare(b[col]));
@@ -175,6 +155,10 @@ function DataGrid({ grid, total }: { grid: Extract<Grid, { rows: string[][] }>; 
         <label className="filter"><Icon.search /><input value={q} placeholder="Filter rows" onChange={(e) => setQ(e.target.value)} /></label>
         <span className="dim">{q ? `${num(rows.length)} match · ` : ""}first {num(grid.rows.length)}{total != null && total > grid.rows.length ? ` of ${num(total)}` : ""} rows</span>
         <span className="grow" />
+        {(q.trim() || sort) && <button className="btn sm" title="Run this on every row and keep the result as a table" onClick={() => {
+          const id = (c: string) => `"${c.replace(/"/g, '""')}"`;
+          keep(q.trim() ? `where contains(lower(concat_ws(' ', ${grid.header.map(id).join(", ")})), '${q.trim().toLowerCase().replace(/'/g, "''")}')` : "", sort ? `order by ${id(grid.header[sort.col])}${sort.dir < 0 ? " desc nulls last" : ""}` : "");
+        }}>Keep as a step</button>}
         <button className="icon-btn" title="Copy as tab-separated text (pastes into Excel)" onClick={copy}><Icon.copy /></button>
       </div>
       <div className="dt-wrap">
@@ -195,69 +179,54 @@ function DataGrid({ grid, total }: { grid: Extract<Grid, { rows: string[][] }>; 
   );
 }
 
-export function DataView({ s, open, openDb, onSql }: { s: State; open: (n: string) => void; openDb: (conn: string, schema: string, table: string) => void; onSql: (code: string) => void }) {
+/** Tables in memory, databases and files: whatever can be looked into. */
+export function DataList({ s, open, onSql }: { s: State; open: (v: View) => void; onSql: (code: string) => void }) {
   const tables = Object.values(s.tables);
-  const conns = s.workspace.connections;
   const files = s.project.files.filter((f) => /\.(csv|tsv|parquet|json|xlsx?)$/i.test(f.name));
-  if (!tables.length && !conns.length && !files.length) return <Empty icon={<Icon.layers />} title="No data yet" text="Add files or connect a database. Each table made in R, Python or SQL is listed here, and every language can use it by name." />;
-  if (!tables.length && !conns.length) return (
-    <>
-      <p className="models-lead">Files in this project. Nothing is loaded yet: ask about one, or open it in SQL.</p>
+  return <>
+    {tables.length > 0 && <section>
+      <h4>Tables</h4>
+      <div className="vars">{tables.map((t) => {
+        const made = t.madeBy ? s.steps[t.madeBy] : undefined;
+        return <button className="var" key={t.name} onClick={() => open({ kind: "table", name: t.name })}>
+          <code>{t.name}</code>{made && <Tag lang={made.lang} />}<span className="dim">{num(t.rows)} × {t.cols}</span><span className="grow" />{made && <span className="dim">step {made.n}</span>}
+        </button>;
+      })}</div>
+    </section>}
+    {s.workspace.connections.map((c) => <section key={c.id}>
+      <h4>{c.name} · {c.kind}</h4>
+      {c.status === "error" && <p className="say err">{c.error}</p>}
+      {c.tables.length > 0 && <div className="vars">{c.tables.map((t) => (
+        <button className="var" key={t.schema + t.name} onClick={() => open({ kind: "db", conn: c.id, schema: t.schema, table: t.name })}>
+          <code>{t.schema === "main" ? t.name : `${t.schema}.${t.name}`}</code><span className="dim">{t.rows != null ? `${num(t.rows)} × ` : ""}{t.columns.length}</span>
+          <span className="grow" /><span className="cols-prev">{t.columns.slice(0, 4).map((x) => x.name).join(", ")}{t.columns.length > 4 ? ", …" : ""}</span>
+        </button>
+      ))}</div>}
+    </section>)}
+    {files.length > 0 && <section>
+      <h4>Files</h4>
       <div className="vars">{files.map((f) => (
         <button className="var" key={f.name} onClick={() => onSql(`select *\nfrom '${f.name}'\nlimit 100`)}>
-          <span className="f-name">{f.name}</span><span className="f-size">{f.size >= 1e6 ? `${(f.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1e3))} kB`}</span><span className="grow" /><span className="go-l">Open in SQL</span>
+          <span className="f-name">{f.name}</span><span className="grow" /><span className="go-l">Open in SQL</span>
         </button>
       ))}</div>
-    </>
-  );
-  const readers = (t: Table) => {
-    const by = new Set(Object.values(s.steps).filter((st) => st.uses.includes(t.name)).map((st) => LANG[st.lang]));
-    by.delete(t.owner === "r" ? "R" : "Python");
-    return [...by];
-  };
-  return (
-    <>
-      {tables.length > 0 && (
-        <>
-          <p className="models-lead">Tables in this thread. R, Python and SQL all use them by name.</p>
-          <div className="vars">
-            {tables.map((t) => {
-              const made = t.madeBy ? s.steps[t.madeBy] : undefined;
-              const r = readers(t);
-              return (
-                <button className="var" key={t.name} onClick={() => open(t.name)}>
-                  <code>{t.name}</code>{made && <Tag lang={made.lang} />}<span className="dim">{num(t.rows)} × {t.cols}</span><span className="grow" />
-                  {made && <span className="dim">step {made.n}</span>}
-                  {r.length > 0 && <span className="shared">read by {r.join(" and ")}</span>}
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
-      {conns.map((c) => (
-        <div key={c.id} className="db-block">
-          <h3><Icon.db />{c.name}<span className="dim">{c.kind} · {c.label}</span></h3>
-          {c.status === "error" && <p className="say err">{c.error}</p>}
-          <div className="vars">
-            {c.tables.map((t) => (
-              <button className="var" key={t.schema + t.name} onClick={() => openDb(c.id, t.schema, t.name)}>
-                <code>{t.schema === "main" ? t.name : `${t.schema}.${t.name}`}</code>
-                <span className="dim">{t.rows != null ? `${num(t.rows)} × ` : ""}{t.columns.length}</span>
-                <span className="grow" /><span className="cols-prev">{t.columns.slice(0, 4).map((x) => x.name).join(", ")}{t.columns.length > 4 ? ", …" : ""}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </>
-  );
+    </section>}
+  </>;
+}
+
+/** Numbers in the text that no kept step printed: worth settling before a document is shared. */
+export function Lost({ s }: { s: State }) {
+  const lost = useMemo(() => {
+    const kept = Object.fromEntries(Object.entries(s.steps).filter(([, x]) => x.kept));
+    return [...new Set(s.items.flatMap((it, n) => it.kind === "say" || it.kind === "note" ? trace(proseOnly(it.text), evidence(it.kind === "say" ? s.items.slice(0, n) : s.items.filter((x) => x.kind !== "note"), kept, s.looks)).filter((x) => !x.source).map((x) => x.text) : []))];
+  }, [s.items, s.steps, s.looks]);
+  return lost.length === 0 ? null : <p className="paper-lost" role="note"><b>Check before you share it.</b> The text gives {lost.slice(0, 5).join(", ")}{lost.length > 5 ? ` and ${lost.length - 5} more` : ""}, which no kept step printed.</p>;
 }
 
 export function ScriptView({ s, forms }: { s: State; forms: React.ReactNode }) {
   const keptCount = Object.values(s.steps).filter(x => x.kept && x.status === "done").length;
   return keptCount ? <QuartoView s={s} keptCount={keptCount} forms={forms} /> :
-    <Empty icon={<Icon.file />} title="No script yet" text="The steps you keep become a Quarto script you can rerun." />;
+    <><div className="paper-intro">{forms}</div><Empty icon={<Icon.file />} title="No script yet" text="The steps you keep become a Quarto script you can rerun." /></>;
 }
 
 /** The kept steps written up as a paper: LaTeX source in the project's paper/ folder, compiled to PDF and shown here. */
@@ -281,13 +250,8 @@ export function PaperView({ s, forms, source, toPdf }: { s: State; forms: React.
   }, [source, p.pdf, s.project.dir, s.workspace.active, s.items, keptCount, s.restored?.saved]);
   const building = p.status === "building";
   const stale = !!p.pdf && p.key !== paperKey(s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : [])).filter((x) => x.kept && x.status === "done"), s.items);
-  // Numbers in the answers that no kept step printed: worth settling before the paper is shared.
-  const lost = useMemo(() => {
-    const kept = Object.fromEntries(Object.entries(s.steps).filter(([, x]) => x.kept));
-    return [...new Set(s.items.flatMap((it, n) => it.kind === "say" || it.kind === "note" ? trace(proseOnly(it.text), evidence(it.kind === "say" ? s.items.slice(0, n) : s.items.filter((x) => x.kind !== "note"), kept, s.looks)).filter((x) => !x.source).map((x) => x.text) : []))];
-  }, [s.items, s.steps, s.looks]);
-  if (!keptCount && !p.pdf) return <Empty icon={<Icon.doc />} title="Your paper will appear here"
-    text="Ask Lathe to analyse your data. Once a step runs, you can build a paper from the results, figures and code." />;
+  if (!keptCount && !p.pdf) return <><div className="paper-intro">{forms}</div><Empty icon={<Icon.doc />} title="Your paper will appear here"
+    text="Ask Lathe to analyse your data. Once a step runs, you can build a paper from the results, figures and code." /></>;
   return (
     <div className="paper">
       <div className="paper-intro">
@@ -296,7 +260,7 @@ export function PaperView({ s, forms, source, toPdf }: { s: State; forms: React.
         <button className="btn sm" title="Save main.tex and figures in a new folder under paper/" disabled={saving || building || !keptCount} onClick={save}>{saving ? "Saving…" : "Save LaTeX"}</button>
         {p.pdf && <button className="icon-btn" title={IS_MAC ? "Show PDF in Finder" : "Show PDF in folder"} onClick={() => lathe.reveal(p.pdf!)}><Icon.folder /></button>}
       </div>
-      {lost.length > 0 && <p className="paper-lost" role="note"><b>Check before you share it.</b> The text gives {lost.slice(0, 5).join(", ")}{lost.length > 5 ? ` and ${lost.length - 5} more` : ""}, which no kept step printed.</p>}
+      <Lost s={s} />
       {!source ? p.pdf && !building
         ? <Suspense fallback={<div className="pdf-pages" />}><PdfPages file={p.pdf} version={p.built} /></Suspense>
         : <div className="paper-start"><Empty icon={<Icon.doc />} title={building ? "Typesetting…" : "Preview your paper"}
@@ -365,6 +329,7 @@ export function ModelsView({ s, onAsk, start }: { start: number | null; s: State
   const sel = pick != null && pick < models.length ? pick : Math.max(0, models.map((m) => !!(m.resid || m.coefs?.length)).lastIndexOf(true));
   return (
     <div className="model-board">
+      <button className="btn sm m-tex" onClick={async () => { await navigator.clipboard.writeText(await lathe.modelsTex()); toast("Copied as a LaTeX table"); }}><Icon.copy />Copy as LaTeX</button>
       <p className="models-lead">{models.length} {models.length === 1 ? "model" : "models"}{models[0].target && models.every((m) => m.target === models[0].target) && <> predicting <code>{models[0].target}</code></>}{models.every((m) => m.resid?.test) ? ", measured on held-out data" : models.every((m) => m.resid && !m.resid.test) ? ", measured on the data they were fit to" : ""}. Pick one to check it.{why && <> The best values aren’t marked because {why}.</>}</p>
       <table className="mt">
         <thead><tr><th>Model</th>{keys.map((k) => <th key={k} className="num">{LABEL[k] ?? k}</th>)}<th className="num">n</th></tr></thead>

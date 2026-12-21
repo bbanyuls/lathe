@@ -5,7 +5,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 const extra = process.argv.slice(2);
-const order = ["workspace", "manual", "restore", "projects", "project-data", "environment", "show", "toast", "paper", "chat-paper", "insight", "checks", "trace", "notes", "home", ...extra];
+const order = ["workspace", "manual", "restore", "projects", "project-data", "environment", "show", "toast", "paper", "chat-paper", "insight", "checks", "trace", "notes", "panel", "home", ...extra];
 let failed: string[] = [];
 for (const name of order) {
   const t = Date.now();

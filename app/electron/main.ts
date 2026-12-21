@@ -1,6 +1,7 @@
 import { IS_MAC, IS_WIN, findOnPath } from "./platform.js";
 import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, clipboard, ClipboardItem } from "electron";
-import { existsSync, mkdirSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -80,7 +81,7 @@ handle("ask", (text: string) => {
 handle("stop", () => thread().stop());
 handle("decide", (id: string, choice: "run" | "skip", code?: string) => thread().decide(id, choice, code));
 handle("runCode", (lang, code: string, saveAs?: string, title?: string) => thread().runCode(lang, code, saveAs, title));
-handle("rerun", (id: string) => thread().rerun(id));
+handle("rerun", (id: string, code?: string) => thread().rerun(id, code));
 handle("settings", (patch: Partial<Settings>) => {
   settings = { ...settings, ...patch };
   writeFileSync(userFile("settings.json"), JSON.stringify(settings, null, 2));
@@ -111,6 +112,34 @@ handle("reveal", (file: string) => shell.showItemInFolder(file));
 handle("rebuild", () => thread().rebuild());
 handle("plotTheme", (p: PlotTheme) => need().setPlotTheme(p));
 handle("copyPlot", (file: string) => clipboard.write([new ClipboardItem({ "image/png": new Blob([readFileSync(file)], { type: "image/png" }) })]));
+
+handle("exportFigure", (file: string, title: string) => thread().exportFigure(file, title));
+handle("exportTable", (name: string) => thread().exportTable(name));
+handle("tableTex", (name: string) => thread().tableTex(name));
+handle("modelsTex", () => thread().modelsTex());
+handle("printFigures", (print: PlotTheme) => thread().printFigures(print));
+/** The report the window built, as one file: figures are put inside the page. */
+handle("exportReport", async (html: string, kind: "html" | "pdf", title: string) => {
+  const roots = [need().dir, path.join(os.tmpdir(), "lathe")].map((d) => path.resolve(d) + path.sep);
+  const page = html.replace(/src="(file:[^"]+\.png)"/g, (_, url: string) => {
+    const file = path.resolve(fileURLToPath(url.replace(/&amp;/g, "&")));
+    if (!roots.some((d) => file.startsWith(d))) throw new Error("A figure is outside the project");
+    if (!existsSync(file)) throw new Error("A figure is missing. Rerun its step, then export again.");
+    return `src="data:image/png;base64,${readFileSync(file).toString("base64")}"`;
+  });
+  if (kind === "html") { const out = thread().exportPath(title, "html"); writeFileSync(out, page); return out; }
+  const dir = mkdtempSync(path.join(os.tmpdir(), "lathe-report-")), tmp = path.join(dir, "report.html");
+  writeFileSync(tmp, page);
+  const printer = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+  try {
+    await printer.loadFile(tmp);
+    const pdf = await printer.webContents.printToPDF({ pageSize: "A4", printBackground: true, margins: { top: 0.8, bottom: 0.8, left: 0.85, right: 0.85 },
+      displayHeaderFooter: true, headerTemplate: "<span></span>", footerTemplate: `<div style="width:100%;text-align:center;font-size:8px;color:#777"><span class="pageNumber"></span></div>` });
+    const out = thread().exportPath(title, "pdf");
+    writeFileSync(out, pdf);
+    return out;
+  } finally { printer.destroy(); rmSync(dir, { recursive: true, force: true }); }
+});
 
 handle("newThread", () => need().newThread());
 handle("overview", () => need().overview());

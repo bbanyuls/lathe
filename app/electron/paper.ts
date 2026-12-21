@@ -100,7 +100,7 @@ const fmtNum = (v: string) => {
 };
 
 /** caption is LaTeX already. */
-function table(name: string, g: Grid, rows: number, caption: string): string {
+export function table(name: string, g: Grid, rows: number, caption: string): string {
   if ("error" in g) return "";
   const cols = g.header.slice(0, COLS);
   const body = g.rows.slice(0, ROWS);
@@ -109,7 +109,8 @@ function table(name: string, g: Grid, rows: number, caption: string): string {
   const need = (v: string | undefined) => {
     if (!isNum(v ?? "")) return 0;
     const n = Math.abs(Number(v));
-    return Number.isInteger(n) || n >= 1000 ? 0 : Math.max(0, 3 - Math.floor(Math.log10(n || 1)));
+    const has = /e/i.test(v!) ? 9 : v!.split(".")[1]?.length ?? 0; // never more digits than the data has
+    return Number.isInteger(n) || n >= 1000 ? 0 : Math.min(has, Math.max(0, 3 - Math.floor(Math.log10(n || 1))));
   };
   const dec = cols.map((_, j) => (numeric[j] ? Math.min(3, Math.max(0, ...body.map((r) => need(r[j])))) : 0));
   const cell = (v: string | undefined, j: number) => (v === undefined || v === "" || v === "NA" ? "--" : numeric[j] ? (dec[j] ? Number(v).toFixed(dec[j]) : fmtNum(v)) : esc(v));
@@ -129,7 +130,7 @@ function table(name: string, g: Grid, rows: number, caption: string): string {
 const ORDER = ["r2", "adj_r2", "accuracy", "f1", "auc", "rmse", "mae", "aic", "bic"];
 const LABEL: Record<string, string> = { r2: "$R^2$", adj_r2: "Adj. $R^2$", accuracy: "Accuracy", f1: "F1", auc: "AUC", rmse: "RMSE", mae: "MAE", aic: "AIC", bic: "BIC" };
 
-function modelsTable(models: Model[]): string {
+export function modelsTable(models: Model[]): string {
   const keys = [...new Set(models.flatMap((m) => Object.keys(m.metrics)))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99)).slice(0, 5);
   const { best, why } = ranking(models);
   const f = (k: string, v: number | undefined) => {

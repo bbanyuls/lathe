@@ -1,6 +1,6 @@
 // Notes and notebooks: the reader's rules on their own, then the real app opening an R Markdown file,
 // writing notes with links, and exporting a script that opens again the same.
-import { APP, ELECTRON, FIX, MOD, S, SHOTS, _electron } from "../lib.ts";
+import { APP, ELECTRON, FIX, MOD, S, SHOTS, _electron, list, until } from "../lib.ts";
 import { build } from "esbuild";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -54,9 +54,9 @@ await w.waitForFunction(() => document.querySelectorAll(".card .stat.done").leng
 ok("run all runs every step in order", !(await w.locator(".ready-bar").count()) && await w.locator(".inline-plot").count() === 1);
 s = await state();
 ok("results land on the right", s.tables.growth?.rows > 50);
-await w.click('.tabs >> text="Results"');
+await list(w);
 await w.waitForSelector(".r-figs img");
-ok("results lists figures and models", await w.locator(".r-figs button").count() === 1 && await w.locator(".r-list .var").count() === 1);
+ok("the list shows figures, models and tables", await w.locator(".r-figs button").count() === 1 && (await w.locator(".r-list h4").allInnerTexts()).slice(0, 3).join() === "Figures,Models,Tables");
 
 // Write a note at the end, with a link picked from the menu.
 await w.click(".compose-tools"); await w.click('.compose-menu >> text="Write a note"');
@@ -75,20 +75,19 @@ const mine = w.locator(".note").last();
 ok("heading, links and a traced number", await mine.locator("h3").count() === 1 && (await mine.locator(".wl").allInnerTexts()).join() === "Step 3,growth" && await mine.locator(".nref").count() === 1);
 await mine.locator(".wl").nth(1).click();
 await w.waitForSelector(".pane .dt");
-ok("a table link opens the table, with a way back", await w.locator(".crumb-back").innerText() === "All data");
-await w.click(".crumb-back"); ok("back to the list", await w.locator(".pane .var").count() > 0);
+ok("a table link opens the table in its own tab", (await w.locator(".tab.on").innerText()).trim() === "growth");
 await mine.locator(".nref").click(); await w.waitForSelector(".card mark");
 ok("a number in a note leads to its step", (await w.locator(".card mark").first().innerText()) === slope);
-await w.click('.tabs >> text="Results"'); await w.waitForTimeout(700); await shot("notes-3-done");
+await w.waitForTimeout(700); await shot("notes-3-done");
 
 // Insert one between two items, and empty it again.
 const before = (await state()).items.length;
 await w.locator(".ins").nth(2).hover(); await w.locator(".ins button").nth(2).click();
 await w.waitForSelector(".note.editing textarea"); await w.keyboard.type("Between"); await w.keyboard.press("Escape");
-await w.waitForFunction((n) => (window as any).lathe.state().then((s: any) => s.items.length === n + 1 && s.items[2].text === "Between"), before);
+await until(w, (s) => s.items.length === before + 1 && s.items[2].text === "Between");
 ok("a note goes where you put it", true);
 await w.locator(".note", { hasText: "Between" }).hover(); await w.locator(".note", { hasText: "Between" }).locator('[title="Delete note"]').click();
-ok("and can be deleted", await w.waitForFunction((n) => (window as any).lathe.state().then((s: any) => s.items.length === n), before).then(() => true));
+ok("and can be deleted", await until(w, (s) => s.items.length === before));
 
 const qmd: string = await w.evaluate(() => (window as any).lathe.script());
 ok("the script links to the step", qmd.includes("## Slope {#step-3}") && qmd.includes("[Step 3](#step-3)"));
@@ -96,7 +95,7 @@ const again = readNotebook("b.qmd", qmd), stepsOf = (parts: any[]) => parts.filt
 ok("an exported script opens again the same", JSON.stringify(stepsOf(again.parts)) === JSON.stringify(stepsOf(rmd.parts)) && again.parts.at(-1).text.includes("[[step 3]]"));
 const tex: string = await w.evaluate(() => (window as any).lathe.paper());
 ok("the paper cross-references it", tex.includes("Section~\\ref{step:3}") && tex.includes("\\begin{quote}"));
-await w.click('.tabs >> text="Write-up"'); await w.click('.pane .seg >> text="Quarto"'); await w.waitForTimeout(400); await shot("notes-4-quarto");
+await w.click(".paper-link"); await w.click('.pane .seg >> text="Quarto"'); await w.waitForTimeout(400); await shot("notes-4-quarto");
 const first: string = await w.evaluate(() => (window as any).lathe.saveScript());
 writeFileSync(first, "mine now");
 const second: string = await w.evaluate(() => (window as any).lathe.saveScript()), third: string = await w.evaluate(() => (window as any).lathe.saveScript());

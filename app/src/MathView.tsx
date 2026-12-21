@@ -7,14 +7,15 @@ import type { Names } from "./links";
 import { toast } from "./ui";
 import { Icon } from "./icons";
 
-function render(tex: string, displayMode: boolean) {
+function render(tex: string, displayMode: boolean, output: "htmlAndMathml" | "mathml") {
   try {
-    return katex.renderToString(tex, { displayMode, trust: false, maxExpand: 300, maxSize: 10, throwOnError: true });
+    return katex.renderToString(tex, { displayMode, output, trust: false, maxExpand: 300, maxSize: 10, throwOnError: true });
   } catch { return null; }
 }
 
+/** from: what numbers can be traced to; null leaves numbers alone and writes formulas any browser can draw, for documents that leave Lathe. */
 // Keep code literals and prose separate from the trusted renderer's HTML.
-export function response(text: string, from: Source[], names?: Names) {
+export function response(text: string, from: Source[] | null, names?: Names) {
   const nums: Num[] = [];
   const fragments: string[] = [];
   const marked = text.replaceAll("\uE000", "").replace(
@@ -23,7 +24,7 @@ export function response(text: string, from: Source[], names?: Names) {
       if (original.startsWith("`")) return original;
       const tex = (display ?? inline ?? block ?? dollar).trim();
       const wide = !!(display || block);
-      const html = render(tex, wide);
+      const html = render(tex, wide, from ? "htmlAndMathml" : "mathml");
       if (!html) return original;
       const index = fragments.length;
       fragments.push(`<span class="formula-link${wide ? " wide" : ""}">${html}</span>`);
@@ -31,7 +32,7 @@ export function response(text: string, from: Source[], names?: Names) {
     });
   // Mark the numbers in the text itself: never inside a tag, code, an entity or a formula.
   const html = prose(marked, names).split(/(<pre[\s\S]*?<\/pre>|<button[\s\S]*?<\/button>|<code>[\s\S]*?<\/code>|<[^>]+>|&\w+;|\uE000\d+\uE000)/).map((part, i) => {
-    if (i % 2) return part;
+    if (i % 2 || !from) return part;
     let out = "", at = 0;
     for (const n of trace(part, from)) {
       out += part.slice(at, n.start) + `<button type="button" class="nref${n.source ? "" : " lost"}" data-num="${nums.length}">${n.text}</button>`;

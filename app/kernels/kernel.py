@@ -302,7 +302,8 @@ def handle(msg):
         if df is None:
             return {"ok": False, "error": f"No table called {msg['name']}"}
         os.makedirs(os.path.dirname(msg["path"]), exist_ok=True)
-        CON.from_df(df).write_parquet(msg["path"])
+        out = CON.from_df(df)
+        out.write_csv(msg["path"]) if msg["path"].endswith(".csv") else out.write_parquet(msg["path"])
         return {"ok": True}
     if op == "load":
         # DuckDB's CSV reader is multi-threaded and spots dates; pandas' is neither.
