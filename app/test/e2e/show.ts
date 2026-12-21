@@ -104,7 +104,7 @@ try {
     window.getSelection()?.removeAllRanges();
     window.getSelection()?.addRange(range);
   });
-  await page.locator(".quote").last().click({ timeout: 5000 });
+  await page.locator(".answer.last .answer-acts button").first().click({ timeout: 5000 });
   const draft = await page.locator(".composer textarea").inputValue();
   ok("quote appends just the selection and keeps the draft", draft.includes("step 3") && draft.endsWith("> compound annual growth rate\n\n"));
 } finally { await replay.close(); }

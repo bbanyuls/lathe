@@ -865,11 +865,11 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .col > .you { padding: 11px 16px; border: 0; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--raised2); border-radius: 17px; }
 .answer { margin: 8px 0 12px; min-width: 0; }
 .answer .say { color: var(--text); line-height: 1.75; font-size: 1.05em; overflow-wrap: anywhere; overflow-x: auto; }
-.speaker { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
-.speaker img { width: 25px; height: 25px; margin-left: -2px; }
-.speaker button { color: var(--text3); }
-.speaker .quote { font-size: 12px; font-weight: 500; padding: 4px 6px; border-radius: 6px; }
-.speaker .quote:hover { background: var(--raised2); color: var(--text); }
+.answer-foot { display: flex; align-items: center; gap: 12px; min-height: 24px; margin-top: 6px; }
+.answer-acts { display: flex; gap: 2px; margin: 0 -8px 0 auto; flex: none; transition: opacity .12s; }
+.answer:not(.last, :hover, :focus-within) .answer-acts { opacity: 0; }
+.answer-acts button { display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; font-size: 12px; color: var(--text3); }
+.answer-acts button:hover { background: var(--raised2); color: var(--text); }
 .inline-plot { margin: 6px 0 8px var(--in); }
 .inline-plot img { display: block; width: 100%; height: auto; aspect-ratio: 1.85; max-height: 380px; object-fit: contain; object-position: left center; border-radius: 6px; }
 .inline-plot span { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; color: var(--text3); font-size: 11.5px; }
@@ -920,7 +920,7 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .nref:hover { color:var(--accent); text-decoration-color:var(--accent); }
 .nref.lost { text-decoration:underline wavy var(--amber); text-decoration-thickness:1px; cursor:help; }
 .nref.lost:hover { color:inherit; }
-.traced { display:flex; align-items:center; gap:7px; margin:8px 0 0; font-size:12px; color:var(--text3); }
+.traced { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:0; font-size:12px; color:var(--text3); }
 .traced svg { color:var(--green); flex:none; }
 .traced b { font-weight:500; color:var(--text2); }
 .traced button { color:var(--accent); font-size:12px; white-space:nowrap; }

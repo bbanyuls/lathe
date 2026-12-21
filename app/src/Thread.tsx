@@ -42,9 +42,10 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const ready = order.filter((x) => x.status === "ready").length;
   const stale = staleSteps(order, s.tables, s.steps);
   const asks = stale.size || s.paper.status === "building" ? [] : nextAsks(s); // rerun first: ideas from old results would mislead
+  const lastSay = s.items.findLastIndex((i) => i.kind === "say");
   const item = (it: Item, n: number) => {
     if (it.kind === "you") return <div className="you">{it.text}</div>;
-    if (it.kind === "say") return <Answer suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
+    if (it.kind === "say") return <Answer last={n === lastSay} suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
     if (it.kind === "note") return <Note id={it.id} text={it.text} from={whole} names={a.names} go={a.go} show={show} />;
     if (it.kind === "error") return <p className="say err">{it.text}</p>;
     const step = s.steps[it.id], old = stale.get(step.id);
