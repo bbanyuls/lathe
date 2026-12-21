@@ -136,9 +136,13 @@ function Projects({ s, a }: { s: State; a: SideActions }) {
         const count = here ? ws.threads.filter((t) => t.steps > 0 || t.titleSet).length : p.threads ?? 0;
         return (
           <div key={p.dir} className={`proj ${here ? "here" : ""}`}>
-            <div className="item proj-i" onClick={() => toggle(p.dir)} title={home(p.dir)}>
-              {isOpen(p.dir) ? <Icon.folderOpen /> : <Icon.folder />}
-              <span className="ell">{p.name}</span>
+            <div className="item proj-i" title={home(p.dir)}>
+              <button className="proj-fold" aria-expanded={isOpen(p.dir)} title={`${isOpen(p.dir) ? "Hide" : "Show"} threads in ${p.name}`} onClick={() => toggle(p.dir)}>
+                <Icon.chev className={`fold ${isOpen(p.dir) ? "open" : ""}`} />
+              </button>
+              <button className="proj-open" aria-current={here ? "true" : undefined} onClick={() => here ? a.showHome(true) : lathe.openProject(p.dir)}>
+                {here ? <Icon.folderOpen /> : <Icon.folder />}<span className="ell">{p.name}</span>
+              </button>
               <span className="meta">{count > 0 ? count : ""}</span>
               <button className="row-x" title={`New thread in ${p.name}`} onClick={(e) => { e.stopPropagation(); setOpen({ ...open, [p.dir]: true }); void (here ? lathe.newThread() : lathe.openProject(p.dir, "new")); }}><Icon.plus /></button>
               {!here && <button className="row-x" title="Remove from this list (the folder stays)" onClick={(e) => { e.stopPropagation(); void lathe.forgetProject(p.dir); }}><Icon.x /></button>}

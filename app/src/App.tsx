@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { State, StepLang } from "./types";
 import { applyTheme, plotTheme } from "./theme";
 import { Icon } from "./icons";
-import { Dot, IS_MAC, Kbd, Menu, Toasts, ago, fileUrl, home, keys, lathe, modKey, toast, useLocal } from "./ui";
+import { Dot, IS_MAC, Kbd, Toasts, fileUrl, keys, lathe, modKey, toast, useLocal } from "./ui";
 import { Sidebar } from "./Sidebar";
 import { ProjectHome } from "./ProjectHome";
 import { EnvDialog } from "./Environment";
@@ -28,7 +28,7 @@ export function App() {
   const [tab, setTab] = useState<Tab>("data");
   const [plot, setPlot] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
-  const [dialog, setDialog] = useState<null | "settings" | "db" | "project" | "palette" | "env">(null);
+  const [dialog, setDialog] = useState<null | "settings" | "db" | "project" | "palette" | "switch" | "env">(null);
   const [envLang, setEnvLang] = useState<"python" | "r">("python");
   const [section, setSection] = useState<SettingsSection>("appearance");
   const [zoom, setZoom] = useState<string | null>(null);
@@ -59,7 +59,22 @@ export function App() {
 
   // A new thread or project starts with a clean results panel.
   const threadKey = s ? `${s.project.dir}#${s.workspace.active}` : "";
-  useEffect(() => { setHome(false); setView(null); setPlot(null); setDraft(""); setMode("ai"); setTimeout(() => composer.current?.focus(), 50); }, [threadKey]);
+  // Keep unsent work in this window only. Read the incoming draft before recording edits.
+  const drafts = useRef(new Map<string, { draft: string; mode: Mode }>());
+  const editing = useRef("");
+  useLayoutEffect(() => {
+    if (!threadKey) return;
+    if (editing.current === threadKey) {
+      if (draft || mode !== "ai") drafts.current.set(threadKey, { draft, mode });
+      else drafts.current.delete(threadKey);
+      return;
+    }
+    editing.current = threadKey;
+    const saved = drafts.current.get(threadKey);
+    setHome(false); setView(null); setPlot(null);
+    setDraft(saved?.draft ?? ""); setMode(saved?.mode ?? "ai");
+  }, [threadKey, draft, mode]);
+  useEffect(() => { composer.current?.focus(); }, [threadKey]);
 
   const openEnv = (l: "python" | "r") => { setEnvLang(l); setDialog("env"); };
   const openSettings = (x?: string) => { if (x) setSection(x as SettingsSection); setDialog("settings"); };
@@ -73,6 +88,7 @@ export function App() {
       const m = modKey(e);
       const k = e.key.toLowerCase();
       if (m && k === "k") { e.preventDefault(); setDialog((d) => (d === "palette" ? null : "palette")); }
+      else if (m && e.shiftKey && k === "p") { e.preventDefault(); setDialog(d => d === "switch" ? null : "switch"); }
       else if (m && e.shiftKey && k === "n") { e.preventDefault(); setDialog("project"); }
       else if (m && e.shiftKey && k === "d") { e.preventDefault(); setDialog("db"); }
       else if (m && e.shiftKey && k === "l") { e.preventDefault(); flipMode(); }
@@ -147,23 +163,9 @@ export function App() {
           Lathe
         </button>
         <button className={`icon-b tb-toggle ${side.show ? "on" : ""}`} title={keys("Sidebar  ⌘B")} onClick={() => setSide({ ...side, show: !side.show })}><Icon.sidebar /></button>
-        <Menu className="proj-menu" button={(open, isOpen) => (
-          <button className={`crumb ${isOpen ? "on" : ""}`} onClick={open}><Icon.folder /><b>{s.project.name}</b><Icon.down /></button>
-        )}>{(close) => (
-          <>
-            <div className="m-h">Recent projects</div>
-            {s.workspace.recent.map((r) => (
-              <button key={r.dir} className="m-i" onClick={() => { close(); if (r.dir !== s.project.dir) void lathe.openProject(r.dir); }}>
-                <span className="m-check">{r.dir === s.project.dir && <Icon.check />}</span>
-                <span className="m-t"><b>{r.name}</b><small>{home(r.dir)}</small></span><span className="dim">{ago(r.opened)}</span>
-              </button>
-            ))}
-            <div className="m-sep" />
-            <button className="m-i" onClick={() => { close(); setDialog("project"); }}><span className="m-check"><Icon.plus /></span>New project…<span className="grow" /><Kbd k="⌘ ⇧ N" /></button>
-            <button className="m-i" onClick={() => { close(); void lathe.openProject(); }}><span className="m-check"><Icon.folder /></span>Open a folder…<span className="grow" /><Kbd k="⌘ O" /></button>
-            <button className="m-i" onClick={() => { close(); void lathe.reveal(s.project.dir); }}><span className="m-check" />{IS_MAC ? "Show in Finder" : "Show in folder"}</button>
-          </>
-        )}</Menu>
+        <button className="crumb" title={keys("Switch project  ⌘⇧P")} aria-haspopup="dialog" onClick={() => setDialog("switch")}>
+          <Icon.folder /><b>{s.project.name}</b><Icon.down />
+        </button>
         <span className="sep">/</span>
         {homeOn ? <span className="crumb-now">Overview</span> : <ThreadTitle id={s.workspace.active} title={thread?.title ?? "New thread"} />}
         <span className="grow" />
@@ -229,9 +231,9 @@ export function App() {
       {dialog === "db" && <AddDatabase s={s} close={() => setDialog(null)} />}
       {dialog === "env" && <EnvDialog s={s} lang={envLang} setLang={setEnvLang} close={() => setDialog(null)} />}
       {dialog === "project" && <NewProject close={() => setDialog(null)} />}
-      {dialog === "palette" && <Palette s={s} close={() => setDialog(null)} a={{
+      {(dialog === "palette" || dialog === "switch") && <Palette key={dialog} projectsOnly={dialog === "switch"} s={s} close={() => setDialog(null)} a={{
         mode: (m) => { setMode(m); setTimeout(() => composer.current?.focus()); }, tab: (t) => { setHome(false); setTab(t); setRes((r) => ({ ...r, show: true })); },
-        settings: openSettings, addDb: () => setDialog("db"), newProject: () => setDialog("project"), openDb, openTable, env: openEnv,
+        settings: openSettings, switchProject: () => setDialog("switch"), addDb: () => setDialog("db"), newProject: () => setDialog("project"), openDb, openTable, env: openEnv,
         toggleSide: () => setSide((x) => ({ ...x, show: !x.show })), toggleResults: () => setRes((x) => ({ ...x, show: !x.show })), flipMode, home: () => setHome(true),
       }} />}
       {zoom && <Lightbox src={fileUrl(zoom)} close={() => setZoom(null)} />}

@@ -118,7 +118,9 @@ export class Session {
     return { header: lines[0] ?? [], types: s.table.columns.map((c: any) => c.type), rows: lines.slice(1) };
   }
 
+  private disposed = false;
   private changed() {
+    if (this.disposed) return;
     this.opts.onChange(this);
     if (this.scratch) return;
     if (this.saveTimer) clearTimeout(this.saveTimer);
@@ -128,6 +130,7 @@ export class Session {
   private get threadFile() { return path.join(this.work, "thread.json"); }
 
   private save() {
+    this.saveTimer = null;
     const { items, steps } = this.state;
     writeFileSync(this.threadFile, JSON.stringify({ version: 1, saved: new Date().toISOString(), sessionId: this.sessionId, items, steps, paper: this.state.paper.status === "done" ? this.state.paper : undefined }));
   }
@@ -556,7 +559,16 @@ ${tables || "(none yet)"}`;
     this.changed();
   }
 
-  dispose() { this.abort?.abort(); this.kernels.r.stop(); this.kernels.python.stop(); }
+  dispose() {
+    this.disposed = true;
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.save();
+    }
+    this.abort?.abort();
+    this.kernels.r.stop();
+    this.kernels.python.stop();
+  }
 }
 
 function parseCsv(text: string): string[][] {

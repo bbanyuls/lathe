@@ -116,6 +116,15 @@ handle("deleteThread", async (id: string) => {
   if (response === 0) await need().remove(id);
 });
 
+function canLeaveProject() {
+  if (!project?.busy) return true;
+  return dialog.showMessageBoxSync(win!, {
+    type: "warning", buttons: ["Stay here", "Stop and switch"], defaultId: 0, cancelId: 0,
+    message: `Work is still in progress in ${path.basename(project.dir)}.`,
+    detail: "Switching projects stops running steps and ends any pending AI requests.",
+  }) === 1;
+}
+
 handle("openProject", async (dir?: string, startAt?: string) => {
   if (!dir) {
     const pick = await dialog.showOpenDialog(win!, { properties: ["openDirectory", "createDirectory"], message: "Choose a folder with your data" });
@@ -124,7 +133,7 @@ handle("openProject", async (dir?: string, startAt?: string) => {
   }
   if (!existsSync(dir)) return;
   if (dir === project?.dir) { if (startAt === "new") need().newThread(); else if (startAt) need().open(startAt); return; }
-  open(dir, startAt || undefined);
+  if (canLeaveProject()) open(dir, startAt || undefined);
 });
 handle("projectThreads", (dir: string) => Project.threadsIn(dir));
 handle("forgetProject", (dir: string) => { recent = recent.filter((r) => r.dir !== dir); saveRecent(); need().push(); });
@@ -133,6 +142,7 @@ handle("newProject", (name: string) => {
   if (!clean) return { error: "Give the project a name." };
   const dir = path.join(app.getPath("documents"), "Lathe", clean);
   if (existsSync(dir)) return { error: `There is already a project called ${clean}.` };
+  if (!canLeaveProject()) return { error: "Project creation canceled." };
   mkdirSync(dir, { recursive: true });
   open(dir);
   return {};

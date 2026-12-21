@@ -71,9 +71,18 @@ export class Project {
     return meta;
   }
 
+  private disposed = false;
+  private flush() {
+    if (!this.saveTimer) return;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    writeFileSync(this.metaFile, JSON.stringify(this.meta, null, 1));
+  }
+
   private save() {
+    if (this.disposed) return;
     if (this.saveTimer) clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => writeFileSync(this.metaFile, JSON.stringify(this.meta, null, 1)), 200);
+    this.saveTimer = setTimeout(() => this.flush(), 200);
   }
 
   private work(threadId: string) { return path.join(this.lathe, "threads", threadId); }
@@ -94,7 +103,7 @@ export class Project {
       env: { config: this.envConfig, job: this.job, python: side("python"), r: side("r") } };
   }
 
-  push() { this.send(structuredClone({ ...this.active.state, workspace: this.workspace() })); }
+  push() { if (!this.disposed) this.send(structuredClone({ ...this.active.state, workspace: this.workspace() })); }
 
   /** A thread changed: keep its title and step count in the index, and show it if it's the one open. */
   private changed(threadId: string, s: Session) {
@@ -401,7 +410,14 @@ export class Project {
     return r;
   }
 
-  dispose() { for (const s of this.sessions.values()) s.dispose(); this.sessions.clear(); }
+  get busy() { return [...this.sessions.values()].some(s => s.busy); }
+
+  dispose() {
+    this.flush();
+    this.disposed = true;
+    for (const s of this.sessions.values()) s.dispose();
+    this.sessions.clear();
+  }
 }
 
 /** A thread is named after its first question, or its first step if you only ran code yourself. */

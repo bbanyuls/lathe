@@ -825,3 +825,17 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
   .tabs { padding: 0 5px; overflow-x: auto; }
   .tabs button { padding: 0 6px; gap: 3px; }
 }
+
+.proj-i { gap: 4px; padding-left: 2px; }
+.proj-fold, .proj-open { display: flex; align-items: center; color: inherit; height: 100%; }
+.proj-fold { justify-content: center; width: 20px; flex: none; }
+.proj-fold:hover { background: var(--raised2); border-radius: 5px; }
+.proj-open { flex: 1; min-width: 0; gap: 7px; text-align: left; }
+.proj-open svg { flex: none; color: var(--text3); }
+.proj.here .proj-open svg { color: var(--accent); }
+.switch-path { min-width: 0; flex: 1; display: grid; gap: 3px; text-align: left; }
+.switch-path b, .switch-path small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.switch-path b { font-weight: 500; }
+.switch-path small { color: var(--text2); font-size: 12px; direction: rtl; unicode-bidi: plaintext; }
+.switcher .prow > svg { flex: none; color: var(--accent); }
+.switcher .switch-path ~ .grow { display: none; }
