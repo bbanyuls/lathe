@@ -49,7 +49,12 @@ try {
   await shot(w, "2-db-empty");
   await app.evaluate(({ dialog }, p) => { (dialog as any).showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); }, DBS + "/growth.duckdb");
   await w.click("text=Choose file…");
-  await w.waitForSelector(".db-test.ok", { timeout: 15000 });
+  await w.waitForSelector(".db-test.ok", { timeout: 15000 }).catch(async (e) => {
+    // Say what the dialog showed, and whether it settles later, before failing.
+    await w.waitForSelector(".db-test.ok, .db-test.failed", { timeout: 30000 }).catch(() => {});
+    console.log("     db test still says:", (await w.locator(".add-db").innerText()).replace(/\n/g, " | ").slice(0, 400));
+    throw e;
+  });
   const t = await w.locator(".db-test").innerText();
   ok("test lists tables: " + t.replace(/\n/g, " · "), t.includes("countries") && t.includes("gdp"));
   ok("suggested name avoids the one already connected: " + await w.locator("#db-name").getAttribute("placeholder"), (await w.locator("#db-name").getAttribute("placeholder")) !== "growth");
