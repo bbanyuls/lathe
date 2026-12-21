@@ -52,7 +52,7 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
         {sec("tables", "In this thread", null, tables.length)}
         {!fold.tables && (
           <>
-            {tables.length === 0 && <div className="item hint">Tables that steps make show up here</div>}
+            {tables.length === 0 && <div className="item hint">No tables yet</div>}
             {tables.map((t) => {
               const kept = ws.saved.find((x) => x.name === t.name && x.thread === ws.active);
               return (

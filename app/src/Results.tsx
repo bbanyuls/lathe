@@ -145,8 +145,7 @@ export function DataView({ s, open, openDb, onSql }: { s: State; open: (n: strin
   if (!tables.length && !conns.length && !files.length) return <Empty icon={<Icon.layers />} title="No data yet" text="Add files or connect a database. Each table made in R, Python or SQL is listed here, and every language can use it by name." />;
   if (!tables.length && !conns.length) return (
     <>
-      <h3>Files in this project</h3>
-      <p className="sub">Nothing is loaded yet. Ask about a file, or open it in SQL to look inside.</p>
+      <p className="models-lead">Files in this project. Nothing is loaded yet: ask about one, or open it in SQL.</p>
       <div className="vars">{files.map((f) => (
         <button className="var" key={f.name} onClick={() => onSql(`select *\nfrom '${f.name}'\nlimit 100`)}>
           <span className="f-name">{f.name}</span><span className="f-size">{f.size >= 1e6 ? `${(f.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1e3))} kB`}</span><span className="grow" /><span className="go-l">Open in SQL</span>
@@ -163,8 +162,7 @@ export function DataView({ s, open, openDb, onSql }: { s: State; open: (n: strin
     <>
       {tables.length > 0 && (
         <>
-          <h3>Tables in this thread</h3>
-          <p className="sub">Tables move between R, Python and SQL by name. When one language changes a table, the next step in another gets the new version.</p>
+          <p className="models-lead">Tables in this thread. R, Python and SQL all use them by name.</p>
           <div className="vars">
             {tables.map((t) => {
               const made = t.madeBy ? s.steps[t.madeBy] : undefined;
@@ -232,7 +230,7 @@ function PaperView({ s, keptCount }: { s: State; keptCount: number }) {
   const stale = !!p.pdf && p.key !== paperKey(s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : [])).filter((x) => x.kept && x.status === "done"));
   return (
     <div className="paper">
-      <p className="sub">The {keptCount} kept steps as a paper: your questions and the AI's notes become the text, small result tables become tables, plots become figures, models are compared, and the code goes in an appendix.</p>
+      <p className="models-lead">The {keptCount} kept steps as a LaTeX paper, with tables, figures, models and a code appendix.</p>
       {p.pdf && !source && p.status !== "building"
         ? <Suspense fallback={<div className="pdf-pages" />}><PdfPages file={p.pdf} version={p.built} /></Suspense>
         : <>
@@ -260,7 +258,7 @@ function QuartoView({ s, keptCount }: { s: State; keptCount: number }) {
   useEffect(() => { lathe.script().then(setText); }, [s.items.length, keptCount, JSON.stringify(Object.values(s.steps).map((x) => [x.kept, x.status, x.code.length]))]);
   return (
     <>
-      <p className="sub">The {keptCount} steps you kept, in order, as one Quarto file anyone can rerun. Steps marked “left out” are skipped.</p>
+      <p className="models-lead">The {keptCount} kept steps as one Quarto file anyone can rerun.</p>
       <div className="file-h"><Icon.file /><span>{s.project.name}.qmd</span><span className="grow" /><span className="dim">{text.split("\n").length} lines</span>
         <button className="icon-btn" title="Copy" onClick={() => { void navigator.clipboard.writeText(text); toast("Copied the script"); }}><Icon.copy /></button>
       </div>

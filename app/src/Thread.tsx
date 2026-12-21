@@ -63,7 +63,7 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
         {hasData ? (
           <>
             <div className="sources">
-              {files.slice(0, 4).map((f) => <span className="src-chip" key={f.name}><Icon.file />{f.name}</span>)}
+              {files.length > 0 && <span className="src-lead">Using</span>}{files.slice(0, 4).map((f) => <span className="src-chip" key={f.name}><Icon.file />{f.name}</span>)}
               {dbs.map((c) => <span className="src-chip" key={c.id}><Icon.db />{c.name}<i>{c.tables.length} tables</i></span>)}
             </div>
             <div className="ideas">{ideas.map((i) => <button key={i} onClick={() => lathe.ask(i)}><Icon.sparkle /><span>{i}</span><span className="go">↵</span></button>)}</div>

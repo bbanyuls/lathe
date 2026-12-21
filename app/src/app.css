@@ -267,8 +267,8 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .w-threads .dim { font-size: 12px; flex: none; }
 
 /* composer */
-.composer-wrap { flex: none; padding: 6px 24px 16px; }
-.composer { max-width: 772px; margin: 0 auto; border: 1px solid var(--line2); border-radius: 14px; background: var(--raised); padding: 12px 10px 8px 14px; transition: border-color .15s, box-shadow .15s; box-shadow: 0 8px 24px color-mix(in srgb, #000 12%, transparent); }
+.composer-wrap { flex: none; padding: 6px 28px 16px; }
+.composer { max-width: 764px; margin: 0 auto; border: 1px solid var(--line2); border-radius: 14px; background: var(--raised); padding: 12px 10px 8px 14px; transition: border-color .15s, box-shadow .15s; box-shadow: 0 8px 24px color-mix(in srgb, #000 12%, transparent); }
 .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line2)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent), 0 8px 24px color-mix(in srgb, #000 12%, transparent); }
 .composer textarea { width: 100%; border: 0; background: none; resize: none; outline: none; line-height: 1.5; margin-bottom: 8px; display: block; max-height: 260px; }
 .composer textarea::placeholder { color: var(--text3); }
@@ -658,3 +658,6 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .ideas button::before { content: "→"; color: var(--text3); flex: none; align-self: flex-start; }
 .ideas .go { flex: none !important; }
 .var .f-size { color: var(--text3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.src-lead { color: var(--text3); font-size: 12.5px; margin-right: 2px; }
+.paper .pdf-pages { background: var(--code); border-radius: 9px; padding: 14px; }
+.models-lead { color: var(--text2); font-size: 12.5px; margin: 0 0 12px; }
