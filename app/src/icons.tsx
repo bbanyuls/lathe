@@ -1,0 +1,51 @@
+// Line icons on a 16px grid, 1.5px strokes, drawn to match each other.
+import type { SVGProps } from "react";
+
+const I = (d: React.ReactNode, size = 15) => (p: SVGProps<SVGSVGElement>) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden {...p}>{d}</svg>
+);
+
+export const Icon = {
+  check: I(<path d="M3.5 8.5l3 3 6-7" />, 13),
+  send: I(<path d="M8 13V3.5M4 7.5l4-4 4 4" />, 14),
+  stop: I(<rect x="4.5" y="4.5" width="7" height="7" rx="1.2" fill="currentColor" stroke="none" />, 14),
+  table: I(<><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M6.5 6.5V13" /></>),
+  file: I(<><path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3" /></>),
+  folder: I(<path d="M2.5 4.5a1 1 0 011-1h3l1.5 1.5h4.5a1 1 0 011 1v6a1 1 0 01-1 1h-9a1 1 0 01-1-1z" />),
+  gear: I(<><circle cx="8" cy="8" r="2" /><path d="M8 1.8v1.7M8 12.5v1.7M14.2 8h-1.7M3.5 8H1.8M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2M12.4 12.4l-1.2-1.2M4.8 4.8L3.6 3.6" /></>),
+  plus: I(<path d="M8 3.5v9M3.5 8h9" />, 14),
+  chev: I(<path d="M6 4l4 4-4 4" />, 12),
+  down: I(<path d="M4 6l4 4 4-4" />, 12),
+  search: I(<><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2l3.3 3.3" /></>, 14),
+  sidebar: I(<><rect x="2" y="3" width="12" height="10" rx="2" /><path d="M6 3v10" /></>),
+  panel: I(<><rect x="2" y="3" width="12" height="10" rx="2" /><path d="M10 3v10" /></>),
+  copy: I(<><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5V3.8a1.3 1.3 0 00-1.3-1.3H3.8a1.3 1.3 0 00-1.3 1.3v5.4a1.3 1.3 0 001.3 1.3h1.7" /></>, 14),
+  rerun: I(<><path d="M13 8a5 5 0 11-1.6-3.7" /><path d="M13 2.5v3h-3" /></>, 14),
+  pencil: I(<path d="M10.5 3l2.5 2.5L6 12.5H3.5V10z" />, 14),
+  trash: I(<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />, 14),
+  db: I(<><ellipse cx="8" cy="4" rx="5" ry="1.8" /><path d="M3 4v8c0 1 2.2 1.8 5 1.8s5-.8 5-1.8V4M3 8c0 1 2.2 1.8 5 1.8S13 9 13 8" /></>),
+  refresh: I(<><path d="M13 8a5 5 0 01-8.6 3.5M3 8a5 5 0 018.6-3.5" /><path d="M11.8 2v2.6H9.2M4.2 14v-2.6h2.6" /></>, 13),
+  x: I(<path d="M4 4l8 8M12 4l-8 8" />, 13),
+  thread: I(<path d="M3 4.5h10M3 8h7M3 11.5h5" />),
+  plot: I(<><path d="M2.5 13.5h11" /><path d="M3.5 11l3-3.5 2.5 2 4-5" /></>),
+  grid: I(<><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" /><path d="M2.5 6.2h11M2.5 9.8h11M6.2 2.5v11M9.8 2.5v11" /></>),
+  layers: I(<><path d="M8 2.5l5.5 3L8 8.5l-5.5-3z" /><path d="M2.5 8.5L8 11.5l5.5-3" /></>),
+  doc: I(<><path d="M4 2.5h8v11H4z" /><path d="M6 5.5h4M6 8h4M6 10.5h2.5" /></>),
+  terminal: I(<><rect x="2" y="3" width="12" height="10" rx="2" /><path d="M5 6.5l2 1.5-2 1.5M8.5 10H11" /></>),
+  sparkle: I(<path d="M8 2.5l1.3 3.2 3.2 1.3-3.2 1.3L8 11.5 6.7 8.3 3.5 7l3.2-1.3z" />, 14),
+  upload: I(<><path d="M8 10.5V3M5 6l3-3 3 3" /><path d="M3 10.5v2a1 1 0 001 1h8a1 1 0 001-1v-2" /></>, 14),
+  sun: I(<><circle cx="8" cy="8" r="2.8" /><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1" /></>, 14),
+  moon: I(<path d="M12.8 9.8A5.3 5.3 0 016.2 3.2a5.3 5.3 0 106.6 6.6z" />, 14),
+  more: I(<><circle cx="4" cy="8" r=".6" fill="currentColor" /><circle cx="8" cy="8" r=".6" fill="currentColor" /><circle cx="12" cy="8" r=".6" fill="currentColor" /></>, 14),
+  key: I(<><circle cx="5.5" cy="10.5" r="2.5" /><path d="M7.3 8.7L13 3M11 5l1.5 1.5" /></>, 14),
+  eye: I(<><path d="M1.8 8s2.3-4.5 6.2-4.5S14.2 8 14.2 8s-2.3 4.5-6.2 4.5S1.8 8 1.8 8z" /><circle cx="8" cy="8" r="1.8" /></>, 14),
+  palette: I(<><path d="M8 2a6 6 0 100 12c.8 0 1.2-.6 1.2-1.2 0-.9-.8-1.1-.8-1.9 0-.6.5-1.1 1.1-1.1h1.6A2.9 2.9 0 0014 6.9C14 4.2 11.3 2 8 2z" /><circle cx="5" cy="7.5" r=".7" fill="currentColor" /><circle cx="7.5" cy="5" r=".7" fill="currentColor" /><circle cx="10.5" cy="5.5" r=".7" fill="currentColor" /></>),
+  bolt: I(<path d="M9 2L3.5 9H8l-1 5 5.5-7H8z" />, 14),
+  shield: I(<path d="M8 2l5 2v4c0 3-2.2 5.2-5 6-2.8-.8-5-3-5-6V4z" />, 14),
+  server: I(<><rect x="2.5" y="2.5" width="11" height="4.5" rx="1.2" /><rect x="2.5" y="9" width="11" height="4.5" rx="1.2" /><path d="M5 4.75h.01M5 11.25h.01" strokeWidth={2} /></>),
+  dbfile: I(<><path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3" /><ellipse cx="8" cy="9" rx="2.2" ry=".9" /><path d="M5.8 9v2c0 .5 1 .9 2.2.9s2.2-.4 2.2-.9V9" /></>),
+  keep: I(<><path d="M4 2.5h8v11l-4-2.8-4 2.8z" /></>, 13),
+  lock: I(<><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 015 0v2" /></>, 13),
+  link: I(<><path d="M7 9a2.8 2.8 0 004 0l2-2a2.8 2.8 0 00-4-4l-.7.7" /><path d="M9 7a2.8 2.8 0 00-4 0l-2 2a2.8 2.8 0 004 4l.7-.7" /></>, 14),
+  command: I(<path d="M6 6V4.5A1.5 1.5 0 104.5 6H11.5A1.5 1.5 0 1010 4.5v7a1.5 1.5 0 101.5-1.5h-7A1.5 1.5 0 106 11.5z" />, 14),
+};

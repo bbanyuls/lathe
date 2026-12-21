@@ -1,0 +1,391 @@
+// A project is a folder of data. It holds several threads (one per question you are working on) and the
+// databases every thread can query. Only the threads you used last keep their R and Python running.
+import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
+import path from "node:path";
+import { safeStorage, shell } from "electron";
+import { Session, type AttachSpec, type DbHost } from "./session.js";
+import * as env from "./env.js";
+import type { EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, NewConnection, PlotTheme, Settings, State, Step, ThreadMeta, Workspace } from "../src/types.js";
+
+const MAX_LIVE = 3;
+const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+type ConnConfig = { id: string; name: string; kind: DbKind; path?: string; host?: string; port?: string; database?: string; user?: string; secret?: string };
+type Meta = { version: 2; active?: string; threads: ThreadMeta[]; connections: ConnConfig[]; saved: SavedTable[]; env?: EnvConfig };
+
+export const sqlName = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "_$1") || "db";
+
+export class Project {
+  readonly dir: string;
+  private lathe: string;
+  private meta: Meta;
+  private sessions = new Map<string, Session>();
+  private used = new Map<string, number>();
+  private live = new Map<string, Omit<Connection, keyof ConnConfig | "label"> & { status: Connection["status"] }>();
+  private saveTimer: NodeJS.Timeout | null = null;
+  active!: Session;
+
+  /** `startAt` is a thread id to open, or "new" to start a fresh thread. */
+  constructor(dir: string, private kernelsDir: string, private settings: () => Settings, private recent: () => Workspace["recent"], private send: (s: State) => void, startAt?: string) {
+    this.dir = dir;
+    this.lathe = path.join(dir, ".lathe");
+    mkdirSync(path.join(this.lathe, "threads"), { recursive: true });
+    this.meta = this.load();
+    if (startAt === "new") { this.newThread(); return; }
+    const start = this.meta.threads.find((t) => t.id === (startAt ?? this.meta.active)) ?? this.meta.threads.sort((a, b) => b.updated - a.updated)[0];
+    start ? this.open(start.id) : this.newThread();
+  }
+
+  /** Another project's threads, read from its index without starting anything. */
+  static threadsIn(dir: string): ThreadMeta[] {
+    try {
+      const m = JSON.parse(readFileSync(path.join(dir, ".lathe", "project.json"), "utf8"));
+      return (m.threads ?? []).filter((t: ThreadMeta) => t.steps > 0 || t.titleSet).sort((a: ThreadMeta, b: ThreadMeta) => b.updated - a.updated);
+    } catch { return existsSync(path.join(dir, ".lathe", "thread.json")) ? [{ id: "", title: "Earlier work", created: 0, updated: 0, steps: 1 }] : []; }
+  }
+
+  /* ---------------- saved index ---------------- */
+
+  private get metaFile() { return path.join(this.lathe, "project.json"); }
+
+  private load(): Meta {
+    try {
+      const m = JSON.parse(readFileSync(this.metaFile, "utf8"));
+      return { version: 2, threads: m.threads ?? [], connections: m.connections ?? [], saved: m.saved ?? [], active: m.active, env: m.env };
+    } catch { /* new project, or one from the first version of Lathe */ }
+    const meta: Meta = { version: 2, threads: [], connections: [], saved: [] };
+    const old = path.join(this.lathe, "thread.json"); // version 1 kept one thread per project
+    if (existsSync(old)) {
+      const t = this.blank();
+      mkdirSync(this.work(t.id), { recursive: true });
+      copyFileSync(old, path.join(this.work(t.id), "thread.json"));
+      try {
+        const saved = JSON.parse(readFileSync(old, "utf8"));
+        t.title = titleOf(saved.items ?? [], saved.steps ?? {});
+        t.steps = (saved.items ?? []).filter((i: any) => i.kind === "step").length;
+        t.updated = Date.parse(saved.saved) || t.updated;
+      } catch { /* keep the blank title */ }
+      meta.threads.push(t);
+    }
+    return meta;
+  }
+
+  private save() {
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => writeFileSync(this.metaFile, JSON.stringify(this.meta, null, 1)), 200);
+  }
+
+  private work(threadId: string) { return path.join(this.lathe, "threads", threadId); }
+  private blank(): ThreadMeta { const now = Date.now(); return { id: id(), title: "New thread", created: now, updated: now, steps: 0 }; }
+
+  /* ---------------- what the window sees ---------------- */
+
+  workspace(): Workspace {
+    const threads = [...this.meta.threads].sort((a, b) => b.updated - a.updated).map((t) => {
+      const s = this.sessions.get(t.id);
+      const status: ThreadMeta["status"] = !s ? "idle" : Object.values(s.state.steps).some((x) => x.status === "proposed") ? "waiting" : s.state.agent.status === "working" ? "working" : "idle";
+      return { ...t, live: !!s, status };
+    });
+    const rt = env.runtime(this.dir, this.envConfig);
+    const k = this.active?.state.kernels;
+    const side = (lang: "r" | "python") => ({ path: lang === "r" ? rt.r : rt.python, version: k?.[lang].version ?? "", ok: k?.[lang].status !== "stopped", error: k?.[lang].problem ?? undefined });
+    return { threads, active: this.meta.active ?? "", connections: this.connections(), recent: this.recent(), saved: this.meta.saved,
+      env: { config: this.envConfig, job: this.job, python: side("python"), r: side("r") } };
+  }
+
+  push() { this.send(structuredClone({ ...this.active.state, workspace: this.workspace() })); }
+
+  /** A thread changed: keep its title and step count in the index, and show it if it's the one open. */
+  private changed(threadId: string, s: Session) {
+    const t = this.meta.threads.find((x) => x.id === threadId);
+    if (t) {
+      const steps = s.state.items.filter((i) => i.kind === "step").length;
+      const items = s.state.items.length;
+      if (steps !== t.steps || (t as any)._items !== items) { t.updated = Date.now(); (t as any)._items = items; }
+      t.steps = steps;
+      if (!t.titleSet) {
+        t.title = titleOf(s.state.items, s.state.steps);
+      }
+      this.save();
+    }
+    if (this.sessions.size) this.push();
+  }
+
+  /* ---------------- threads ---------------- */
+
+  private start(threadId: string) {
+    const s = new Session({
+      dir: this.dir, work: this.work(threadId), kernelsDir: this.kernelsDir, settings: this.settings(), db: this.host(),
+      runtime: () => env.runtime(this.dir, this.envConfig), envNote: () => this.envNote(),
+      onChange: (x) => this.changed(threadId, x),
+    });
+    this.sessions.set(threadId, s);
+    if (this.plot) void s.style(this.plot);
+    // Keep only the last few threads' kernels running. A thread that is busy is never stopped.
+    const idle = [...this.sessions.keys()].filter((k) => k !== threadId && !this.sessions.get(k)!.busy).sort((a, b) => (this.used.get(a) ?? 0) - (this.used.get(b) ?? 0));
+    while (this.sessions.size > MAX_LIVE && idle.length) { const k = idle.shift()!; this.sessions.get(k)!.dispose(); this.sessions.delete(k); }
+    return s;
+  }
+
+  open(threadId: string) {
+    if (!this.meta.threads.some((t) => t.id === threadId)) return;
+    this.meta.active = threadId;
+    this.used.set(threadId, Date.now());
+    this.active = this.sessions.get(threadId) ?? this.start(threadId);
+    this.save();
+    this.push();
+  }
+
+  newThread() {
+    // An empty thread you just made is reused instead of making another.
+    const empty = this.meta.threads.find((t) => t.steps === 0 && !t.titleSet && (this.sessions.get(t.id)?.state.items.length ?? 0) === 0 && t.id !== this.meta.active);
+    const t = empty ?? this.blank();
+    if (!empty) this.meta.threads.push(t);
+    this.open(t.id);
+  }
+
+  rename(threadId: string, title: string) {
+    const t = this.meta.threads.find((x) => x.id === threadId);
+    if (!t) return;
+    t.title = title.trim() || t.title; t.titleSet = !!title.trim();
+    this.save(); this.push();
+  }
+
+  async remove(threadId: string) {
+    this.sessions.get(threadId)?.dispose();
+    this.sessions.delete(threadId);
+    this.meta.threads = this.meta.threads.filter((t) => t.id !== threadId);
+    if (existsSync(this.work(threadId))) await shell.trashItem(this.work(threadId)).catch(() => {});
+    if (this.meta.active === threadId) {
+      const next = [...this.meta.threads].sort((a, b) => b.updated - a.updated)[0];
+      next ? this.open(next.id) : this.newThread();
+    } else { this.save(); this.push(); }
+  }
+
+  private plot: PlotTheme | null = null;
+  setPlotTheme(p: PlotTheme) { this.plot = p; for (const s of this.sessions.values()) void s.style(p); }
+
+  setSettings(s: Settings) { for (const x of this.sessions.values()) x.state.settings = s; this.push(); }
+
+  refreshFiles() { for (const x of this.sessions.values()) x.refreshFiles(); }
+
+  /* ---------------- databases ---------------- */
+
+  private connections(): Connection[] {
+    return this.meta.connections.map((c) => {
+      const l = this.live.get(c.id);
+      return { id: c.id, name: c.name, kind: c.kind, label: label(c), status: l?.status ?? "connecting", error: l?.error, tables: l?.tables ?? [] };
+    });
+  }
+
+  private target(c: ConnConfig) {
+    if (c.kind === "duckdb" || c.kind === "sqlite") return c.path!;
+    const password = c.secret ? (safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(Buffer.from(c.secret, "base64")) : Buffer.from(c.secret, "base64").toString()) : "";
+    const parts: Record<string, string | undefined> = { host: c.host || "localhost", port: c.port, [c.kind === "postgres" ? "dbname" : "database"]: c.database, user: c.user, password };
+    return Object.entries(parts).filter(([, v]) => v).map(([k, v]) => `${k}=${String(v).includes(" ") ? `'${v}'` : v}`).join(" ");
+  }
+
+  private spec(c: ConnConfig): AttachSpec { return { id: c.id, name: c.name, kind: c.kind, target: this.target(c) }; }
+
+  private host(): DbHost {
+    return {
+      specs: () => this.meta.connections.map((c) => this.spec(c)),
+      report: (connId, r) => {
+        this.live.set(connId, { status: r.ok ? "ok" : "error", error: r.error, tables: r.tables ?? this.live.get(connId)?.tables ?? [] });
+        if (this.sessions.size) this.push();
+      },
+      saved: () => this.meta.saved.map((t) => `- ${t.file}: ${t.rows} × ${t.cols} (${t.columns.slice(0, 12).join(", ")}${t.cols > 12 ? ", …" : ""}). Made in thread "${this.meta.threads.find((x) => x.id === t.thread)?.title ?? "deleted"}" by step "${t.step}".`).join("\n"),
+      prompt: () => this.meta.connections.map((c) => {
+        const tables = this.live.get(c.id)?.tables ?? [];
+        const list = tables.slice(0, 40).map((t) => `  - ${qualified(c.name, t)}${t.rows != null ? ` (${t.rows} rows)` : ""}: ${t.columns.slice(0, 14).map((x) => `${x.name} ${x.type}`).join(", ")}${t.columns.length > 14 ? ", …" : ""}`).join("\n");
+        return `- ${c.name} (${c.kind}, ${label(c)})${tables.length > 40 ? `, ${tables.length} tables, first 40:` : ":"}\n${list || "  (no tables found)"}`;
+      }).join("\n"),
+    };
+  }
+
+  /** The name SQL will use for a new database: what you typed, else the file or database name, made unique. */
+  nameFor(input: NewConnection) {
+    const base = sqlName(input.name || (input.path ? path.basename(input.path).replace(/\.[^.]+$/, "") : input.database || "db"));
+    if (input.name) return base;
+    const taken = new Set([...this.meta.connections.map((c) => c.name), ...Object.keys(this.active.state.tables)]);
+    let name = taken.has(base) && !taken.has(`${base}_${input.kind}`) ? `${base}_${input.kind}` : base;
+    for (let i = 2; taken.has(name); i++) name = `${base}_${i}`;
+    return name;
+  }
+
+  private config(input: NewConnection): ConnConfig | { error: string } {
+    const name = this.nameFor(input);
+    if (input.name && this.meta.connections.some((c) => c.name === name)) return { error: `This project already has a database called ${name}.` };
+    const c: ConnConfig = { id: id(), name, kind: input.kind, path: input.path, host: input.host, port: input.port, database: input.database, user: input.user };
+    if ((c.kind === "duckdb" || c.kind === "sqlite") && !(c.path && existsSync(c.path))) return { error: "Choose a database file that exists." };
+    if (!(c.kind === "duckdb" || c.kind === "sqlite") && !c.database) return { error: "Say which database on the server to use." };
+    if (input.password) c.secret = (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(input.password) : Buffer.from(input.password)).toString("base64");
+    return c;
+  }
+
+  /** Attach under a throwaway name, read the tables, detach. Nothing is saved. */
+  async testDb(input: NewConnection): Promise<{ ok: boolean; error?: string; tables?: DbTable[]; name: string }> {
+    const c = this.config(input);
+    const name = this.nameFor(input);
+    if ("error" in c) return { ok: false, error: c.error, name };
+    const r = await this.active.tryAttach({ ...this.spec(c), name: "__lathe_test" });
+    return { ...r, error: r.error && friendly(r.error, c.kind), name };
+  }
+
+  /** Test the database in the open thread first; only keep it if it attaches. */
+  async addDb(input: NewConnection): Promise<{ error?: string }> {
+    const c = this.config(input);
+    if ("error" in c) return c;
+    const r = await this.active.attach(this.spec(c));
+    if (!r.ok) { this.live.delete(c.id); return { error: friendly(r.error ?? "Couldn't connect.", c.kind) }; }
+    this.meta.connections.push(c);
+    this.save();
+    for (const s of this.sessions.values()) if (s !== this.active) void s.attach(this.spec(c));
+    this.push();
+    return {};
+  }
+
+  async removeDb(connId: string) {
+    const c = this.meta.connections.find((x) => x.id === connId);
+    if (!c) return;
+    this.meta.connections = this.meta.connections.filter((x) => x.id !== connId);
+    this.live.delete(connId);
+    for (const s of this.sessions.values()) await s.detach(c.name);
+    this.save(); this.push();
+  }
+
+  async refreshDb(connId: string) {
+    const c = this.meta.connections.find((x) => x.id === connId);
+    if (!c) return;
+    this.live.set(connId, { ...(this.live.get(connId) ?? { tables: [] }), status: "connecting" });
+    this.push();
+    await this.active.attach(this.spec(c));
+  }
+
+  async peekDb(connId: string, schema: string, table: string) {
+    const c = this.meta.connections.find((x) => x.id === connId);
+    if (!c) return { error: "That database isn't connected any more." };
+    const from = `"${c.name}"."${schema}"."${table}"`;
+    const grid = await this.active.peek(`select * from ${from} limit 200`);
+    const t = this.live.get(connId)?.tables.find((x) => x.schema === schema && x.name === table);
+    return "error" in grid ? grid : { ...grid, total: t?.rows ?? null };
+  }
+
+  /* ---------------- tables saved to the project ---------------- */
+
+  /** Keep a thread's table as project data, with a note of which thread and step made it. Saving again updates it. */
+  async saveTable(name: string): Promise<{ file?: string; error?: string; updated?: boolean }> {
+    const t = this.active.state.tables[name];
+    if (!t) return { error: `No table called ${name}` };
+    const file = `data/derived/${sqlName(name)}.parquet`;
+    const r = await this.active.saveTable(name, file);
+    if (!r.ok) return { error: r.error ?? "Couldn't save it." };
+    const step = t.madeBy ? this.active.state.steps[t.madeBy] : undefined;
+    const entry: SavedTable = { name, file, thread: this.meta.active ?? "", step: step?.title ?? "", stepId: t.madeBy ?? "", rows: t.rows, cols: t.cols, columns: t.columns.map((c) => c.name), saved: Date.now() };
+    const updated = this.meta.saved.some((x) => x.file === file);
+    this.meta.saved = [...this.meta.saved.filter((x) => x.file !== file), entry];
+    this.save();
+    this.refreshFiles();
+    this.push();
+    return { file, updated };
+  }
+
+  /* ---------------- environments and packages ---------------- */
+
+  private job: EnvJob | null = null;
+  /** Existing projects keep using the Python and R on the PATH until you choose otherwise. */
+  get envConfig(): EnvConfig { return this.meta.env ?? (this.meta.env = env.defaultEnv()); }
+
+  private envNote() {
+    const c = this.envConfig;
+    return c.python.mode === "uv" ? "Python runs in this project's uv environment." : "";
+  }
+
+  /** One environment job at a time: two installs writing to the same .venv or library would trip over each other. */
+  private async runJob(lang: "r" | "python", title: string, work: (log: (l: string) => void) => Promise<{ ok: boolean; error?: string }>) {
+    if (this.job?.status === "running") return { ok: false, error: `Wait for “${this.job.title}” to finish.` };
+    const job: EnvJob = { lang, title, status: "running", log: [], started: Date.now() };
+    this.job = job; this.push();
+    let last = 0;
+    const log = (l: string) => { job.log = [...job.log.slice(-400), l]; if (Date.now() - last > 120) { last = Date.now(); this.push(); } };
+    const r = await work(log).catch((e) => ({ ok: false, error: String(e) }));
+    job.status = r.ok ? "done" : "failed";
+    if (!r.ok && r.error) job.log = [...job.log, r.error];
+    this.push();
+    return r;
+  }
+
+  /** Restart one language everywhere it's running in this project, so it picks up the new environment. */
+  private restartAll(lang: "r" | "python") { for (const s of this.sessions.values()) s.restart(lang); }
+
+  async interpreters(lang: "r" | "python") { return lang === "python" ? env.pythons() : env.rs(); }
+
+  async setEnv(lang: "r" | "python", choice: EnvConfig["python"] | EnvConfig["r"]): Promise<{ error?: string }> {
+    if (lang === "python") {
+      const c = choice as EnvConfig["python"];
+      if (c.mode === "uv") {
+        const r = await this.runJob("python", `Setting up Python ${c.version} for this project`, (log) => env.makeUvEnv(this.dir, c.version, log));
+        if (!r.ok) return { error: r.error };
+      }
+      this.meta.env = { ...this.envConfig, python: c };
+    } else {
+      this.meta.env = { ...this.envConfig, r: choice as EnvConfig["r"] };
+    }
+    this.save();
+    this.restartAll(lang);
+    void this.active.findPackages();
+    this.push();
+    return {};
+  }
+
+  packages(lang: "r" | "python") { return env.listPackages(lang, this.dir, this.envConfig); }
+
+  async install(lang: "r" | "python", names: string[]) {
+    const clean = names.map((n) => n.trim()).filter((n) => /^[A-Za-z0-9_.\-\[\]=<>!~,]+$/.test(n));
+    if (!clean.length) return { ok: false, error: "That doesn't look like a package name." };
+    const r = await this.runJob(lang, `Installing ${clean.join(", ")}`, (log) => env.install(lang, this.dir, this.envConfig, clean, log));
+    // A kernel that couldn't start for want of these packages can start now.
+    if (r.ok) { for (const s of this.sessions.values()) if (s.state.kernels[lang].status === "stopped") s.restart(lang); void this.active.findPackages(); }
+    return r;
+  }
+
+  async uninstall(lang: "r" | "python", name: string) {
+    const r = await this.runJob(lang, `Removing ${name}`, (log) => env.uninstall(lang, this.dir, this.envConfig, name, log));
+    if (r.ok) void this.active.findPackages();
+    return r;
+  }
+
+  dispose() { for (const s of this.sessions.values()) s.dispose(); this.sessions.clear(); }
+}
+
+/** A thread is named after its first question, or its first step if you only ran code yourself. */
+function titleOf(items: Item[], steps: Record<string, Step>) {
+  const q = items.find((i) => i.kind === "you") as { text: string } | undefined;
+  if (q) return clipTitle(q.text);
+  const first = items.find((i) => i.kind === "step") as { id: string } | undefined;
+  return first && steps[first.id] ? clipTitle(steps[first.id].title) : "New thread";
+}
+
+function clipTitle(t: string) { const one = t.replace(/\s+/g, " ").trim(); return one.length > 60 ? one.slice(0, 58).trimEnd() + "…" : one; }
+
+/** Database errors in words an analyst can act on. The original stays at the end for searching. */
+function friendly(e: string, kind: DbKind) {
+  const server = kind === "postgres" ? "PostgreSQL" : kind === "mysql" ? "MySQL" : "";
+  if (/connection refused|could not connect|can't connect|Connection refused/i.test(e)) return `Nothing answered at that host and port. Is the ${server} server running, and reachable from this Mac?`;
+  if (/password authentication failed|Access denied/i.test(e)) return "The server turned down that user name or password.";
+  if (/database ".*" does not exist|Unknown database/i.test(e)) return "The server is there, but it has no database with that name.";
+  if (/could not translate host name|nodename nor servname|Unknown MySQL server host/i.test(e)) return "That host name couldn't be found. Check for a typo, or a VPN you need to be on.";
+  if (/not a valid DuckDB|file is not a database|is not a valid/i.test(e)) return `That file isn't a ${kind === "sqlite" ? "SQLite" : "DuckDB"} database. Try the other file type.`;
+  if (/extension|INSTALL|httpfs|download/i.test(e)) return `DuckDB needs to download its ${server} reader once, and couldn't. Check the internet connection. (${e})`;
+  return e;
+}
+
+function label(c: ConnConfig) {
+  if (c.kind === "duckdb" || c.kind === "sqlite") return path.basename(c.path ?? "");
+  return `${c.user ? c.user + "@" : ""}${c.host || "localhost"}${c.port ? ":" + c.port : ""}/${c.database ?? ""}`;
+}
+
+/** How SQL names a database table: name.table for the main schema, name.schema.table otherwise. */
+export function qualified(db: string, t: Pick<DbTable, "schema" | "name">) {
+  return t.schema === "main" ? `${db}.${t.name}` : `${db}.${t.schema}.${t.name}`;
+}

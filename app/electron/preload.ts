@@ -1,0 +1,18 @@
+import { contextBridge, ipcRenderer, webUtils } from "electron";
+
+const call = (name: string) => (...args: unknown[]) => ipcRenderer.invoke(name, ...args);
+const names = [
+  "state", "ask", "stop", "decide", "runCode", "rerun", "settings", "sample", "script", "saveScript", "check", "keep", "restart", "reveal", "rebuild", "copyPlot", "plotTheme",
+  "newThread", "openThread", "renameThread", "deleteThread", "openProject", "newProject", "addFiles", "saveTable", "interpreters", "setEnv", "packages", "install", "uninstall",
+  "addDb", "testDb", "dbName", "projectThreads", "forgetProject", "removeDb", "refreshDb", "peekDb", "pickDbFile",
+];
+
+contextBridge.exposeInMainWorld("lathe", {
+  ...Object.fromEntries(names.map((n) => [n, call(n)])),
+  onState: (cb: (s: unknown) => void) => {
+    const listener = (_e: unknown, s: unknown) => cb(s);
+    ipcRenderer.on("state", listener);
+    return () => ipcRenderer.off("state", listener);
+  },
+  pathFor: (file: File) => webUtils.getPathForFile(file),
+});

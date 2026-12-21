@@ -1,0 +1,463 @@
+// One thread of work in a project: its R and Python kernels, the tables they share, the steps, and the AI.
+import { readdirSync, statSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { z } from "zod";
+import { query, tool, createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
+import type { Runtime } from "./env.js";
+import { Kernel, type Lang, type RunReply } from "./kernel.js";
+import type { State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme } from "../src/types.js";
+import { toQuarto } from "./script.js";
+
+const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table"].map((t) => `mcp__lathe__${t}`);
+const kernelFor = (lang: StepLang): Lang => (lang === "r" ? "r" : "python");
+const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?)$/i;
+const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + `\n… (${s.length - n} more characters)` : s);
+
+export type ThreadState = Omit<State, "workspace">;
+export type AttachSpec = { id: string; name: string; kind: DbKind; target: string };
+/** What a thread needs from its project: the databases to attach, and somewhere to report what they hold. */
+export interface DbHost {
+  specs(): AttachSpec[];
+  report(id: string, r: { ok: boolean; error?: string; tables?: DbTable[] }): void;
+  prompt(): string;
+  saved(): string;
+}
+export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; db: DbHost; runtime: () => Runtime; envNote: () => string; scratch?: boolean };
+
+export class Session {
+  state: ThreadState;
+  private kernels: Record<Lang, Kernel>;
+  private work: string;
+  private loaded: Record<Lang, Record<string, number>> = { r: {}, python: {} }; // table versions each kernel holds
+  private decisions = new Map<string, (d: { choice: "run" | "skip"; code?: string }) => void>();
+  private sessionId: string | undefined;
+  private abort: AbortController | null = null;
+  private steps = 0;
+
+  private saveTimer: NodeJS.Timeout | null = null;
+
+  private dir: string;
+  private scratch: boolean;
+
+  /** scratch: a throwaway copy (the fresh-session check) that never touches the project's saved thread. */
+  constructor(private opts: SessionOptions) {
+    const { dir, settings, kernelsDir, scratch = false } = opts;
+    this.dir = dir; this.scratch = scratch;
+    this.work = scratch ? path.join(os.tmpdir(), "lathe", path.basename(dir) + "-" + Date.now()) : opts.work;
+    mkdirSync(this.work, { recursive: true });
+    this.state = {
+      project: { name: path.basename(dir), dir, files: this.files() },
+      items: [], steps: {}, tables: {},
+      kernels: { r: { status: "starting", version: "", packages: [] }, python: { status: "starting", version: "", packages: [] } },
+      agent: { status: "idle", account: "", error: null, turns: 0 },
+      settings,
+      check: { status: "idle", detail: "" },
+      restored: null,
+    };
+    if (!scratch) this.restore();
+    const k = (lang: Lang) => new Kernel(lang, kernelsDir, this.work, dir, opts.runtime, () => this.syncKernels());
+    this.kernels = { r: k("r"), python: k("python") };
+    void this.findPackages();
+    void this.attachAll();
+  }
+
+  /* ---------------- databases ---------------- */
+
+  /** Attach every project database to this thread's DuckDB, read-only. */
+  async attachAll() { for (const spec of this.opts.db.specs()) await this.attach(spec); }
+
+  async attach(spec: AttachSpec) {
+    const r = await this.kernels.python.send({ op: "attach", name: spec.name, kind: spec.kind, target: spec.target });
+    this.opts.db.report(spec.id, r);
+    return r as { ok: boolean; error?: string; tables?: DbTable[] };
+  }
+
+  /** Write a table into the project as Parquet, so every thread can read it. R tables go through Python first. */
+  async saveTable(name: string, file: string): Promise<{ ok: boolean; error?: string }> {
+    if (!this.state.tables[name]) return { ok: false, error: `No table called ${name}` };
+    await this.shareTables("python", name);
+    return this.kernels.python.send({ op: "save", name, path: path.join(this.dir, file) });
+  }
+
+  /** Check a database attaches, without keeping it or telling the project. */
+  async tryAttach(spec: AttachSpec): Promise<{ ok: boolean; error?: string; tables?: DbTable[] }> {
+    const r = await this.kernels.python.send({ op: "attach", name: spec.name, kind: spec.kind, target: spec.target });
+    await this.detach(spec.name);
+    return r;
+  }
+
+  private plotTheme: PlotTheme | null = null;
+  /** Plots follow the app's theme. Kept so a restarted kernel gets it again. */
+  async style(p: PlotTheme) {
+    this.plotTheme = p;
+    await Promise.all([this.kernels.python.send({ op: "style", ...p }), this.kernels.r.send({ op: "style", ...p })]);
+  }
+
+  async detach(name: string) { await this.kernels.python.send({ op: "detach", name }); }
+
+  /** Run a query only to look at the result (a database table preview). Nothing is kept. */
+  async peek(sql: string, n = 200): Promise<Grid> {
+    const s = await this.kernels.python.send({ op: "peek", sql, n });
+    if (!s.ok) return { error: s.error };
+    const lines = parseCsv(s.sample);
+    return { header: lines[0] ?? [], types: s.table.columns.map((c: any) => c.type), rows: lines.slice(1) };
+  }
+
+  private changed() {
+    this.opts.onChange(this);
+    if (this.scratch) return;
+    if (this.saveTimer) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.save(), 300);
+  }
+
+  private get threadFile() { return path.join(this.work, "thread.json"); }
+
+  private save() {
+    const { items, steps } = this.state;
+    writeFileSync(this.threadFile, JSON.stringify({ version: 1, saved: new Date().toISOString(), sessionId: this.sessionId, items, steps }));
+  }
+
+  /** Bring back the saved thread. Its tables aren't in memory any more until the kept steps run again. */
+  private restore() {
+    if (!existsSync(this.threadFile)) return;
+    try {
+      const saved = JSON.parse(readFileSync(this.threadFile, "utf8"));
+      this.state.items = saved.items ?? [];
+      this.state.steps = saved.steps ?? {};
+      for (const st of Object.values(this.state.steps)) if (st.status === "proposed" || st.status === "running") st.status = "skipped";
+      this.sessionId = saved.sessionId;
+      this.steps = Math.max(0, ...Object.values(this.state.steps).map((x) => x.n));
+      if (this.state.items.length) this.state.restored = { saved: saved.saved };
+    } catch { /* a damaged file just means a fresh thread */ }
+  }
+
+  /** Run the kept steps again, in order, so their tables exist again after reopening. */
+  async rebuild() {
+    this.state.restored = null;
+    for (const st of this.kept()) await this.runStep(st);
+  }
+
+  get busy() { return this.state.agent.status === "working" || Object.values(this.state.steps).some((s) => s.status === "running" || s.status === "proposed"); }
+
+  refreshFiles() { this.state.project.files = this.files(); this.changed(); }
+
+  private files() {
+    // Data sits in the project folder or in data/; tables saved from threads in data/derived/.
+    return ["", "data", "data/derived"].flatMap((sub) => {
+      const dir = path.join(this.dir, sub);
+      if (!existsSync(dir)) return [];
+      return readdirSync(dir).filter((f) => DATA_FILE.test(f)).map((f) => {
+        const name = sub ? `${sub}/${f}` : f;
+        return { name, size: statSync(path.join(this.dir, name)).size };
+      });
+    });
+  }
+
+  private syncKernels() {
+    for (const lang of ["r", "python"] as Lang[]) {
+      this.state.kernels[lang].status = this.kernels?.[lang]?.status ?? "starting";
+      this.state.kernels[lang].version = this.kernels?.[lang]?.version ?? "";
+      this.state.kernels[lang].parquet = this.kernels?.[lang]?.parquet ?? false;
+      this.state.kernels[lang].missing = this.kernels?.[lang]?.missing ?? [];
+      this.state.kernels[lang].problem = this.kernels?.[lang]?.problem ?? null;
+    }
+    this.changed();
+  }
+
+  /** Which of the usual packages each language has, so the AI only writes code that will run. */
+  async findPackages() {
+    const r = await this.kernels.r.run("pkgs-r", `cat(Filter(function(p) requireNamespace(p, quietly = TRUE), c("dplyr","tidyr","fixest","ggplot2","data.table","readr","lubridate","broom","modelsummary","plm","sandwich","lmtest","ranger","glmnet","xgboost","tidymodels","nanoparquet")), sep = ",")`);
+    const py = await this.kernels.python.run("pkgs-py", `import importlib.util as _u\nprint(",".join(p for p in ["numpy","pandas","duckdb","matplotlib","seaborn","scipy","statsmodels","sklearn","convergence_clubs","pyarrow","linearmodels","xgboost","lightgbm"] if _u.find_spec(p)))`);
+    this.state.kernels.r.packages = (r.stdout ?? "").trim().split(",").filter(Boolean);
+    this.state.kernels.python.packages = (py.stdout ?? "").trim().split(",").filter(Boolean);
+    this.changed();
+  }
+
+  /* ---------------- steps ---------------- */
+
+  private newStep(lang: StepLang, title: string, code: string, by: "ai" | "you", saveAs?: string): Step {
+    const id = `s${++this.steps}-${Date.now().toString(36)}`;
+    const step: Step = { id, n: this.steps, lang, title, code, saveAs, by, status: "proposed", stdout: "", error: null, plots: [], made: [], uses: [], ms: 0, kept: true };
+    this.state.steps[id] = step;
+    this.state.items.push({ kind: "step", id });
+    this.changed();
+    return step;
+  }
+
+  /** Give a kernel every table the other language changed since it last saw it. */
+  private async shareTables(lang: Lang, code: string) {
+    const uses: string[] = [];
+    for (const t of Object.values(this.state.tables)) {
+      const mentioned = new RegExp(`\\b${t.name}\\b`).test(code);
+      if (mentioned) uses.push(t.name);
+      if (t.owner === lang || this.loaded[lang][t.name] === t.version || !mentioned) continue;
+      // Written only now that the other language needs it; most tables never cross.
+      const format = this.kernels[t.owner].parquet && this.kernels[lang].parquet ? "parquet" : "csv";
+      const out = await this.kernels[t.owner].send({ op: "export", name: t.name, format });
+      if (!out.ok) continue;
+      await this.kernels[lang].send({ op: "load", name: t.name, path: out.path, types: t.columns });
+      this.loaded[lang][t.name] = t.version;
+    }
+    return uses;
+  }
+
+  async runStep(step: Step): Promise<RunReply> {
+    const lang = kernelFor(step.lang);
+    step.status = "running"; this.changed();
+    step.uses = await this.shareTables(lang, step.code);
+    // Each run gets its own plot files, so a rerun never shows a cached picture of the last one.
+    const old = step.plots;
+    const reply = await this.kernels[lang].run(`${step.id}-${Date.now().toString(36)}`, step.code, { lang: step.lang, save_as: step.saveAs });
+    for (const p of old) if (!(reply.plots ?? []).includes(p)) rmSync(p, { force: true });
+    step.status = reply.ok ? "done" : "error";
+    step.stdout = reply.stdout ?? ""; step.error = reply.error; step.plots = reply.plots ?? []; step.ms = reply.ms ?? 0;
+    step.models = (reply.models ?? []).map((m) => ({ ...m, step: step.id }));
+    step.made = (reply.tables ?? []).map((t) => ({ name: t.name, rows: t.rows, cols: t.cols, diff: t.diff ?? null }));
+    for (const t of reply.tables ?? []) {
+      const version = (this.state.tables[t.name]?.version ?? 0) + 1;
+      this.state.tables[t.name] = { name: t.name, rows: t.rows, cols: t.cols, columns: t.columns, owner: lang, version, madeBy: step.id };
+      this.loaded[lang][t.name] = version;
+    }
+    this.state.project.files = this.files();
+    this.state.kernels[lang].parquet = this.kernels[lang].parquet;
+    this.changed();
+    return reply;
+  }
+
+  /** A step the AI wants to run waits here until you press Run, Edit or Skip (unless you said not to ask). */
+  private async approve(step: Step) {
+    if (this.state.settings.ask === "never") return { choice: "run" as const };
+    return new Promise<{ choice: "run" | "skip"; code?: string }>((resolve) => this.decisions.set(step.id, resolve));
+  }
+
+  decide(id: string, choice: "run" | "skip", code?: string) {
+    this.decisions.get(id)?.({ choice, code });
+    this.decisions.delete(id);
+  }
+
+  async runCode(lang: StepLang, code: string, saveAs?: string, title?: string) {
+    // Title a step you wrote by its opening comment, or else its first line that does something (not a library or import line).
+    const lines = code.split("\n").map((l) => l.trim()).filter(Boolean);
+    const comment = lines[0]?.match(/^(?:#+|--)\s*(.+)$/)?.[1];
+    const first = comment ?? lines.find((l) => !/^(library|require|import|from|#|--)\b/.test(l)) ?? lines[0] ?? "";
+    await this.runStep(this.newStep(lang, title ?? (first.length > 48 ? first.slice(0, 47) + "…" : first), code, "you", saveAs));
+  }
+
+  /** Run a step again where it is, in the same sessions (after you changed something it reads). */
+  async rerun(id: string) {
+    const st = this.state.steps[id];
+    if (st && st.status !== "proposed" && st.status !== "running") await this.runStep(st);
+  }
+
+  keep(id: string, kept: boolean) { const s = this.state.steps[id]; if (s) { s.kept = kept; this.changed(); } }
+
+  /* ---------------- the AI ---------------- */
+
+  private toolResult(step: Step, reply: RunReply) {
+    const made = step.made.map((t) => `${t.name} (${t.rows} rows × ${t.cols} columns${t.diff ? `, was ${t.diff.rows_before} rows` : ""})`).join(", ");
+    const text = [
+      reply.ok ? `Ran in ${reply.ms} ms.` : `Error: ${reply.error}`,
+      reply.stdout ? `Output:\n${clip(reply.stdout, 6000)}` : "No printed output.",
+      made ? `Tables made or changed: ${made}. Every language can now use them by name.` : "",
+      step.plots.length ? `Made ${step.plots.length} plot(s); the first is attached and shown to the user.` : "",
+    ].filter(Boolean).join("\n\n");
+    const content: any[] = [{ type: "text", text }];
+    if (step.plots[0]) content.push({ type: "image", data: readFileSync(step.plots[0]).toString("base64"), mimeType: "image/png" });
+    return { content, isError: !reply.ok };
+  }
+
+  private server() {
+    const runner = (lang: StepLang) => async (args: { title: string; code?: string; query?: string; save_as?: string }) => {
+      const step = this.newStep(lang, args.title, args.code ?? args.query ?? "", "ai", args.save_as);
+      const decision = await this.approve(step);
+      if (decision.choice === "skip") {
+        step.status = "skipped"; step.kept = false; this.changed();
+        return { content: [{ type: "text" as const, text: "The user skipped this step. Don't run it again unless they ask; suggest another way or stop." }] };
+      }
+      if (decision.code !== undefined && decision.code !== step.code) step.code = decision.code;
+      return this.toolResult(step, await this.runStep(step));
+    };
+    const title = z.string().describe("A short plain title for the step, at most 6 words, e.g. 'Load the GDP panel'.");
+    return createSdkMcpServer({
+      name: "lathe",
+      timeout: 24 * 3600 * 1000, // a step can wait a long time for the user's approval
+      tools: [
+        tool("run_sql", "Run one DuckDB SQL query. It can read project files by name (FROM 'gdp.csv'), every table in the session, and the attached databases (FROM name.table, read-only). Use save_as to keep the result as a table so R and Python can use it.",
+          { title, query: z.string(), save_as: z.string().optional().describe("Name for the result table, e.g. 'panel'.") }, runner("sql")),
+        tool("run_r", "Run R code in the session's R process. State persists between steps. Data frames you create are shared with Python and SQL by name.",
+          { title, code: z.string() }, runner("r")),
+        tool("run_python", "Run Python code in the session's Python process. State persists; pandas is imported as pd; matplotlib figures are captured. DataFrames are shared with R and SQL by name.",
+          { title, code: z.string() }, runner("python")),
+        tool("look_at_table", "See a table's columns and types, and a few rows if the user allows it.", { name: z.string() }, async ({ name }) => {
+          const t = this.state.tables[name];
+          if (!t) return { content: [{ type: "text" as const, text: `No table called ${name}. Tables: ${Object.keys(this.state.tables).join(", ") || "none yet"}.` }], isError: true };
+          const cols = t.columns.map((c) => `${c.name}: ${c.type}`).join(", ");
+          if (!this.state.settings.shareRows) return { content: [{ type: "text" as const, text: `${name}: ${t.rows} rows. Columns: ${cols}. (The user doesn't share rows with the AI.)` }] };
+          const s = await this.kernels[t.owner].send({ op: "sample", name, n: 20 });
+          return { content: [{ type: "text" as const, text: `${name}: ${t.rows} rows. Columns: ${cols}.\nFirst rows (CSV):\n${s.sample ?? s.error}` }] };
+        }),
+      ],
+    });
+  }
+
+  private systemPrompt() {
+    const { r, python } = this.state.kernels;
+    const tables = Object.values(this.state.tables).map((t) => `- ${t.name}: ${t.rows} × ${t.cols} (${t.columns.slice(0, 12).map((c) => c.name).join(", ")}${t.cols > 12 ? ", …" : ""})`).join("\n");
+    const files = this.state.project.files.map((f) => `- ${f.name}`).join("\n");
+    return `You are the analyst inside Lathe, a desktop app for data analysis in R, SQL and Python. The user watches each step appear as a card and may approve, edit or skip it.
+
+How to work:
+- Do the analysis in small steps. Each tool call is one step that does one thing, with a short plain title.
+- Pick the language that fits: SQL (DuckDB) to load, filter, join and summarise files; R for statistics and econometrics; Python for everything else and for plots. Tables move between languages by name on their own.
+- Only use packages that are installed. R: ${r.packages.join(", ") || "base R only"}. Python: ${python.packages.join(", ") || "standard library"}. ${this.opts.envNote()} If you need a package that isn't there, say which one in a sentence; the user can install it from the step's error with one click. Never install packages from code.
+- Machine learning: hold out a test set, start from a simple baseline, and after fitting each model call log_model() so the user can compare models in the Models tab. Python: log_model("name", fitted_model, X_test=X_test, y_test=y_test) for scikit-learn (metrics are worked out for you), or log_model("name", statsmodels_result). R: log_model("name", fit) for lm/glm, or log_model("name", fit, test = list(y = y_test, pred = predictions)). Compare models on the same test set.
+- Read a file before assuming its columns. Never print whole large tables; print heads or summaries.
+- If a step fails, read the error and fix it in the next step. Don't repeat a step the user skipped.
+- When you're done, answer in 2–4 plain sentences: what you found, with the key numbers, and any caveat. Don't claim more than the output shows. No markdown headings.
+
+Files in the project folder:
+${files || "(none)"}
+
+Databases attached to SQL (read-only; query them with run_sql and save_as to bring rows into the session):
+${this.opts.db.prompt() || "(none)"}
+
+Tables other threads saved to the project (read them in SQL, e.g. FROM 'data/derived/name.parquet'; prefer them to redoing their work):
+${this.opts.db.saved() || "(none)"}
+
+Tables in the session:
+${tables || "(none yet)"}`;
+  }
+
+  async ask(text: string) {
+    if (this.state.agent.status === "working") return;
+    this.state.restored = null;
+    this.state.items.push({ kind: "you", text });
+    this.state.agent = { ...this.state.agent, status: "working", error: null };
+    this.changed();
+    this.abort = new AbortController();
+    try {
+      const q = query({
+        prompt: text,
+        options: {
+          model: this.state.settings.model,
+          cwd: this.dir,
+          tools: [],
+          mcpServers: { lathe: this.server() },
+          allowedTools: TOOLS,
+          systemPrompt: this.systemPrompt(),
+          settingSources: [],
+          resume: this.sessionId,
+          abortController: this.abort,
+          ...(process.env.LATHE_CLAUDE ? { pathToClaudeCodeExecutable: process.env.LATHE_CLAUDE } : {}),
+        },
+      });
+      for await (const m of q) {
+        if (m.type === "system" && m.subtype === "init") {
+          this.sessionId = m.session_id;
+          this.state.agent.account = m.apiKeySource === "none" ? "your Claude plan" : "API key";
+        } else if (m.type === "assistant" && !m.parent_tool_use_id) {
+          for (const block of m.message.content) if (block.type === "text" && block.text.trim()) this.state.items.push({ kind: "say", text: block.text.trim() });
+          this.changed();
+        } else if (m.type === "result") {
+          this.state.agent.turns++;
+          if (m.subtype !== "success") this.state.agent.error = "The AI stopped before finishing.";
+        }
+      }
+    } catch (e: any) {
+      if (!this.abort?.signal.aborted) {
+        const msg = String(e?.message ?? e).split("\n")[0];
+        this.state.agent.error = /ENOENT|not found|spawn/i.test(msg) && !process.env.LATHE_CLAUDE
+          ? "Lathe needs Claude Code. Install it from claude.com/claude-code, run `claude` once to sign in, then ask again."
+          : msg;
+        this.state.items.push({ kind: "error", text: this.state.agent.error });
+      }
+    } finally {
+      for (const [id] of this.decisions) this.decide(id, "skip");
+      this.state.agent.status = "idle";
+      this.abort = null;
+      this.changed();
+    }
+  }
+
+  stop() { this.abort?.abort(); }
+
+  /* ---------------- script and check ---------------- */
+
+  kept() { return this.state.items.flatMap((i) => (i.kind === "step" ? [this.state.steps[i.id]] : [])).filter((s) => s.kept && s.status === "done"); }
+
+  script() { return toQuarto(this.state.project.name, this.kept(), this.state.items, this.state.steps); }
+
+  saveScript() {
+    const file = path.join(this.dir, `${this.state.project.name}.qmd`);
+    writeFileSync(file, this.script());
+    this.state.project.files = this.files();
+    this.changed();
+    return file;
+  }
+
+  /** Rerun the kept steps, in order, in brand-new R and Python processes, and compare the tables they make. */
+  async check() {
+    const steps = this.kept();
+    this.state.check = { status: "running", detail: `Running ${steps.length} steps in fresh sessions…` };
+    this.changed();
+    const fresh = new Session({ ...this.opts, settings: this.state.settings, onChange: () => {}, scratch: true, db: { ...this.opts.db, report: () => {} } });
+    const started = Date.now();
+    try {
+      for (const s of steps) {
+        const copy = fresh.newStep(s.lang, s.title, s.code, s.by, s.saveAs);
+        const reply = await fresh.runStep(copy);
+        if (!reply.ok) { this.state.check = { status: "failed", detail: `Step ${s.n} “${s.title}” failed in a fresh session: ${reply.error}` }; return; }
+      }
+      const differ = Object.values(this.state.tables).filter((t) => {
+        const f = fresh.state.tables[t.name];
+        return f && (f.rows !== t.rows || f.cols !== t.cols);
+      });
+      const secs = Math.round((Date.now() - started) / 100) / 10;
+      this.state.check = differ.length
+        ? { status: "different", detail: `Ran top to bottom, but ${differ.map((t) => t.name).join(", ")} came out different. A step probably depends on something done outside the kept steps.` }
+        : { status: "same", detail: `Ran top to bottom in fresh sessions: same ${Object.keys(fresh.state.tables).length} tables · ${secs} s` };
+    } finally {
+      fresh.dispose();
+      this.changed();
+    }
+  }
+
+  async sample(name: string): Promise<Grid> {
+    const t = this.state.tables[name];
+    if (!t) return { error: `No table called ${name}` };
+    const s = await this.kernels[t.owner].send({ op: "sample", name, n: 200 });
+    if (!s.ok) return { error: s.error };
+    const lines = parseCsv(s.sample);
+    return { header: lines[0] ?? [], types: t.columns.map((c) => c.type), rows: lines.slice(1), total: t.rows };
+  }
+
+  restart(lang: Lang) {
+    this.kernels[lang].restart();
+    this.loaded[lang] = {};
+    for (const t of Object.values(this.state.tables)) if (t.owner === lang) delete this.state.tables[t.name];
+    if (lang === "python") void this.attachAll();
+    if (this.plotTheme) void this.kernels[lang].send({ op: "style", ...this.plotTheme });
+    this.changed();
+  }
+
+  dispose() { this.abort?.abort(); this.kernels.r.stop(); this.kernels.python.stop(); }
+}
+
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; }
+    else if (c !== "\r") cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}

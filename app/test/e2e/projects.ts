@@ -1,0 +1,73 @@
+import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron } from "../lib.ts";
+// Projects in the sidebar, and the new database dialog.
+import { cpSync, rmSync, mkdirSync, copyFileSync } from "node:fs";
+const D = S + "/p3", U = S + "/p3-userdata", A = D + "/growth-panel", B = D + "/housing-2026";
+rmSync(D, { recursive: true, force: true }); rmSync(U, { recursive: true, force: true });
+cpSync(S + "/lathe-v2", A, { recursive: true }); mkdirSync(B, { recursive: true }); copyFileSync(APP + "/demo/gdp.csv", B + "/prices.csv");
+const launch = () => _electron.launch({ executablePath: ELECTRON, args: [APP], env: { ...process.env, LATHE_PROJECT: A, LATHE_USER_DATA: U } });
+let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
+const shot = (w: any, n: string) => w.screenshot({ path: `${SHOTS}/p3-${n}.png` });
+
+const app = await launch();
+const w = await app.firstWindow(); await w.setViewportSize({ width: 1440, height: 900 });
+try {
+  await w.waitForSelector(".proj-i", { timeout: 15000 });
+  // Open B, ask something there by running code, then come back to A through the tree.
+  await w.evaluate((b: string) => (window as any).lathe.openProject(b), B);
+  await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("housing"), null, { timeout: 15000 });
+  await w.evaluate(() => (window as any).lathe.runCode("sql", "-- Median price by year\nselect year, median(gdp) as price from 'prices.csv' group by year order by year", "prices"));
+  await w.waitForSelector(".card.done", { timeout: 30000 });
+  const names = await w.locator(".proj-i").allInnerTexts();
+  ok("both projects, alphabetical: " + names.map((x) => x.trim()).join(" | "), names.length === 2 && names[0].includes("growth") && names[1].includes("housing"));
+  ok("thread in B named from its comment", (await w.locator(".proj.here .thread-i").first().innerText()).includes("Median price by year"));
+  await w.locator(".proj-i", { hasText: "growth-panel" }).click();
+  await w.waitForSelector(".proj:not(.here) .thread-o", { timeout: 5000 });
+  const other = await w.locator(".proj:not(.here) .thread-o").allInnerTexts();
+  ok("A's threads listed without opening it: " + other.length, other.length >= 2);
+  await shot(w, "0-tree");
+  const target = other[1].split("\n")[0].trim();
+  await w.locator(".proj:not(.here) .thread-o").nth(1).click();
+  await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 15000 });
+  await w.waitForTimeout(300);
+  ok(`opened "${target}" in growth-panel`, (await w.locator(".tb-thread").innerText()).trim() === target);
+  ok("data section names the project", (await w.locator(".side").innerText()).toLowerCase().includes("growth-panel data"));
+  await shot(w, "1-switched");
+
+  // + on the other project starts a new thread there.
+  await w.locator(".proj-i", { hasText: "housing" }).hover();
+  await w.locator(".proj-i", { hasText: "housing" }).locator('[title^="New thread"]').click();
+  await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("housing"), null, { timeout: 15000 });
+  await w.waitForSelector(".welcome", { timeout: 10000 });
+  ok("new thread in housing-2026", (await w.locator(".tb-thread").innerText()).includes("New thread"));
+  await w.locator(".proj-i", { hasText: "growth-panel" }).click(); // back
+
+  // The database dialog: a file, checked as soon as it's chosen.
+  await w.evaluate((a: string) => (window as any).lathe.openProject(a), A);
+  await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 15000 });
+  await w.keyboard.press("Meta+Shift+d");
+  await w.waitForSelector(".add-db");
+  await shot(w, "2-db-empty");
+  await app.evaluate(({ dialog }, p) => { (dialog as any).showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); }, DBS + "/growth.duckdb");
+  await w.click("text=Choose file…");
+  await w.waitForSelector(".db-test.ok", { timeout: 15000 });
+  const t = await w.locator(".db-test").innerText();
+  ok("test lists tables: " + t.replace(/\n/g, " · "), t.includes("countries") && t.includes("gdp"));
+  ok("suggested name avoids the one already connected: " + await w.locator("#db-name").getAttribute("placeholder"), (await w.locator("#db-name").getAttribute("placeholder")) !== "growth");
+  await shot(w, "3-db-file");
+
+  // A server: paste a URL, fields fill in, the test fails in plain words.
+  await w.locator(".db-kinds button", { hasText: "PostgreSQL" }).click();
+  await w.locator(".url input").fill("postgresql://analyst:s3cret@localhost:5999/warehouse");
+  const vals = await w.locator(".grid-3 input").evaluateAll((xs: any[]) => xs.map((x) => x.value));
+  ok("URL filled the fields: " + vals.slice(0, 4).join(", "), vals[0] === "localhost" && vals[1] === "5999" && vals[2] === "warehouse" && vals[3] === "analyst" && vals[4] === "s3cret");
+  await w.click(".db-foot >> text=Test");
+  await w.waitForSelector(".db-test.failed", { timeout: 60000 });
+  console.log("     error:", await w.locator(".db-test.failed").innerText());
+  ok("Connect is off after a failed test", await w.locator(".db-foot .btn.pri").isDisabled());
+  await shot(w, "4-db-failed");
+  await w.locator(".grid-3 input").nth(1).fill("5998");
+  ok("editing clears the result", (await w.locator(".db-test").count()) === 0);
+  await w.keyboard.press("Escape");
+} catch (e) { bad++; console.log("FAIL", e); await shot(w, "fail"); }
+await app.close();
+console.log(bad ? `${bad} FAILED` : "all passed");

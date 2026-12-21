@@ -1,0 +1,45 @@
+import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron } from "../lib.ts";
+import { rmSync, mkdirSync, cpSync } from "node:fs";
+const M = S + "/lathe-manual";
+rmSync(M, { recursive: true, force: true }); rmSync(S + "/ud-manual", { recursive: true, force: true }); mkdirSync(M);
+cpSync(APP + "/demo/gdp.csv", M + "/gdp.csv");
+const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env: { ...process.env, LATHE_PROJECT: M, LATHE_USER_DATA: S + "/ud-manual" } });
+const w = await app.firstWindow();
+await w.setViewportSize({ width: 1440, height: 900 });
+w.on("pageerror", (e: Error) => console.log("ERR", e.message));
+w.on("console", (m: any) => m.type() === "error" && console.log("CON", m.text()));
+let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
+const shot = (n: string) => w.screenshot({ path: `${SHOTS}/${n}.png` });
+try { await w.waitForFunction(() => document.querySelectorAll(".status .dot.green").length === 2, null, { timeout: 30000 }); }
+catch (e) { await shot("fail0"); console.log("KERNELS", await w.locator(".status").innerText(), await w.locator(".side").innerText()); await app.close(); throw e; }
+ok("both kernels idle", true); await shot("m0");
+const run = async (mode: string, code: string) => {
+  await w.click(`.composer .seg >> text="${mode}"`);
+  await w.fill(".composer textarea", code);
+  await w.keyboard.press("Meta+Enter");
+  const n = (await w.locator(".card").count()) + 1;
+  try { await w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 30000 }); }
+  catch (e) { await shot("fail"); console.log("STUCK", n, await w.locator(".thread").innerText()); throw e; }
+};
+await run("SQL", "SELECT country, year, gdp FROM 'gdp.csv' WHERE year BETWEEN 1970 AND 2003");
+ok("sql printed", (await w.locator(".card").last().innerText()).includes("country"));
+// SQL without save_as keeps nothing; make a table in Python instead
+await run("Python", "panel = duckdb_df = __import__('duckdb').sql(\"SELECT * FROM 'gdp.csv'\").df()\npanel.shape");
+ok("python made panel", await w.locator(".side >> text=panel").count() > 0);
+await run("R", "library(dplyr)\ngrowth <- panel |> group_by(country) |> summarise(start = log(first(gdp)), g = (log(last(gdp)) - log(first(gdp))) / 33)\nfit <- lm(g ~ start, growth)\nsummary(fit)$coefficients\nplot(growth$start, growth$g, pch = 19, col = '#6160ad', xlab = 'log GDP 1970', ylab = 'growth')");
+const r = await w.locator(".card").last().innerText();
+const usesPanel = await w.locator(".card").last().locator(".uses code", { hasText: "panel" }).count() > 0;
+ok("R used panel from python", usesPanel);
+ok("R estimate shown", r.includes("start"));
+ok("plot appeared", await w.locator(".plot-frame img").count() === 1);
+await shot("m1");
+await run("Python", "growth['fast'] = growth.g > 0.02\ngrowth.fast.mean()");
+ok("python read R table + changed it: " + (await w.locator(".card").last().innerText()).replace(/\n/g, " | ").slice(0, 160), (await w.locator(".card").last().innerText()).includes("+fast"));
+await w.click('.tabs >> text="Table"'); await w.waitForTimeout(600); await shot("m2");
+await w.click('.tabs >> text="Script"'); await w.waitForTimeout(400);
+await w.click('text="Rerun from scratch"');
+await w.waitForFunction(() => !!document.querySelector(".verified.same, .verified.failed, .verified.different"), null, { timeout: 60000 });
+ok("check: " + await w.locator(".verified").innerText(), (await w.locator(".verified").innerText()).includes("same"));
+await shot("m3");
+await w.keyboard.press("Meta+k"); await w.waitForTimeout(200); await shot("m4"); await w.keyboard.press("Escape");
+console.log(bad, "failures"); await app.close();

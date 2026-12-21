@@ -1,0 +1,306 @@
+"""Lathe's Python kernel: one JSON command per line on stdin, one JSON reply per line on stdout.
+
+ops:
+  run   {code, lang: "python" | "sql", save_as?}  run code, keep state between runs
+  load  {name, path}                              read a table another language made (Parquet or CSV)
+  export {name, format}                           write a table for the other language, only when it needs it
+  save  {name, path}                              write a table into the project as Parquet
+  attach {name, kind, target}                     open a database read-only for SQL steps (duckdb, sqlite, postgres, mysql)
+  detach {name}
+  peek  {sql, n}                                  run a query only to look at it; nothing is kept
+"""
+import ast, contextlib, importlib, importlib.util, io, json, math, os, sys, time, traceback
+
+# A Python without what the kernel needs says so, instead of failing on import; Lathe offers to install it.
+_missing = [m for m in ("pandas", "duckdb", "matplotlib") if importlib.util.find_spec(m) is None]
+if _missing:
+    sys.stdout.write(json.dumps({"ready": False, "missing": _missing, "version": sys.version.split()[0]}) + "\n")
+    sys.exit(0)
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+plt.show = lambda *a, **k: None  # figures are collected after each step; show() would only warn
+plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.alpha": .25,
+                     "font.size": 10, "axes.titlesize": 11, "axes.titleweight": "bold", "figure.figsize": (7, 4.6)})
+import duckdb
+import pandas as pd
+
+OUT = sys.stdout
+sys.stdout = sys.stderr  # stray prints from libraries must never break the protocol
+WORK = sys.argv[1]
+PLOTS, TABLES = os.path.join(WORK, "plots"), os.path.join(WORK, "tables")
+os.makedirs(PLOTS, exist_ok=True); os.makedirs(TABLES, exist_ok=True)
+
+ns: dict = {"__name__": "__main__", "pd": pd}  # log_model is added once it's defined
+seen: dict = {}  # name -> copy of the table as it was after the last step, to spot changes
+pd.set_option("display.width", 120); pd.set_option("display.max_columns", 20)
+
+
+def frames():
+    return {k: v for k, v in ns.items() if isinstance(v, pd.DataFrame) and not k.startswith("_")}
+
+
+def describe(name, df):
+    return {"name": name, "rows": int(df.shape[0]), "cols": int(df.shape[1]),
+            "columns": [{"name": str(c), "type": str(t)} for c, t in df.dtypes.items()]}
+
+
+def changed_tables(step):
+    out = []
+    for name, df in frames().items():
+        old = seen.get(name)
+        if old is not None and old.shape == df.shape and old.equals(df):
+            continue
+        diff = None
+        if old is not None:
+            diff = {"rows_before": int(old.shape[0]), "rows_after": int(df.shape[0]),
+                    "added_columns": [str(c) for c in df.columns if c not in old.columns],
+                    "removed_columns": [str(c) for c in old.columns if c not in df.columns]}
+        seen[name] = df.copy()
+        out.append({**describe(name, df), "diff": diff})
+    return out
+
+
+MODELS: list = []  # what log_model() recorded during the current step
+
+
+def _number(v):
+    try:
+        v = float(v)
+        return v if math.isfinite(v) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def log_model(name, model=None, *, X_test=None, y_test=None, metrics=None, params=None, task=None, target=None):
+    """Record a fitted model so Lathe can compare it with the others in the Models tab.
+    With a scikit-learn model and a test set, the usual metrics are worked out here. statsmodels results work too."""
+    m, p = {}, {}
+    if model is not None and hasattr(model, "predict") and X_test is not None and y_test is not None:
+        from sklearn import metrics as sk
+        pred = model.predict(X_test)
+        if task is None:
+            task = "classification" if hasattr(model, "predict_proba") or getattr(model, "_estimator_type", "") == "classifier" else "regression"
+        if task == "classification":
+            m["accuracy"] = sk.accuracy_score(y_test, pred)
+            m["f1"] = sk.f1_score(y_test, pred, average="binary" if len(set(y_test)) == 2 else "macro")
+            if hasattr(model, "predict_proba") and len(set(y_test)) == 2:
+                m["auc"] = sk.roc_auc_score(y_test, model.predict_proba(X_test)[:, 1])
+        else:
+            m["r2"] = sk.r2_score(y_test, pred)
+            m["rmse"] = sk.mean_squared_error(y_test, pred) ** 0.5
+            m["mae"] = sk.mean_absolute_error(y_test, pred)
+        if target is None and hasattr(y_test, "name"):
+            target = y_test.name
+    elif model is not None and hasattr(model, "rsquared"):  # statsmodels OLS and friends
+        task = task or "regression"
+        m.update(r2=model.rsquared, adj_r2=model.rsquared_adj, aic=model.aic, bic=model.bic)
+        target = target or getattr(getattr(model, "model", None), "endog_names", None)
+    elif model is not None and hasattr(model, "aic"):
+        m.update(aic=model.aic, bic=getattr(model, "bic", None))
+    if model is not None and hasattr(model, "get_params"):
+        p.update({k: v for k, v in model.get_params(deep=False).items() if isinstance(v, (int, float, str, bool)) or v is None})
+        p = {"model": type(model).__name__, **dict(list(p.items())[:10])}
+    elif model is not None:
+        p["model"] = type(model).__name__
+    m.update(metrics or {}); p.update(params or {})
+    n = len(y_test) if y_test is not None else _number(getattr(model, "nobs", None))
+    MODELS.append({"name": str(name), "lang": "python", "task": task or "", "target": str(target or ""),
+                   "metrics": {k: v for k, v in ((k, _number(v)) for k, v in m.items()) if v is not None},
+                   "params": {k: (v if isinstance(v, (int, float, bool)) or v is None else str(v)) for k, v in p.items()},
+                   "n": int(n) if n is not None else None})
+
+
+def run_python(code, buf):
+    tree = ast.parse(code)
+    last = tree.body.pop() if tree.body and isinstance(tree.body[-1], ast.Expr) else None
+    exec(compile(tree, "<step>", "exec"), ns)
+    if last is not None:
+        value = eval(compile(ast.Expression(last.value), "<step>", "eval"), ns)
+        if value is not None and not quiet(value):
+            print(value.to_string(max_rows=12) if isinstance(value, pd.DataFrame) else repr(value), file=buf)
+
+
+ns["log_model"] = log_model
+
+# One DuckDB connection for the whole session, so attached databases stay attached.
+CON = duckdb.connect()
+registered: set = set()
+
+
+def sync_frames():
+    """Every data frame in the session is a table SQL can read, under its own name."""
+    current = frames()
+    for name in list(registered - current.keys()):
+        with contextlib.suppress(Exception):
+            CON.unregister(name)
+        registered.discard(name)
+    for name, df in current.items():
+        CON.register(name, df)
+        registered.add(name)
+
+
+def quiet(value):
+    """The last line returned a matplotlib object (a title, a line, a list of bars): that's a plot call, not a result."""
+    first = value[0] if isinstance(value, (list, tuple)) and value else value
+    return type(first).__module__.startswith("matplotlib")
+
+
+def run_sql(code, save_as, buf):
+    sync_frames()
+    rel = CON.sql(code)
+    if rel is None:
+        print("Done.", file=buf)
+        return
+    result = rel.df()
+    if save_as:
+        ns[save_as] = result
+    print(result.to_string(max_rows=12), file=buf)
+
+
+def sql(statement, params=None):
+    """Run a statement and read its whole result; DuckDB 2 blocks the connection until a result is consumed."""
+    return CON.execute(statement, params or []).fetchall()
+
+
+def seconds(col):
+    """Seconds since 1970 in UTC, whatever unit pandas stores the times in (pandas 3 uses microseconds)."""
+    if col.dt.tz is not None:
+        col = col.dt.tz_convert("UTC").dt.tz_localize(None)
+    return (col - pd.Timestamp(0)) / pd.Timedelta(seconds=1)
+
+
+def quote(s):
+    return "'" + str(s).replace("'", "''") + "'"
+
+
+def attach(name, kind, target):
+    with contextlib.suppress(Exception):
+        sql(f'DETACH DATABASE IF EXISTS "{name}"')
+    if kind != "duckdb":
+        sql(f"INSTALL {kind}")
+        sql(f"LOAD {kind}")
+    options = "READ_ONLY" if kind == "duckdb" else f"TYPE {kind}, READ_ONLY"
+    sql(f'ATTACH {quote(target)} AS "{name}" ({options})')
+    return schema(name, kind)
+
+
+def schema(name, kind):
+    rows = sql("""select table_schema, table_name, column_name, data_type from information_schema.columns
+                  where table_catalog = ? order by table_schema, table_name, ordinal_position""", [name])
+    tables: dict = {}
+    for sch, table, col, typ in rows:
+        tables.setdefault((sch, table), []).append({"name": col, "type": typ})
+    out = []
+    for (sch, table), cols in tables.items():
+        item = {"schema": sch, "name": table, "columns": cols, "rows": None}
+        if kind in ("duckdb", "sqlite") and len(tables) <= 80:  # counting is cheap in a local file, not on a server
+            with contextlib.suppress(Exception):
+                item["rows"] = sql(f'select count(*) from "{name}"."{sch}"."{table}"')[0][0]
+        out.append(item)
+    return out
+
+
+def user_error(e):
+    """The error as the user's code caused it, without this kernel's own frames."""
+    frames = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == "<step>"]
+    where = f"line {frames[-1].lineno}: " if frames else ""
+    return f"{where}{type(e).__name__}: {e}"
+
+
+def handle(msg):
+    op, sid = msg["op"], msg.get("id", "")
+    if op == "export":
+        df = frames().get(msg["name"])
+        if df is None:
+            return {"ok": False, "error": f"No table called {msg['name']}"}
+        if msg.get("format") == "parquet":
+            path = os.path.join(TABLES, f"{msg['name']}.parquet")
+            df.to_parquet(path, index=False)
+        else:
+            path = os.path.join(TABLES, f"{msg['name']}.csv")
+            # Times as seconds since 1970: R turns numbers back into times instantly, but parses text slowly.
+            out = df.assign(**{c: seconds(df[c]) for c in df.columns if pd.api.types.is_datetime64_any_dtype(df[c])})
+            CON.from_df(out).write_csv(path)  # several threads; pandas' writer uses one
+        return {"ok": True, "path": path}
+    if op == "save":
+        df = frames().get(msg["name"])
+        if df is None:
+            return {"ok": False, "error": f"No table called {msg['name']}"}
+        os.makedirs(os.path.dirname(msg["path"]), exist_ok=True)
+        CON.from_df(df).write_parquet(msg["path"])
+        return {"ok": True}
+    if op == "load":
+        # DuckDB's CSV reader is multi-threaded and spots dates; pandas' is neither.
+        df = pd.read_parquet(msg["path"]) if msg["path"].endswith(".parquet") else CON.read_csv(msg["path"]).df()
+        ns[msg["name"]] = df
+        seen[msg["name"]] = df.copy()
+        return {"ok": True}
+    if op == "run":
+        buf, t = io.StringIO(), time.time()
+        error = None
+        MODELS.clear()
+        importlib.invalidate_caches()  # packages installed since the last step can be imported now
+        try:
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                if msg.get("lang") == "sql":
+                    run_sql(msg["code"], msg.get("save_as"), buf)
+                else:
+                    run_python(msg["code"], buf)
+        except Exception as e:
+            error = user_error(e)
+        plots = []
+        for i, num in enumerate(plt.get_fignums()):
+            path = os.path.join(PLOTS, f"{sid}-{i}.png")
+            plt.figure(num).savefig(path, dpi=144, bbox_inches="tight")
+            plots.append(path)
+        plt.close("all")
+        return {"ok": error is None, "stdout": buf.getvalue(), "error": error, "plots": plots,
+                "tables": changed_tables(sid), "ms": int((time.time() - t) * 1000), "models": list(MODELS)}
+    if op == "style":
+        from cycler import cycler
+        plt.rcParams.update({
+            "figure.facecolor": msg["bg"], "axes.facecolor": msg["bg"], "savefig.facecolor": msg["bg"],
+            "text.color": msg["fg"], "axes.titlecolor": msg["fg"], "axes.labelcolor": msg["fg2"],
+            "xtick.color": msg["fg2"], "ytick.color": msg["fg2"], "axes.edgecolor": msg["line"],
+            "grid.color": msg["grid"], "grid.alpha": 1, "legend.facecolor": msg["bg"], "legend.edgecolor": msg["line"],
+            "axes.prop_cycle": cycler(color=msg["cycle"]),
+        })
+        return {"ok": True}
+    if op == "attach":
+        try:
+            return {"ok": True, "tables": attach(msg["name"], msg["kind"], msg["target"])}
+        except Exception as e:
+            return {"ok": False, "error": str(e).split("\n")[0]}
+    if op == "detach":
+        with contextlib.suppress(Exception):
+            sql(f'DETACH DATABASE IF EXISTS "{msg["name"]}"')
+        return {"ok": True}
+    if op == "peek":
+        try:
+            sync_frames()
+            df = CON.sql(msg["sql"]).df()
+        except Exception as e:
+            return {"ok": False, "error": str(e).split("\n")[0]}
+        return {"ok": True, "table": describe("peek", df), "sample": df.head(msg.get("n", 200)).to_csv(index=False)}
+    if op == "sample":
+        df = frames().get(msg["name"])
+        if df is None:
+            return {"ok": False, "error": f"No table called {msg['name']}"}
+        return {"ok": True, "table": describe(msg["name"], df),
+                "sample": df.head(msg.get("n", 20)).to_csv(index=False)}
+    return {"ok": False, "error": f"unknown op {op}"}
+
+
+import importlib.util
+OUT.write(json.dumps({"ready": True, "version": sys.version.split()[0], "parquet": importlib.util.find_spec("pyarrow") is not None}) + "\n"); OUT.flush()
+for line in sys.stdin:
+    if not line.strip():
+        continue
+    msg = json.loads(line)
+    try:
+        reply = handle(msg)
+    except Exception:
+        reply = {"ok": False, "error": traceback.format_exc(limit=-2)}
+    OUT.write(json.dumps({"id": msg.get("id"), **reply}, default=str) + "\n"); OUT.flush()

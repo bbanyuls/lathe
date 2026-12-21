@@ -1,0 +1,106 @@
+// Small shared pieces: formatting, toasts, toggles, segmented controls, menus.
+import { useEffect, useRef, useState } from "react";
+import type { Api, StepLang } from "./types";
+import { Icon } from "./icons";
+
+export const lathe = (window as any).lathe as Api;
+export const LANG: Record<StepLang, string> = { sql: "SQL", r: "R", python: "Python" };
+export const MODELS = [["claude-opus-5-5", "Opus 5.5", "Best for hard analysis"], ["claude-sonnet-5-5", "Sonnet 5.5", "Fast and strong"], ["claude-haiku-5-5", "Haiku 5.5", "Quickest"]] as const;
+export const modelName = (id: string) => MODELS.find(([m]) => m === id)?.[1] ?? id;
+export const fileUrl = (p: string) => "file://" + p.split("/").map(encodeURIComponent).join("/");
+export const num = (n: number) => n.toLocaleString("en-US");
+/** The same rule main uses to turn a name into a SQL identifier. */
+export const sqlName = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "_$1") || "db";
+export const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~");
+export const bytes = (n: number) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " kB");
+
+export function ago(t: number) {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 86400 * 7) return `${Math.floor(s / 86400)}d`;
+  return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+/* ---------- toasts ---------- */
+
+type ToastMsg = { id: number; text: string; action?: { label: string; run: () => void } };
+const listeners = new Set<(t: ToastMsg) => void>();
+let toastId = 0;
+export function toast(text: string, action?: ToastMsg["action"]) { const t = { id: ++toastId, text, action }; listeners.forEach((l) => l(t)); }
+
+export function Toasts() {
+  const [list, setList] = useState<ToastMsg[]>([]);
+  useEffect(() => {
+    const add = (t: ToastMsg) => {
+      setList((l) => [...l.slice(-2), t]);
+      setTimeout(() => setList((l) => l.filter((x) => x.id !== t.id)), 3200);
+    };
+    listeners.add(add);
+    return () => { listeners.delete(add); };
+  }, []);
+  return (
+    <div className="toasts" aria-live="polite">
+      {list.map((t) => (
+        <div className="toast" key={t.id}>
+          <Icon.check /><span>{t.text}</span>
+          {t.action && <button onClick={t.action.run}>{t.action.label}</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- controls ---------- */
+
+export function Toggle({ on, set, label }: { on: boolean; set: (v: boolean) => void; label?: string }) {
+  return <button role="switch" aria-checked={on} aria-label={label} className={`tog ${on ? "on" : ""}`} onClick={() => set(!on)}><span /></button>;
+}
+
+export function Seg<T extends string | number>({ value, options, set, wide }: { value: T; options: readonly (readonly [T, React.ReactNode])[]; set: (v: T) => void; wide?: boolean }) {
+  return (
+    <span className={`seg ${wide ? "wide" : ""}`} role="radiogroup">
+      {options.map(([v, label]) => <button key={String(v)} role="radio" aria-checked={value === v} className={value === v ? "on" : ""} onClick={() => set(v)}>{label}</button>)}
+    </span>
+  );
+}
+
+export function Dot({ status }: { status: string }) {
+  const c = status === "idle" || status === "ok" ? "green" : status === "busy" || status === "starting" || status === "connecting" || status === "working" ? "amber" : status === "waiting" ? "accent" : "red";
+  return <span className={`dot ${c} ${status === "busy" || status === "working" || status === "connecting" ? "live" : ""}`} />;
+}
+
+export function Tag({ lang }: { lang: StepLang }) { return <span className={`tag ${lang}`}>{LANG[lang]}</span>; }
+
+export function Kbd({ k }: { k: string }) { return <span className="kbds">{k.split(" ").map((x) => <kbd key={x}>{x}</kbd>)}</span>; }
+
+export function Empty({ icon, title, text, children }: { icon?: React.ReactNode; title: string; text: string; children?: React.ReactNode }) {
+  return <div className="empty">{icon && <div className="empty-i">{icon}</div>}<b>{title}</b><p>{text}</p>{children}</div>;
+}
+
+/** A popover anchored under its button; closes on outside click or Escape. */
+export function Menu({ button, children, className = "", align = "left" }: { button: (open: () => void, isOpen: boolean) => React.ReactNode; children: (close: () => void) => React.ReactNode; className?: string; align?: "left" | "right" }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    addEventListener("mousedown", down); addEventListener("keydown", key);
+    return () => { removeEventListener("mousedown", down); removeEventListener("keydown", key); };
+  }, [open]);
+  return (
+    <div className="menu-anchor" ref={ref}>
+      {button(() => setOpen((o) => !o), open)}
+      {open && <div className={`menu ${align} ${className}`} role="menu">{children(() => setOpen(false))}</div>}
+    </div>
+  );
+}
+
+/** Keep a small preference in this window between launches (pane widths, folded sections). */
+export function useLocal<T>(key: string, initial: T): [T, (v: T | ((old: T) => T)) => void] {
+  const [v, setV] = useState<T>(() => { try { const s = localStorage.getItem(key); return s == null ? initial : JSON.parse(s); } catch { return initial; } });
+  useEffect(() => { localStorage.setItem(key, JSON.stringify(v)); }, [key, v]);
+  return [v, setV];
+}

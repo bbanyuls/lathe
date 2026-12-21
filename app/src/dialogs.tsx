@@ -1,0 +1,386 @@
+import { useEffect, useState } from "react";
+import type { DbKind, DbTable, NewConnection, Settings, State } from "./types";
+import { ACCENTS, CODE_FONTS, THEMES, type Theme } from "./theme";
+import { Icon } from "./icons";
+import { Kbd, MODELS, Seg, Toggle, home, lathe, num, sqlName, toast } from "./ui";
+
+function Modal({ title, close, className = "", children }: { title: string; close: () => void; className?: string; children: React.ReactNode }) {
+  return (
+    <>
+      <div className="shade" onClick={close} />
+      <div className={`modal ${className}`} role="dialog" aria-label={title}>
+        <button className="modal-x" onClick={close} aria-label="Close"><Icon.x /></button>
+        {children}
+      </div>
+    </>
+  );
+}
+
+/* ---------------- settings ---------------- */
+
+export type SettingsSection = "appearance" | "ai" | "privacy" | "shortcuts";
+
+export function SettingsDialog({ s, section, setSection, close, systemDark }: { s: State; section: SettingsSection; setSection: (x: SettingsSection) => void; close: () => void; systemDark: boolean }) {
+  const set = (patch: Partial<Settings>) => lathe.settings(patch);
+  const st = s.settings;
+  const nav: [SettingsSection, string, React.ReactNode][] = [["appearance", "Appearance", <Icon.palette />], ["ai", "AI", <Icon.sparkle />], ["privacy", "Privacy", <Icon.shield />], ["shortcuts", "Shortcuts", <Icon.command />]];
+  const darkNow = st.appearance === "dark" || (st.appearance === "system" && systemDark);
+  return (
+    <Modal title="Settings" close={close} className="settings">
+      <nav className="s-nav">
+        <div className="s-title">Settings</div>
+        {nav.map(([k, label, icon]) => <button key={k} className={section === k ? "on" : ""} onClick={() => setSection(k)}>{icon}{label}</button>)}
+      </nav>
+      <div className="s-body">
+        {section === "appearance" && (
+          <>
+            <h2>Appearance</h2>
+            <div className="s-row"><div className="rt"><b>Mode</b><small>System follows your Mac, light by day and dark by night</small></div>
+              <Seg value={st.appearance} set={(v) => set({ appearance: v })} options={[["system", "System"], ["light", <><Icon.sun />Light</>], ["dark", <><Icon.moon />Dark</>]] as const} />
+            </div>
+            <div className="s-group">Dark theme</div>
+            <div className="themes">{Object.entries(THEMES).filter(([, t]) => t.mode === "dark").map(([k, t]) => (
+              <ThemeCard key={k} t={t} on={st.darkTheme === k} active={darkNow && st.darkTheme === k} pick={() => set({ darkTheme: k, ...(!darkNow ? { appearance: "dark" } : {}) })} accent={st.accent} />
+            ))}</div>
+            <div className="s-group">Light theme</div>
+            <div className="themes">{Object.entries(THEMES).filter(([, t]) => t.mode === "light").map(([k, t]) => (
+              <ThemeCard key={k} t={t} on={st.lightTheme === k} active={!darkNow && st.lightTheme === k} pick={() => set({ lightTheme: k, ...(darkNow ? { appearance: "light" } : {}) })} accent={st.accent} />
+            ))}</div>
+            <div className="s-row"><div className="rt"><b>Accent</b><small>Buttons, focus, links and selection</small></div>
+              <div className="swatches">
+                <button className={`sw theme ${st.accent === "theme" ? "on" : ""}`} onClick={() => set({ accent: "theme" })} title="The theme's own">A</button>
+                {Object.entries(ACCENTS).map(([k, a]) => (
+                  <button key={k} className={`sw ${st.accent === k ? "on" : ""}`} title={a.name} style={{ background: darkNow ? a.dark : a.light }} onClick={() => set({ accent: k })} />
+                ))}
+              </div>
+            </div>
+            <div className="s-row"><div className="rt"><b>Plots</b><small>Theme draws new plots in these colours. White is for pasting into documents</small></div>
+              <Seg value={st.plotStyle} set={(v) => set({ plotStyle: v })} options={[["theme", "Match theme"], ["white", "White paper"]] as const} />
+            </div>
+            <div className="s-row"><div className="rt"><b>Text size</b></div>
+              <Seg value={st.fontSize} set={(v) => set({ fontSize: v })} options={[[12, "Small"], [13, "Default"], [14, "Large"], [15, "Larger"]] as const} />
+            </div>
+            <div className="s-row"><div className="rt"><b>Density</b><small>How much fits in the sidebar and the thread</small></div>
+              <Seg value={st.density} set={(v) => set({ density: v })} options={[["compact", "Compact"], ["cozy", "Comfortable"]] as const} />
+            </div>
+            <div className="s-row"><div className="rt"><b>Code font</b></div>
+              <Seg value={st.codeFont} set={(v) => set({ codeFont: v })} options={Object.entries(CODE_FONTS).map(([k, f]) => [k, <span style={{ fontFamily: f.css }}>{f.name}</span>] as const)} />
+            </div>
+          </>
+        )}
+        {section === "ai" && (
+          <>
+            <h2>AI</h2>
+            <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this Mac, signed in to your own plan or key.</p>
+            <div className="prov on">
+              <span className="mono-b">C</span>
+              <div className="rt"><b>Claude</b><small>{s.agent.account ? `Connected through Claude Code · ${s.agent.account}` : "Through Claude Code · connects on your first question"}</small></div>
+              {s.agent.account && <span className="state good"><Icon.check />Connected</span>}
+            </div>
+            <div className="models">{MODELS.map(([id, name, sub]) => (
+              <button key={id} className={st.model === id ? "on" : ""} onClick={() => set({ model: id })}><b>{name}</b><small>{sub}</small>{st.model === id && <Icon.check />}</button>
+            ))}</div>
+            <div className="prov soon"><span className="mono-b">G</span><div className="rt"><b>ChatGPT</b><small>Through Codex · not in this version yet</small></div></div>
+            <div className="prov soon"><span className="mono-b">O</span><div className="rt"><b>Ollama</b><small>Free and offline · not in this version yet</small></div></div>
+            <div className="s-row"><div className="rt"><b>Before running code</b><small>Ask shows each step first, so you can run, edit or skip it</small></div>
+              <Seg value={st.ask} set={(v) => set({ ask: v })} options={[["always", "Ask"], ["never", "Don't ask"]] as const} />
+            </div>
+          </>
+        )}
+        {section === "privacy" && (
+          <>
+            <h2>What the AI can see</h2>
+            <p className="lead">Your code runs on this Mac. The AI reads what you allow here, plus printed output and plots.</p>
+            <div className="s-row"><div className="rt"><b>Column names and types</b><small>Always, so it writes code that runs</small></div><Toggle on set={() => {}} label="Column names" /></div>
+            <div className="s-row"><div className="rt"><b>A sample of 20 rows</b><small>When it asks to look at a table</small></div><Toggle on={st.shareRows} set={(v) => set({ shareRows: v })} label="Sample rows" /></div>
+            <div className="s-row"><div className="rt"><b>Whole tables</b><small>Never. Only printed output and plots leave this Mac</small></div><Toggle on={false} set={() => {}} label="Whole tables" /></div>
+            <div className="s-row"><div className="rt"><b>Databases</b><small>Attached read-only. Passwords are encrypted with the macOS Keychain</small></div><Icon.shield className="dim" /></div>
+          </>
+        )}
+        {section === "shortcuts" && (
+          <>
+            <h2>Shortcuts</h2>
+            <div className="keys">{SHORTCUTS.map(([k, what]) => <div className="key-row" key={what}><span>{what}</span><Kbd k={k} /></div>)}</div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+export const SHORTCUTS: [string, string][] = [
+  ["⌘ K", "Commands and search"], ["⌘ N", "New thread"], ["⌘ ⇧ N", "New project"], ["⌘ O", "Open a project folder"],
+  ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide results"], ["⌘ 1", "Plots"], ["⌘ 2", "Table"], ["⌘ 3", "Data"], ["⌘ 4", "Script"],
+  ["⌘ L", "Focus the composer"], ["⌘ ,", "Settings"], ["⌘ ⇧ D", "Connect a database"], ["⌘ ⇧ L", "Switch light and dark"],
+  ["↵", "Run the proposed step"], ["E", "Edit the proposed step"], ["S", "Skip the proposed step"], ["Esc", "Stop the AI or close"],
+];
+
+function ThemeCard({ t, on, active, pick, accent }: { t: Theme; on: boolean; active: boolean; pick: () => void; accent: string }) {
+  const a = ACCENTS[accent]?.[t.mode] ?? t.accent;
+  return (
+    <button className={`theme-c ${on ? "on" : ""}`} onClick={pick} aria-pressed={on}>
+      <span className="tp" style={{ background: t.bg, borderColor: t.line }}>
+        <span className="tp-side" style={{ background: t.side, borderColor: t.line }}>
+          <i style={{ background: t.raised2 }} /><i style={{ background: t.line2 }} /><i style={{ background: t.line2 }} />
+        </span>
+        <span className="tp-main" style={{ background: t.surface }}>
+          <span className="tp-card" style={{ background: t.raised, borderColor: t.line }}>
+            <i style={{ background: t.r, width: 10 }} /><i style={{ background: t.text2, width: 34 }} />
+          </span>
+          <span className="tp-code" style={{ background: t.code, borderColor: t.line }}>
+            <i style={{ background: t.kw, width: 14 }} /><i style={{ background: t.st, width: 22 }} /><i style={{ background: t.fn, width: 12 }} />
+          </span>
+          <span className="tp-btn" style={{ background: a }} />
+        </span>
+      </span>
+      <span className="tn">{t.name}{active && <small>in use</small>}</span>
+    </button>
+  );
+}
+
+/* ---------------- databases ---------------- */
+
+const KINDS: { kind: DbKind; name: string; file: boolean; port?: string; ext?: string }[] = [
+  { kind: "duckdb", name: "DuckDB", file: true, ext: ".duckdb" },
+  { kind: "sqlite", name: "SQLite", file: true, ext: ".sqlite or .db" },
+  { kind: "postgres", name: "PostgreSQL", file: false, port: "5432" },
+  { kind: "mysql", name: "MySQL", file: false, port: "3306" },
+];
+
+/** postgresql://user:pass@host:5432/db or mysql://… into fields. Anything else is left alone. */
+function parseUrl(text: string): Partial<NewConnection> | null {
+  const m = text.trim().match(/^(postgres(?:ql)?|mysql):\/\/(?:([^:@/]*)(?::([^@/]*))?@)?([^:/?#]*)(?::(\d+))?(?:\/([^?#]*))?/i);
+  if (!m) return null;
+  const d = (x?: string) => (x ? decodeURIComponent(x) : "");
+  return { kind: m[1].toLowerCase().startsWith("postgres") ? "postgres" : "mysql", user: d(m[2]), password: d(m[3]), host: d(m[4]), port: m[5] ?? "", database: d(m[6]) };
+}
+function buildUrl(c: NewConnection) {
+  if (!c.host && !c.database && !c.user) return "";
+  const scheme = c.kind === "postgres" ? "postgresql" : "mysql";
+  return `${scheme}://${c.user ? encodeURIComponent(c.user) + (c.password ? ":•••" : "") + "@" : ""}${c.host || "localhost"}${c.port ? ":" + c.port : ""}/${c.database ?? ""}`;
+}
+
+type Test = { state: "idle" | "testing" | "ok" | "failed"; error?: string; tables?: DbTable[] };
+
+export function AddDatabase({ s, close }: { s: State; close: () => void }) {
+  const [c, setC] = useState<NewConnection>({ name: "", kind: "duckdb" });
+  const [url, setUrl] = useState("");
+  const [test, setTest] = useState<Test>({ state: "idle" });
+  const [suggested, setSuggested] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState(false);
+  const kind = KINDS.find((k) => k.kind === c.kind)!;
+  const ready = kind.file ? !!c.path : !!c.database;
+  const sqlAs = sqlName(c.name || suggested || "name");
+
+  // Any change to where the database is makes the last test out of date.
+  const change = (patch: Partial<NewConnection>) => { const next = { ...c, ...patch }; setC(next); setTest({ state: "idle" }); if (!kind.file) setUrl(buildUrl(next)); };
+  const where = `${c.kind}|${c.path}|${c.host}|${c.port}|${c.database}|${c.user}`;
+  useEffect(() => { const t = setTimeout(() => lathe.dbName({ ...c, name: "" }).then(setSuggested), 150); return () => clearTimeout(t); }, [where]);
+
+  const run = async (input = c) => {
+    setTest({ state: "testing" });
+    const r = await lathe.testDb(input);
+    setTest(r.ok ? { state: "ok", tables: r.tables ?? [] } : { state: "failed", error: r.error });
+    return r.ok;
+  };
+  // A file is local, so check it as soon as it's chosen.
+  const pickPath = (path: string) => { const next = { ...c, path, kind: /\.(sqlite3?|db)$/i.test(path) ? "sqlite" as const : /\.(duckdb|ddb)$/i.test(path) ? "duckdb" as const : c.kind }; setC(next); void run(next); };
+  const connect = async () => {
+    setBusy(true);
+    const r = await lathe.addDb(c);
+    setBusy(false);
+    if (r.error) setTest({ state: "failed", error: r.error });
+    else { toast(`Connected ${sqlAs}. Every thread can query it.`); close(); }
+  };
+  const field = (k: keyof NewConnection, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <label className="field"><span>{label}</span><input value={(c[k] as string) ?? ""} onChange={(e) => change({ [k]: e.target.value })} spellCheck={false} autoComplete="off" {...props} /></label>
+  );
+  const fileName = c.path?.split("/").pop();
+  const folder = c.path ? home(c.path.slice(0, c.path.lastIndexOf("/"))) : "";
+
+  return (
+    <Modal title="Connect a database" close={close} className="add-db">
+      <header className="db-head">
+        <h2>Connect a database</h2>
+        <p className="lead">Every thread in <b>{s.project.name}</b> can query it with SQL. Lathe only reads from it.</p>
+      </header>
+
+      <div className="seg db-kinds" role="tablist">
+        {KINDS.map((k) => (
+          <button key={k.kind} role="tab" aria-selected={c.kind === k.kind} className={c.kind === k.kind ? "on" : ""}
+            onClick={() => { setC({ name: c.name, kind: k.kind, port: k.port, path: k.file && kind.file ? c.path : undefined }); setUrl(""); setTest({ state: "idle" }); }}>
+            {k.file ? <Icon.dbfile /> : <Icon.server />}{k.name}
+          </button>
+        ))}
+      </div>
+
+      <div className="db-body">
+        {kind.file ? (
+          <div className={`drop-zone ${over ? "over" : ""} ${c.path ? "has" : ""}`}
+            onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setOver(true); }} onDragLeave={() => setOver(false)}
+            onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setOver(false); const f = e.dataTransfer.files[0]; if (f) pickPath(lathe.pathFor(f)); }}>
+            {c.path ? (
+              <>
+                <span className="dz-icon"><Icon.dbfile /></span>
+                <span className="dz-t"><b className="mono">{fileName}</b><small>{folder}</small></span>
+                <button className="btn sm" onClick={async () => { const p = await lathe.pickDbFile(); if (p) pickPath(p); }}>Change…</button>
+              </>
+            ) : (
+              <>
+                <span className="dz-icon"><Icon.upload /></span>
+                <span className="dz-t"><b>Drop a {kind.ext} file here</b><small>It stays where it is. Lathe opens it read-only.</small></span>
+                <button className="btn sm" onClick={async () => { const p = await lathe.pickDbFile(); if (p) pickPath(p); }}>Choose file…</button>
+              </>
+            )}
+          </div>
+        ) : (
+          <>
+            <label className="field url"><span>Connection URL <em>paste one, or fill in below</em></span>
+              <div className="with-icon"><Icon.link /><input value={url} onBlur={() => { if (c.password && url) setUrl(buildUrl(c)); }} placeholder={`${c.kind === "postgres" ? "postgresql" : "mysql"}://user@host:${kind.port}/database`} spellCheck={false} autoComplete="off"
+                onChange={(e) => { setUrl(e.target.value); const p = parseUrl(e.target.value); if (p) { setC({ ...c, ...p, password: p.password || c.password, port: p.port || KINDS.find((k) => k.kind === p.kind)!.port }); setTest({ state: "idle" }); } }} /></div>
+            </label>
+            <div className="grid-3">
+              <div className="span-2">{field("host", "Host", { placeholder: "localhost" })}</div>{field("port", "Port", { placeholder: kind.port })}
+              <div className="span-3">{field("database", "Database", { placeholder: "analytics" })}</div>
+              <div className="span-2">{field("user", "User", { placeholder: "analyst" })}</div>{field("password", "Password", { type: "password" })}
+            </div>
+          </>
+        )}
+
+        <div className="db-name">
+          <label htmlFor="db-name">Name in SQL</label>
+          <input id="db-name" className="mono" value={c.name} placeholder={suggested || "name"} spellCheck={false} onChange={(e) => setC({ ...c, name: e.target.value })} />
+          <span className="dim">Query it as <code>{sqlAs}.<i>table</i></code></span>
+        </div>
+
+        <TestResult t={test} name={sqlAs} />
+      </div>
+
+      <footer className="db-foot">
+        <span className="db-note"><Icon.lock />{kind.file ? "Opened read-only. Nothing is copied." : "Read-only. The password is kept in your Mac's Keychain."}</span>
+        <span className="grow" />
+        {!kind.file && <button className="btn" onClick={() => run()} disabled={!ready || test.state === "testing"}>{test.state === "testing" ? <><span className="spin" />Testing</> : "Test"}</button>}
+        <button className="btn pri" onClick={connect} disabled={!ready || busy || test.state === "testing" || test.state === "failed"}>{busy ? <><span className="spin" />Connecting</> : "Connect"}</button>
+      </footer>
+    </Modal>
+  );
+}
+
+function TestResult({ t, name }: { t: Test; name: string }) {
+  if (t.state === "idle") return null;
+  if (t.state === "testing") return <div className="db-test testing"><span className="spin" />Looking inside…</div>;
+  if (t.state === "failed") return <div className="db-test failed"><Icon.x /><span>{t.error}</span></div>;
+  const tables = t.tables ?? [];
+  const schemas = new Set(tables.map((x) => x.schema)).size;
+  return (
+    <div className="db-test ok">
+      <div className="dt-h"><Icon.check /><b>It works.</b><span className="dim">{tables.length} {tables.length === 1 ? "table" : "tables"}{schemas > 1 ? ` in ${schemas} schemas` : ""}</span></div>
+      {tables.length > 0 && (
+        <div className="dt-list">
+          {tables.slice(0, 8).map((x) => (
+            <div key={x.schema + x.name} className="dt-row">
+              <Icon.table /><span className="mono ell">{name}.{x.schema === "main" ? "" : x.schema + "."}{x.name}</span>
+              <span className="dim">{x.columns.length} col{x.rows != null ? ` · ${num(x.rows)} rows` : ""}</span>
+            </div>
+          ))}
+          {tables.length > 8 && <div className="dt-row dim">and {tables.length - 8} more</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- projects ---------------- */
+
+export function NewProject({ close }: { close: () => void }) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const create = async () => { const r = await lathe.newProject(name); if (r.error) setError(r.error); else close(); };
+  return (
+    <Modal title="New project" close={close} className="new-proj">
+      <h2>New project</h2>
+      <p className="lead">A project is a folder for one piece of work: its data, its databases and its threads.</p>
+      <label className="field"><span>Name</span><input autoFocus value={name} placeholder="Housing prices 2026" onChange={(e) => { setName(e.target.value); setError(null); }} onKeyDown={(e) => { if (e.key === "Enter") void create(); }} /></label>
+      <p className="hint">Saved in <code>~/Documents/Lathe/{name.trim() || "…"}</code>. Add data files or connect a database next.</p>
+      {error && <p className="form-err">{error}</p>}
+      <div className="foot"><button className="btn ghost" onClick={() => { close(); void lathe.openProject(); }}>Use an existing folder…</button><span className="grow" /><button className="btn pri" onClick={create} disabled={!name.trim()}>Create</button></div>
+    </Modal>
+  );
+}
+
+export function Lightbox({ src, close }: { src: string; close: () => void }) {
+  return <div className="lightbox" onClick={close}><img src={src} alt="" /></div>;
+}
+
+/* ---------------- palette ---------------- */
+
+export type PaletteActions = {
+  mode: (m: "ai" | "sql" | "r" | "python") => void; tab: (t: "plot" | "table" | "data" | "script") => void;
+  settings: (x?: SettingsSection) => void; addDb: () => void; newProject: () => void; openDb: (conn: string, schema: string, table: string) => void; openTable: (n: string) => void;
+  toggleSide: () => void; toggleResults: () => void; flipMode: () => void; env: (l: "python" | "r") => void;
+};
+
+export function Palette({ s, close, a }: { s: State; close: () => void; a: PaletteActions }) {
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState(0);
+  type Cmd = { group: string; text: string; sub?: string; key?: string; run: () => void };
+  const ws = s.workspace;
+  const all: Cmd[] = [
+    { group: "Write", text: "Ask the AI", key: "⌘ L", run: () => a.mode("ai") },
+    { group: "Write", text: "Run SQL yourself", run: () => a.mode("sql") },
+    { group: "Write", text: "Run R yourself", run: () => a.mode("r") },
+    { group: "Write", text: "Run Python yourself", run: () => a.mode("python") },
+    { group: "Threads", text: "New thread", key: "⌘ N", run: () => lathe.newThread() },
+    ...ws.threads.filter((t) => t.id !== ws.active).map((t) => ({ group: "Threads", text: t.title, sub: `${t.steps} steps`, run: () => lathe.openThread(t.id) })),
+    ...Object.values(s.tables).map((t) => ({ group: "Tables", text: t.name, sub: `${num(t.rows)} × ${t.cols}`, run: () => a.openTable(t.name) })),
+    ...ws.connections.flatMap((c) => c.tables.map((t) => ({ group: "Databases", text: `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`, sub: t.rows != null ? `${num(t.rows)} rows` : `${t.columns.length} columns`, run: () => a.openDb(c.id, t.schema, t.name) }))),
+    { group: "Data", text: "Add data files…", run: async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); } },
+    { group: "Data", text: "Connect a database…", key: "⌘ ⇧ D", run: a.addDb },
+    { group: "Script", text: "Make a script from this thread", key: "⌘ 4", run: () => a.tab("script") },
+    { group: "Script", text: "Rerun everything from scratch", sub: "fresh R and Python", run: () => { a.tab("script"); void lathe.check(); } },
+    { group: "Projects", text: "New project…", key: "⌘ ⇧ N", run: a.newProject },
+    { group: "Projects", text: "Open a folder…", key: "⌘ O", run: () => lathe.openProject() },
+    ...ws.recent.filter((r) => r.dir !== s.project.dir).map((r) => ({ group: "Projects", text: r.name, sub: home(r.dir), run: () => lathe.openProject(r.dir) })),
+    { group: "View", text: "Switch light and dark", key: "⌘ ⇧ L", run: a.flipMode },
+    ...Object.entries(THEMES).map(([k, t]) => ({ group: "View", text: `Theme: ${t.name}`, sub: t.mode, run: () => lathe.settings(t.mode === "dark" ? { darkTheme: k, appearance: "dark" } : { lightTheme: k, appearance: "light" }) })),
+    { group: "View", text: "Show or hide the sidebar", key: "⌘ B", run: a.toggleSide },
+    { group: "View", text: "Show or hide results", key: "⌘ J", run: a.toggleResults },
+    { group: "Environment", text: "Python packages and version", sub: "uv", run: () => a.env("python") },
+    { group: "Environment", text: "R packages and version", run: () => a.env("r") },
+    { group: "Environment", text: "Install a package…", run: () => a.env("python") },
+    { group: "Sessions", text: "Restart R", run: () => lathe.restart("r") },
+    { group: "Sessions", text: "Restart Python", run: () => lathe.restart("python") },
+    { group: "Settings", text: "Appearance and themes", key: "⌘ ,", run: () => a.settings("appearance") },
+    { group: "Settings", text: "AI and model", run: () => a.settings("ai") },
+    { group: "Settings", text: "What the AI can see", run: () => a.settings("privacy") },
+    { group: "Settings", text: s.settings.ask === "always" ? "Stop asking before running code" : "Ask before running code", run: () => lathe.settings({ ask: s.settings.ask === "always" ? "never" : "always" }) },
+  ];
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = all.filter((c) => words.every((w) => `${c.text} ${c.group} ${c.sub ?? ""}`.toLowerCase().includes(w))).slice(0, 60);
+  const go = (c?: Cmd) => { if (c) { close(); c.run(); } };
+  let last = "";
+  return (
+    <>
+      <div className="shade clear" onClick={close} />
+      <div className="palette" role="dialog" aria-label="Commands">
+        <div className="p-in"><Icon.search /><input autoFocus value={q} placeholder="Search commands, threads, tables, databases" onChange={(e) => { setQ(e.target.value); setSel(0); }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") { e.preventDefault(); setSel((x) => Math.min(shown.length - 1, x + 1)); }
+            if (e.key === "ArrowUp") { e.preventDefault(); setSel((x) => Math.max(0, x - 1)); }
+            if (e.key === "Enter") go(shown[sel]);
+          }} /></div>
+        <div className="plist">
+          {shown.map((c, i) => {
+            const head = c.group !== last ? <div className="pg">{c.group}</div> : null;
+            last = c.group;
+            return <div key={c.group + c.text + i}>{head}<button className={`prow ${i === sel ? "on" : ""}`} ref={i === sel ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} onMouseMove={() => setSel(i)} onClick={() => go(c)}>
+              <span className="pt">{c.text}</span>{c.sub && <span className="ps">{c.sub}</span>}<span className="grow" />{c.key && <Kbd k={c.key} />}
+            </button></div>;
+          })}
+          {shown.length === 0 && <div className="pg">Nothing matches</div>}
+        </div>
+      </div>
+    </>
+  );
+}

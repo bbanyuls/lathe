@@ -1,0 +1,242 @@
+import { useEffect, useRef, useState } from "react";
+import type { State, Step, StepLang } from "./types";
+import { paint, prose } from "./paint";
+import { Icon } from "./icons";
+import { missingPackage } from "./Environment";
+import { LANG, MODELS, Tag, ago, lathe, num, toast } from "./ui";
+
+export type Mode = "ai" | StepLang;
+export type ThreadActions = { showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
+
+export function Thread({ s, a }: { s: State; a: ThreadActions }) {
+  const end = useRef<HTMLDivElement>(null);
+  const statuses = s.items.map((i) => (i.kind === "step" ? s.steps[i.id].status : "")).join();
+  useEffect(() => { end.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [s.items.length, s.agent.status, statuses]);
+  if (s.items.length === 0) return <Welcome s={s} a={a} />;
+  const saved = s.restored && new Date(s.restored.saved).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const lastSteps = new Set(s.items.filter((i) => i.kind === "step").slice(-3).map((i) => (i as { id: string }).id));
+  const waiting = s.items.some((i) => i.kind === "step" && s.steps[i.id].status === "proposed");
+  return (
+    <div className="scroll">
+      <div className="col">
+        {saved && (
+          <div className="restored">
+            <Icon.rerun /><span>Saved {saved}. The tables aren’t loaded yet.</span><span className="grow" />
+            <button className="btn pri sm" onClick={() => lathe.rebuild()}>Rerun the kept steps</button>
+          </div>
+        )}
+        {s.items.map((it, n) => {
+          if (it.kind === "you") return <div className="you" key={n}>{it.text}</div>;
+          if (it.kind === "say") return <div className="say" key={n} dangerouslySetInnerHTML={{ __html: prose(it.text) }} />;
+          if (it.kind === "error") return <p className="say err" key={n}>{it.text}</p>;
+          const step = s.steps[it.id];
+          return step.status === "proposed"
+            ? <Proposal key={it.id} step={step} />
+            : <Card key={it.id} step={step} open={lastSteps.has(step.id)} a={a} />;
+        })}
+        {s.agent.status === "working" && !waiting && (
+          <div className="working"><span className="pulse" /><span className="shimmer">Working</span><button className="ghost-b" onClick={() => lathe.stop()}>Stop <kbd>esc</kbd></button></div>
+        )}
+        <div ref={end} />
+      </div>
+    </div>
+  );
+}
+
+function Welcome({ s, a }: { s: State; a: ThreadActions }) {
+  const files = s.project.files;
+  const dbs = s.workspace.connections.filter((c) => c.status === "ok");
+  const file = files.find((f) => /\.(csv|parquet|tsv)$/i.test(f.name))?.name ?? files[0]?.name;
+  const dbTable = dbs[0]?.tables[0];
+  const ideas = [
+    file && `What's in ${file}? Summarise it.`,
+    file === "gdp.csv" ? "Do poorer countries catch up with richer ones? Check for convergence clubs too." : file && `Find anything surprising in ${file}.`,
+    dbTable && `Explore the ${dbs[0].name} database: what tables are there and how do they join?`,
+    file && `Plot the main variables in ${file} over time.`,
+  ].filter(Boolean).slice(0, 3) as string[];
+  const others = s.workspace.threads.filter((t) => t.id !== s.workspace.active && t.steps > 0).slice(0, 4);
+  const hasData = files.length > 0 || dbs.length > 0;
+  return (
+    <div className="scroll">
+      <div className="welcome">
+        <div className="w-proj"><Icon.folder />{s.project.name}</div>
+        <h1>What do you want to find out?</h1>
+        <p>The AI works in small steps in R, SQL and Python. You see every step, and you can run, edit or skip it.</p>
+        {hasData ? (
+          <>
+            <div className="sources">
+              {files.slice(0, 4).map((f) => <span className="src-chip" key={f.name}><Icon.file />{f.name}</span>)}
+              {dbs.map((c) => <span className="src-chip" key={c.id}><Icon.db />{c.name}<i>{c.tables.length} tables</i></span>)}
+            </div>
+            <div className="ideas">{ideas.map((i) => <button key={i} onClick={() => lathe.ask(i)}><Icon.sparkle /><span>{i}</span><Icon.chev className="go" /></button>)}</div>
+          </>
+        ) : (
+          <div className="starts">
+            <button onClick={async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); }}>
+              <Icon.upload /><b>Add data files</b><small>CSV, Parquet, Excel or JSON. Or drop them on the window.</small>
+            </button>
+            <button onClick={a.addDb}><Icon.db /><b>Connect a database</b><small>DuckDB, SQLite, Postgres or MySQL, read-only.</small></button>
+          </div>
+        )}
+        {others.length > 0 && (
+          <>
+            <div className="w-h">Other threads in this project</div>
+            <div className="w-threads">{others.map((t) => (
+              <button key={t.id} onClick={() => lathe.openThread(t.id)}><Icon.thread /><span className="ell">{t.title}</span><span className="dim">{t.steps} steps · {ago(t.updated)}</span></button>
+            ))}</div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Card({ step, open, a }: { step: Step; open: boolean; a: ThreadActions }) {
+  const [shown, setShown] = useState<boolean | null>(null);
+  const isOpen = shown ?? (open || step.status === "error");
+  const out = step.stdout.trim();
+  const act = (e: React.MouseEvent, f: () => void) => { e.stopPropagation(); f(); };
+  return (
+    <div className={`card ${step.status} ${step.kept ? "" : "left-out"} ${isOpen ? "open" : ""}`}>
+      <div className="card-h" role="button" tabIndex={0} onClick={() => setShown(!isOpen)} onKeyDown={(e) => { if (e.key === "Enter") setShown(!isOpen); }}>
+        <span className="n">{step.n}</span>
+        <Tag lang={step.lang} /><span className="card-t">{step.title}</span>
+        {step.uses.length > 0 && <span className="uses">{step.uses.slice(0, 3).map((u) => <code key={u}>{u}</code>)}</span>}
+        <span className="grow" />
+        <span className="acts">
+          <button title="Copy code" onClick={(e) => act(e, () => { void navigator.clipboard.writeText(step.code); toast("Copied the code"); })}><Icon.copy /></button>
+          <button title="Edit in the composer" onClick={(e) => act(e, () => a.edit(step.lang, step.code))}><Icon.pencil /></button>
+          {step.status !== "skipped" && <button title="Run again" onClick={(e) => act(e, () => lathe.rerun(step.id))}><Icon.rerun /></button>}
+          {step.status === "done" && <button className={step.kept ? "" : "out"} title={step.kept ? "Leave out of the script" : "Put back in the script"} onClick={(e) => act(e, () => lathe.keep(step.id, !step.kept))}>{step.kept ? "Leave out" : "Left out"}</button>}
+        </span>
+        {!step.kept && step.status === "done" && <span className="badge">left out</span>}
+        {step.by === "you" && <span className="badge">you</span>}
+        <span className="time">{step.status === "running" ? "running" : step.status === "skipped" ? "skipped" : step.ms < 1000 ? `${step.ms} ms` : `${(step.ms / 1000).toFixed(1)} s`}</span>
+        <span className={`stat ${step.status}`}>{step.status === "done" ? <Icon.check /> : step.status === "error" ? "!" : step.status === "running" ? <span className="spin" /> : "–"}</span>
+      </div>
+      {isOpen && step.status !== "skipped" && <pre className="code" dangerouslySetInnerHTML={{ __html: paint(step.code, step.lang) }} />}
+      {isOpen && out && <pre className="out">{out.length > 2400 ? out.slice(0, 2400) + "\n…" : out}</pre>}
+      {step.error && <pre className="out error">{step.error}</pre>}
+      {step.status === "error" && <InstallMissing step={step} />}
+      {(step.made.length > 0 || step.plots.length > 0) && (
+        <div className="result">
+          {step.made.map((t) => (
+            <button key={t.name} className="made" onClick={() => a.showTable(t.name)}>
+              <Icon.table /><code>{t.name}</code><span>{t.diff ? diffText(t) : `${num(t.rows)} × ${t.cols}`}</span>
+            </button>
+          ))}
+          <span className="grow" />
+          {step.plots.map((p, i) => <button key={p} className="made plotb" onClick={() => a.showPlot(p)}><Icon.plot />Plot{step.plots.length > 1 ? ` ${i + 1}` : ""}</button>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A step failed because a package isn't installed: offer to install it into this project's environment and run the step again. */
+function InstallMissing({ step }: { step: Step }) {
+  const m = missingPackage(step.error);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!m) return null;
+  return (
+    <div className="fix">
+      <Icon.bolt />
+      <span>{error ?? <><code>{m.name}</code> isn't installed in this project's {m.lang === "r" ? "R" : "Python"}.</>}</span>
+      <button className="btn sm pri" disabled={busy} onClick={async () => {
+        setBusy(true); setError(null);
+        const r = await lathe.install(m.lang, [m.name]);
+        if (r.ok) await lathe.rerun(step.id); else setError(r.error ?? "The install failed.");
+        setBusy(false);
+      }}>{busy ? <><span className="spin" />Installing {m.name}</> : `Install ${m.name} and run again`}</button>
+    </div>
+  );
+}
+
+function diffText(t: Step["made"][number]) {
+  const d = t.diff!;
+  const parts = [];
+  if (d.rows_before !== d.rows_after) parts.push(`${num(d.rows_before)} → ${num(d.rows_after)} rows`);
+  if (d.added_columns.length) parts.push(`+${d.added_columns.join(", +")}`);
+  if (d.removed_columns.length) parts.push(`−${d.removed_columns.join(", −")}`);
+  return parts.join(" · ") || "values changed";
+}
+
+function Proposal({ step }: { step: Step }) {
+  const [code, setCode] = useState(step.code);
+  const [editing, setEditing] = useState(false);
+  const run = () => lathe.decide(step.id, "run", code);
+  useEffect(() => {
+    if (editing) return;
+    const key = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.closest?.("textarea, input");
+      if (typing) return;
+      if (e.key === "Enter") { e.preventDefault(); run(); }
+      if (e.key === "e") { e.preventDefault(); setEditing(true); }
+      if (e.key === "s") { e.preventDefault(); void lathe.decide(step.id, "skip"); }
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  });
+  return (
+    <div className="next">
+      <div className="next-t"><span className="n">{step.n}</span><Tag lang={step.lang} /><b>{step.title}</b><span className="grow" /><span className="dim">The AI wants to run this</span></div>
+      {editing
+        ? <textarea className="code edit" value={code} spellCheck={false} autoFocus rows={Math.min(16, code.split("\n").length + 1)}
+            onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && e.metaKey) run(); if (e.key === "Escape") setEditing(false); }} />
+        : <pre className="code" dangerouslySetInnerHTML={{ __html: paint(code, step.lang) }} />}
+      <div className="btns">
+        <button className="btn pri" onClick={run}>Run <kbd>{editing ? "⌘↵" : "↵"}</kbd></button>
+        {!editing && <button className="btn" onClick={() => setEditing(true)}>Edit <kbd>E</kbd></button>}
+        <button className="btn ghost" onClick={() => lathe.decide(step.id, "skip")}>Skip <kbd>S</kbd></button>
+      </div>
+    </div>
+  );
+}
+
+export function Composer({ s, mode, setMode, draft, setDraft, inputRef }: {
+  s: State; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
+}) {
+  const working = s.agent.status === "working";
+  const blocked = s.items.some((i) => i.kind === "step" && s.steps[i.id].status === "proposed");
+  const send = () => {
+    const t = draft.trim();
+    if (!t) return;
+    if (mode === "ai") { if (working) return; void lathe.ask(t); } else void lathe.runCode(mode, t);
+    setDraft("");
+  };
+  useEffect(() => { const el = inputRef.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(260, el.scrollHeight) + "px"; } }, [draft, mode]);
+  const placeholder = mode === "ai"
+    ? working ? (blocked ? "Run or skip the step above to continue" : "Working… press Esc to stop") : s.items.length ? "Ask a follow-up" : "Ask about your data"
+    : `Write ${LANG[mode]} · ⌘↵ runs it in this thread`;
+  return (
+    <div className="composer-wrap">
+      <div className={`composer ${mode !== "ai" ? "code-mode" : ""}`}>
+        <textarea ref={inputRef} value={draft} placeholder={placeholder} spellCheck={mode === "ai"} rows={mode === "ai" ? 1 : 3}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (mode === "ai" ? !e.shiftKey : e.metaKey)) { e.preventDefault(); send(); }
+          }} />
+        <div className="cbar">
+          <div className="seg mini">
+            {(["ai", "sql", "r", "python"] as Mode[]).map((m) => (
+              <button key={m} className={`${mode === m ? "on" : ""} m-${m}`} onClick={() => { setMode(m); inputRef.current?.focus(); }}>{m === "ai" ? <><Icon.sparkle />Ask</> : LANG[m as StepLang]}</button>
+            ))}
+          </div>
+          <span className="grow" />
+          {mode === "ai" && (
+            <label className="model">
+              <select value={s.settings.model} onChange={(e) => lathe.settings({ model: e.target.value })}>
+                {MODELS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+              <Icon.down />
+            </label>
+          )}
+          {mode === "ai" && working
+            ? <button className="send stop" onClick={() => lathe.stop()} title="Stop  Esc"><Icon.stop /></button>
+            : <button className="send" onClick={send} disabled={!draft.trim()} title={mode === "ai" ? "Send  ↵" : "Run  ⌘↵"}><Icon.send /></button>}
+        </div>
+      </div>
+    </div>
+  );
+}

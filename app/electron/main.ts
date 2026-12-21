@@ -1,0 +1,185 @@
+import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, clipboard, ClipboardItem } from "electron";
+import { existsSync, mkdirSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { Project } from "./project.js";
+import type { NewConnection, PlotTheme, Settings, State, Workspace } from "../src/types.js";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const userFile = (name: string) => path.join(app.getPath("userData"), name);
+const DEFAULTS: Settings = {
+  model: "claude-opus-5-5", ask: "always", shareRows: true, shareWholeTables: false,
+  appearance: "system", darkTheme: "graphite", lightTheme: "paper", accent: "theme", fontSize: 13, density: "cozy", codeFont: "sf", plotStyle: "theme",
+};
+const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?|txt)$/i;
+const DB_FILE = /\.(duckdb|db|sqlite3?|ddb)$/i;
+
+/** Apps opened from the Finder don't get the terminal's PATH, so Rscript and python3 would be missing. Ask the login shell. */
+function usePathFromShell() {
+  if (!app.isPackaged) return;
+  const sh = process.env.SHELL || "/bin/zsh";
+  const out = spawnSync(sh, ["-ilc", 'printf "__PATH__%s" "$PATH"'], { encoding: "utf8", timeout: 5000 });
+  const found = out.stdout?.split("__PATH__")[1]?.trim();
+  if (found) process.env.PATH = found;
+}
+
+/** Use the Claude Code the user already installed and signed in to, like T3 Code does. */
+function findClaude() {
+  const found = spawnSync("/usr/bin/which", ["claude"], { encoding: "utf8" }).stdout?.trim();
+  if (found) process.env.LATHE_CLAUDE = found;
+}
+
+let win: BrowserWindow | null = null;
+let project: Project | null = null;
+let settings: Settings = DEFAULTS;
+let recent: Workspace["recent"] = [];
+
+const readJson = <T,>(file: string, fallback: T): T => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return fallback; } };
+
+/** The first time, make a small example project so there is something to try. */
+function demoProject() {
+  const dir = process.env.LATHE_PROJECT ?? path.join(app.getPath("documents"), "Lathe", "growth-panel");
+  if (!existsSync(dir)) {
+    mkdirSync(dir, { recursive: true });
+    copyFileSync(path.join(root, "demo", "gdp.csv"), path.join(dir, "gdp.csv"));
+  }
+  return dir;
+}
+
+function send(s: State) { win?.webContents.send("state", s); }
+
+function saveRecent() { writeFileSync(userFile("recent.json"), JSON.stringify(recent.map(({ name, dir, opened }) => ({ name, dir, opened })), null, 1)); }
+
+function open(dir: string, startAt?: string) {
+  project?.dispose();
+  recent = [{ name: path.basename(dir), dir, opened: Date.now() }, ...recent.filter((r) => r.dir !== dir && existsSync(r.dir))].slice(0, 12);
+  saveRecent();
+  // Counted once here, not on every update: other projects don't change while this one is open.
+  recent = recent.map((r) => ({ ...r, threads: r.dir === dir ? undefined : Project.threadsIn(r.dir).length }));
+  project = new Project(dir, path.join(root, "kernels"), () => settings, () => recent, send, startAt);
+  win?.setTitle(`Lathe — ${path.basename(dir)}`);
+}
+
+const need = () => { if (!project) throw new Error("No project open"); return project; };
+const thread = () => need().active;
+const handle = (name: string, fn: (...args: any[]) => unknown) => ipcMain.handle(name, (_e, ...args) => fn(...args));
+
+handle("state", () => ({ ...thread().state, workspace: need().workspace() }));
+handle("ask", (text: string) => thread().ask(text));
+handle("stop", () => thread().stop());
+handle("decide", (id: string, choice: "run" | "skip", code?: string) => thread().decide(id, choice, code));
+handle("runCode", (lang, code: string, saveAs?: string, title?: string) => thread().runCode(lang, code, saveAs, title));
+handle("rerun", (id: string) => thread().rerun(id));
+handle("settings", (patch: Partial<Settings>) => {
+  settings = { ...settings, ...patch };
+  writeFileSync(userFile("settings.json"), JSON.stringify(settings, null, 2));
+  nativeTheme.themeSource = settings.appearance;
+  need().setSettings(settings);
+});
+handle("sample", (name: string) => thread().sample(name));
+handle("script", () => thread().script());
+handle("saveScript", () => thread().saveScript());
+handle("check", () => thread().check());
+handle("keep", (id: string, kept: boolean) => thread().keep(id, kept));
+handle("restart", (lang: "r" | "python") => thread().restart(lang));
+handle("reveal", (file: string) => shell.showItemInFolder(file));
+handle("rebuild", () => thread().rebuild());
+handle("plotTheme", (p: PlotTheme) => need().setPlotTheme(p));
+handle("copyPlot", (file: string) => clipboard.write([new ClipboardItem({ "image/png": new Blob([readFileSync(file)], { type: "image/png" }) })]));
+
+handle("newThread", () => need().newThread());
+handle("openThread", (id: string) => need().open(id));
+handle("renameThread", (id: string, title: string) => need().rename(id, title));
+handle("deleteThread", async (id: string) => {
+  const t = need().workspace().threads.find((x) => x.id === id);
+  const { response } = await dialog.showMessageBox(win!, {
+    type: "warning", buttons: ["Move to Trash", "Cancel"], defaultId: 1, cancelId: 1,
+    message: `Delete “${t?.title ?? "this thread"}”?`, detail: "Its steps and plots go to the Trash. Your data files and saved scripts stay.",
+  });
+  if (response === 0) await need().remove(id);
+});
+
+handle("openProject", async (dir?: string, startAt?: string) => {
+  if (!dir) {
+    const pick = await dialog.showOpenDialog(win!, { properties: ["openDirectory", "createDirectory"], message: "Choose a folder with your data" });
+    if (pick.canceled || !pick.filePaths[0]) return;
+    dir = pick.filePaths[0];
+  }
+  if (!existsSync(dir)) return;
+  if (dir === project?.dir) { if (startAt === "new") need().newThread(); else if (startAt) need().open(startAt); return; }
+  open(dir, startAt || undefined);
+});
+handle("projectThreads", (dir: string) => Project.threadsIn(dir));
+handle("forgetProject", (dir: string) => { recent = recent.filter((r) => r.dir !== dir); saveRecent(); need().push(); });
+handle("newProject", (name: string) => {
+  const clean = name.trim().replace(/[/\\:]/g, "-");
+  if (!clean) return { error: "Give the project a name." };
+  const dir = path.join(app.getPath("documents"), "Lathe", clean);
+  if (existsSync(dir)) return { error: `There is already a project called ${clean}.` };
+  mkdirSync(dir, { recursive: true });
+  open(dir);
+  return {};
+});
+/** Data files are copied into the project; database files are connected where they are. */
+handle("addFiles", async (paths?: string[]) => {
+  if (!paths) {
+    const pick = await dialog.showOpenDialog(win!, { properties: ["openFile", "multiSelections"], message: "Add data to this project",
+      filters: [{ name: "Data and databases", extensions: ["csv", "tsv", "parquet", "json", "xlsx", "xls", "txt", "duckdb", "db", "sqlite", "sqlite3"] }] });
+    if (pick.canceled) return { added: [], databases: [] };
+    paths = pick.filePaths;
+  }
+  const p = need(), added: string[] = [], databases: string[] = [];
+  for (const file of paths) {
+    if (DB_FILE.test(file)) { if (!(await p.addDb({ name: "", kind: /\.(sqlite3?|db)$/i.test(file) ? "sqlite" : "duckdb", path: file })).error) databases.push(path.basename(file)); continue; }
+    if (!DATA_FILE.test(file)) continue;
+    // Copies go in data/, kept apart from what threads make. Lathe never writes to them again.
+    if (path.resolve(file).startsWith(path.resolve(p.dir) + path.sep)) continue; // already in the project
+    const into = path.join(p.dir, "data");
+    mkdirSync(into, { recursive: true });
+    let dest = path.join(into, path.basename(file));
+    for (let i = 2; existsSync(dest); i++) dest = path.join(into, path.basename(file).replace(/(\.[^.]+)$/, `-${i}$1`));
+    copyFileSync(file, dest);
+    added.push(`data/${path.basename(dest)}`);
+  }
+  p.refreshFiles();
+  return { added, databases };
+});
+
+handle("saveTable", (name: string) => need().saveTable(name));
+handle("interpreters", (lang: "r" | "python") => need().interpreters(lang));
+handle("setEnv", (lang: "r" | "python", choice: any) => need().setEnv(lang, choice));
+handle("packages", (lang: "r" | "python") => need().packages(lang));
+handle("install", (lang: "r" | "python", names: string[]) => need().install(lang, names));
+handle("uninstall", (lang: "r" | "python", name: string) => need().uninstall(lang, name));
+handle("addDb", (c: NewConnection) => need().addDb(c));
+handle("testDb", (c: NewConnection) => need().testDb(c));
+handle("dbName", (c: NewConnection) => need().nameFor(c));
+handle("removeDb", (id: string) => need().removeDb(id));
+handle("refreshDb", (id: string) => need().refreshDb(id));
+handle("peekDb", (id: string, schema: string, table: string) => need().peekDb(id, schema, table));
+handle("pickDbFile", async () => {
+  const pick = await dialog.showOpenDialog(win!, { properties: ["openFile"], message: "Choose a database file",
+    filters: [{ name: "Databases", extensions: ["duckdb", "ddb", "db", "sqlite", "sqlite3"] }, { name: "All files", extensions: ["*"] }] });
+  return pick.canceled ? null : pick.filePaths[0] ?? null;
+});
+
+if (process.env.LATHE_USER_DATA) app.setPath("userData", process.env.LATHE_USER_DATA); // tests keep their settings apart
+
+app.whenReady().then(() => {
+  usePathFromShell();
+  findClaude();
+  settings = { ...DEFAULTS, ...readJson(userFile("settings.json"), {}) };
+  recent = readJson(userFile("recent.json"), [] as Workspace["recent"]).filter((r) => existsSync(r.dir));
+  nativeTheme.themeSource = settings.appearance;
+  win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 980, minHeight: 640,
+    titleBarStyle: "hiddenInset", trafficLightPosition: { x: 14, y: 13 },
+    backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0f11" : "#f3f3ef",
+    webPreferences: { preload: path.join(root, "dist-electron", "preload.cjs") },
+  });
+  open(process.env.LATHE_PROJECT ? demoProject() : recent[0]?.dir ?? demoProject());
+  win.loadFile(path.join(root, "dist", "index.html"));
+});
+
+app.on("window-all-closed", () => { project?.dispose(); app.quit(); });

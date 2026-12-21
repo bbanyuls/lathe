@@ -1,0 +1,181 @@
+// Shapes shared by the main process and the window.
+export type StepLang = "r" | "python" | "sql";
+
+export type Table = {
+  name: string;
+  rows: number;
+  cols: number;
+  columns: { name: string; type: string }[];
+  owner: "r" | "python";
+  version: number;
+  madeBy?: string; // step id
+};
+
+export type Step = {
+  id: string;
+  n: number;
+  lang: StepLang;
+  title: string;
+  code: string;
+  saveAs?: string;
+  by: "ai" | "you";
+  status: "proposed" | "running" | "done" | "error" | "skipped";
+  stdout: string;
+  error: string | null;
+  plots: string[];
+  made: { name: string; rows: number; cols: number; diff: Diff | null }[];
+  uses: string[];
+  ms: number;
+  kept: boolean;
+  models?: Model[]; // logged with log_model() during the step
+};
+
+/** A fitted model a step logged with log_model(), so models can be compared across steps. */
+export type Model = { name: string; lang: "r" | "python"; task: string; target: string; metrics: Record<string, number>; params: Record<string, string | number | boolean | null>; n: number | null; step?: string };
+
+export type Diff = { rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
+
+export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "step"; id: string } | { kind: "error"; text: string };
+
+export type Appearance = "system" | "light" | "dark";
+export type Settings = {
+  model: string;
+  ask: "always" | "never";
+  shareRows: boolean;
+  shareWholeTables: false;
+  appearance: Appearance;
+  darkTheme: string;
+  lightTheme: string;
+  accent: string; // "theme" or an accent name
+  fontSize: number;
+  density: "compact" | "cozy";
+  codeFont: string;
+  plotStyle: "theme" | "white";
+};
+
+/** Colours the R and Python plots use, so plots sit in the theme instead of on white paper. */
+export type PlotTheme = { bg: string; fg: string; fg2: string; line: string; grid: string; cycle: string[] };
+
+/* ---------- the project around the thread ---------- */
+
+export type ThreadMeta = {
+  id: string;
+  title: string;
+  titleSet?: boolean;
+  created: number;
+  updated: number;
+  steps: number;
+  live?: boolean; // its R and Python are running
+  status?: "idle" | "working" | "waiting";
+};
+
+export type DbKind = "duckdb" | "sqlite" | "postgres" | "mysql";
+export type DbTable = { schema: string; name: string; rows: number | null; columns: { name: string; type: string }[] };
+export type Connection = {
+  id: string;
+  name: string; // what SQL calls it: FROM name.table
+  kind: DbKind;
+  label: string; // file name or user@host/db
+  status: "connecting" | "ok" | "error";
+  error?: string;
+  tables: DbTable[];
+};
+export type NewConnection = { name: string; kind: DbKind; path?: string; host?: string; port?: string; database?: string; user?: string; password?: string };
+
+/** A thread's table kept as project data, in data/derived/, with where it came from. */
+export type SavedTable = { name: string; file: string; thread: string; step: string; stepId: string; rows: number; cols: number; columns: string[]; saved: number };
+
+/* ---------------- environments ---------------- */
+
+/** Where each language's packages come from. Python: a uv project (pyproject.toml + uv.lock + .venv) or a Python on this Mac. R: a library in the project, or the shared one. */
+export type EnvConfig = {
+  python: { mode: "uv"; version: string } | { mode: "system"; path: string };
+  r: { mode: "project" | "shared"; path: string }; // path: the Rscript to use
+};
+export type Interpreter = { version: string; path: string | null; installed: boolean; source: string };
+export type Pkg = { name: string; version: string; direct: boolean }; // direct: asked for by this project, not pulled in by another package
+export type EnvJob = { lang: "r" | "python"; title: string; status: "running" | "done" | "failed"; log: string[]; started: number };
+export type EnvState = {
+  config: EnvConfig;
+  job: EnvJob | null;
+  python: { path: string; version: string; ok: boolean; error?: string };
+  r: { path: string; version: string; ok: boolean; error?: string };
+};
+export type Voice = { state: "off" | "setup" | "ready" | "error"; detail?: string; model: string };
+
+export type Workspace = {
+  threads: ThreadMeta[];
+  active: string;
+  connections: Connection[];
+  saved: SavedTable[];
+  env: EnvState;
+  recent: { name: string; dir: string; opened: number; threads?: number }[]; // threads: how many, for projects that aren't open
+};
+
+export type State = {
+  project: { name: string; dir: string; files: { name: string; size: number }[] };
+  items: Item[];
+  steps: Record<string, Step>;
+  tables: Record<string, Table>;
+  kernels: Record<"r" | "python", { status: string; version: string; packages: string[]; parquet?: boolean; missing?: string[]; problem?: string | null }>;
+  agent: { status: "idle" | "working"; account: string; error: string | null; turns: number };
+  settings: Settings;
+  check: { status: "idle" | "running" | "same" | "different" | "failed"; detail: string };
+  restored: { saved: string } | null;
+  workspace: Workspace;
+};
+
+export type Grid = { header: string[]; types?: string[]; rows: string[][]; total?: number | null } | { error: string };
+
+export type Api = {
+  state(): Promise<State>;
+  onState(cb: (s: State) => void): () => void;
+  ask(text: string): Promise<void>;
+  stop(): Promise<void>;
+  decide(id: string, choice: "run" | "skip", code?: string): Promise<void>;
+  runCode(lang: StepLang, code: string, saveAs?: string, title?: string): Promise<void>;
+  rerun(id: string): Promise<void>;
+  settings(patch: Partial<Settings>): Promise<void>;
+  sample(name: string): Promise<Grid>;
+  script(): Promise<string>;
+  saveScript(): Promise<string | null>;
+  check(): Promise<void>;
+  keep(id: string, kept: boolean): Promise<void>;
+  restart(lang: "r" | "python"): Promise<void>;
+  reveal(file: string): Promise<void>;
+  rebuild(): Promise<void>;
+  copyPlot(file: string): Promise<void>;
+  plotTheme(p: PlotTheme): Promise<void>;
+  // threads
+  newThread(): Promise<void>;
+  openThread(id: string): Promise<void>;
+  renameThread(id: string, title: string): Promise<void>;
+  deleteThread(id: string): Promise<void>;
+  // projects
+  openProject(dir?: string, startAt?: string): Promise<void>; // startAt: a thread id, or "new"
+  projectThreads(dir: string): Promise<ThreadMeta[]>;
+  forgetProject(dir: string): Promise<void>;
+  newProject(name: string): Promise<{ error?: string }>;
+  saveTable(name: string): Promise<{ file?: string; error?: string; updated?: boolean }>;
+  addFiles(paths?: string[]): Promise<{ added: string[]; databases: string[] }>;
+  pathFor(file: File): string;
+  // environments and packages
+  interpreters(lang: "r" | "python"): Promise<Interpreter[]>;
+  setEnv(lang: "r" | "python", choice: EnvConfig["python"] | EnvConfig["r"]): Promise<{ error?: string }>;
+  packages(lang: "r" | "python"): Promise<Pkg[] | { error: string }>;
+  install(lang: "r" | "python", names: string[]): Promise<{ ok: boolean; error?: string }>;
+  uninstall(lang: "r" | "python", name: string): Promise<{ ok: boolean; error?: string }>;
+  // voice
+  voice(): Promise<Voice>;
+  setupVoice(): Promise<Voice>;
+  onVoice(cb: (v: Voice) => void): () => void;
+  transcribe(pcm: Float32Array): Promise<{ text: string; language: string; ms: number } | { error: string }>;
+  // databases
+  addDb(c: NewConnection): Promise<{ error?: string }>;
+  testDb(c: NewConnection): Promise<{ ok: boolean; error?: string; tables?: DbTable[]; name: string }>;
+  dbName(c: NewConnection): Promise<string>;
+  removeDb(id: string): Promise<void>;
+  refreshDb(id: string): Promise<void>;
+  peekDb(id: string, schema: string, table: string): Promise<Grid>;
+  pickDbFile(): Promise<string | null>;
+};

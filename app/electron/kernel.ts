@@ -1,0 +1,91 @@
+// A long-running R or Python process that speaks one JSON line per command (see kernels/).
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { createInterface } from "node:readline";
+import path from "node:path";
+import type { Runtime } from "./env.js";
+
+export type Lang = "r" | "python";
+export type KernelStatus = "starting" | "idle" | "busy" | "stopped";
+
+export type TableInfo = {
+  name: string;
+  rows: number;
+  cols: number;
+  columns: { name: string; type: string }[];
+  diff?: { rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
+};
+
+export type RunReply = { ok: boolean; stdout: string; error: string | null; plots: string[]; tables: TableInfo[]; ms: number; models?: import("../src/types.js").Model[] };
+
+export class Kernel {
+  status: KernelStatus = "starting";
+  version = "";
+  parquet = false; // can read and write Parquet (pyarrow in Python, nanoparquet in R)
+  missing: string[] = []; // packages the kernel itself needs and this environment lacks
+  problem: string | null = null; // why it couldn't start
+  private proc!: ChildProcessWithoutNullStreams;
+  private waiting = new Map<string, (reply: any) => void>();
+  private ready!: Promise<void>;
+  private started: () => void = () => {};
+  private count = 0;
+
+  constructor(readonly lang: Lang, private kernelsDir: string, private work: string, private cwd: string, private runtime: () => Runtime, private onChange: () => void) {
+    this.start();
+  }
+
+  private start() {
+    const rt = this.runtime();
+    const [cmd, file] = this.lang === "r" ? [rt.r, "kernel.R"] : [rt.python, "kernel.py"];
+    this.status = "starting"; this.missing = []; this.problem = null;
+    this.proc = spawn(cmd, [path.join(this.kernelsDir, file), this.work], { cwd: this.cwd, env: { ...process.env, ...rt.env, PYTHONUNBUFFERED: "1" } });
+    this.proc.on("error", () => { this.problem = `${cmd} wasn't found.`; });
+    this.ready = new Promise((resolve) => {
+      this.started = resolve; // also called if it exits first, so nobody waits forever
+      createInterface({ input: this.proc.stdout }).on("line", (line) => {
+        let msg: any;
+        try { msg = JSON.parse(line); } catch { return; }
+        if (msg.ready === false) { this.version = msg.version ?? ""; this.missing = msg.missing ?? []; this.problem = `Needs ${this.missing.join(", ")}`; return; }
+        if (msg.ready) { this.version = msg.version; this.parquet = !!msg.parquet; this.status = "idle"; this.onChange(); resolve(); return; }
+        const done = this.waiting.get(msg.id);
+        if (done) { this.waiting.delete(msg.id); done(msg); }
+      });
+    });
+    this.proc.stderr.on("data", () => {}); // library noise; errors come back in replies
+    this.proc.on("exit", () => {
+      this.status = "stopped";
+      this.started();
+      for (const done of this.waiting.values()) done({ ok: false, error: this.why() });
+      this.waiting.clear();
+      this.onChange();
+    });
+  }
+
+  /** Why the kernel isn't running, in words for the step card. */
+  why() {
+    const name = this.lang === "r" ? "R" : "Python";
+    return this.problem ? `${name} can't start: ${this.problem}. Open Environment in the sidebar to fix it.` : `${name} stopped. Restart it from the sidebar.`;
+  }
+
+  async send<T = any>(msg: Record<string, unknown>): Promise<T> {
+    await this.ready;
+    if (this.status === "stopped") return { ok: false, error: this.why() } as T;
+    const id = (msg.id as string) ?? `${this.lang}-${++this.count}`;
+    return new Promise((resolve) => {
+      this.waiting.set(id, resolve);
+      this.proc.stdin.write(JSON.stringify({ ...msg, id }) + "\n");
+    });
+  }
+
+  async run(id: string, code: string, extra: Record<string, unknown> = {}): Promise<RunReply> {
+    this.status = "busy"; this.onChange();
+    try {
+      const reply = await this.send<RunReply & { parquet?: boolean }>({ op: "run", id, code, ...extra });
+      if (typeof reply.parquet === "boolean") this.parquet = reply.parquet;
+      return reply;
+    }
+    finally { if (this.status === "busy") this.status = "idle"; this.onChange(); }
+  }
+
+  restart() { this.proc.kill(); this.start(); }
+  stop() { this.proc.kill(); }
+}
