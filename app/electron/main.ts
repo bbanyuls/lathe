@@ -182,6 +182,10 @@ handle("pickDbFile", async () => {
 
 if (process.env.LATHE_USER_DATA) app.setPath("userData", process.env.LATHE_USER_DATA); // tests keep their settings apart
 
+// Keep automated windows out of the user's workspace, including the macOS Dock.
+const hiddenTest = !!process.env.LATHE_USER_DATA && process.env.LATHE_HIDDEN === "1";
+if (hiddenTest && IS_MAC) app.setActivationPolicy("prohibited");
+
 app.whenReady().then(() => {
   usePathFromShell();
   findClaude();
@@ -189,12 +193,13 @@ app.whenReady().then(() => {
   recent = readJson(userFile("recent.json"), [] as Workspace["recent"]).filter((r) => existsSync(r.dir));
   nativeTheme.themeSource = settings.appearance;
   win = new BrowserWindow({
+    show: !hiddenTest,
     width: 1440, height: 900, minWidth: 980, minHeight: 640,
     ...(IS_MAC
       ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 14, y: 13 } }
       : { titleBarStyle: "hidden" as const, titleBarOverlay: overlay() }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0f11" : "#f3f3ef",
-    webPreferences: { preload: path.join(root, "dist-electron", "preload.cjs"), plugins: true }, // plugins: the built-in PDF viewer, for the paper preview
+    webPreferences: { backgroundThrottling: !hiddenTest, preload: path.join(root, "dist-electron", "preload.cjs"), plugins: true }, // plugins: the built-in PDF viewer, for the paper preview
   });
   open(process.env.LATHE_PROJECT ? demoProject() : recent[0]?.dir ?? demoProject());
   win.loadFile(path.join(root, "dist", "index.html"));

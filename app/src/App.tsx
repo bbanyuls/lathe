@@ -113,7 +113,7 @@ export function App() {
   const okDbs = s.workspace.connections.filter((c) => c.status === "ok").length;
 
   const drag = (which: "side" | "res") => (e: React.PointerEvent) => {
-    const x0 = e.clientX, w0 = which === "side" ? side.w : res.w;
+    const x0 = e.clientX, w0 = e.currentTarget.parentElement!.getBoundingClientRect().width;
     const move = (ev: PointerEvent) => {
       const d = ev.clientX - x0;
       if (which === "side") setSide((v) => ({ ...v, w: Math.max(190, Math.min(380, w0 + d)) }));
@@ -123,7 +123,11 @@ export function App() {
     addEventListener("pointermove", move); addEventListener("pointerup", up);
     document.body.classList.add("resizing");
   };
-  const cols = [side.show ? `${side.w}px` : "", "minmax(420px, 1fr)", res.show && !homeOn ? `${res.w}px` : ""].filter(Boolean).join(" ");
+  // Preserve preferred pane widths when a narrow window temporarily constrains them.
+  const resultsOn = res.show && !homeOn;
+  const sidebar = side.show ? (resultsOn ? `min(${side.w}px, 100% - 780px)` : `${side.w}px`) : "0px";
+  const results = `min(${res.w}px, 100% - ${sidebar} - 420px)`;
+  const cols = [side.show && sidebar, "minmax(420px, 1fr)", resultsOn && results].filter(Boolean).join(" ");
 
   return (
     <div className="app"
@@ -137,6 +141,11 @@ export function App() {
         toast(all.length ? `Added ${all.join(", ")}` : "Lathe reads CSV, TSV, Parquet, JSON, Excel and DuckDB or SQLite files");
       }}>
       <header className="titlebar">
+        <button className="lathe-brand" title={keys(homeOn ? "Back to thread  ⌘⇧H" : "Project overview  ⌘⇧H")}
+          aria-label={homeOn ? "Lathe — back to thread" : "Lathe — project overview"} onClick={() => setHome(h => !h)}>
+          <img alt="" src={new URL("../build/icon.iconset/icon_32x32@2x.png", import.meta.url).href} />
+          Lathe
+        </button>
         <button className={`icon-b tb-toggle ${side.show ? "on" : ""}`} title={keys("Sidebar  ⌘B")} onClick={() => setSide({ ...side, show: !side.show })}><Icon.sidebar /></button>
         <Menu className="proj-menu" button={(open, isOpen) => (
           <button className={`crumb ${isOpen ? "on" : ""}`} onClick={open}><Icon.folder /><b>{s.project.name}</b><Icon.down /></button>
@@ -158,7 +167,7 @@ export function App() {
         <span className="sep">/</span>
         {homeOn ? <span className="crumb-now">Overview</span> : <ThreadTitle id={s.workspace.active} title={thread?.title ?? "New thread"} />}
         <span className="grow" />
-        <button className="search-pill" onClick={() => setDialog("palette")}><Icon.search /><span>Search or run a command</span><Kbd k="⌘ K" /></button>
+        <button aria-label="Search or run a command" className="search-pill" onClick={() => setDialog("palette")}><Icon.search /><span>Search or run a command</span><Kbd k="⌘ K" /></button>
         <button className="icon-b" title={keys("Switch light and dark  ⌘⇧L")} onClick={flipMode}>{document.documentElement.dataset.mode === "dark" ? <Icon.sun /> : <Icon.moon />}</button>
         <button className="icon-b" title={keys("Settings  ⌘,")} onClick={() => openSettings()}><Icon.gear /></button>
         <button className={`icon-b tb-toggle ${res.show ? "on" : ""}`} title={keys("Results  ⌘J")} onClick={() => setRes({ ...res, show: !res.show })}><Icon.panel /></button>

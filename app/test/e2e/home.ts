@@ -61,5 +61,22 @@ ok("⌘⇧H opens the overview", await shows(1));
 await w.keyboard.press(`${MOD}+Shift+h`);
 ok("and closes it", await shows(0));
 
+if (process.env.LATHE_HIDDEN === "1") {
+  ok("test window stays hidden", await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().every(win => !win.isVisible())));
+}
+await w.click(".lathe-brand");
+ok("Lathe opens the overview", await shows(1));
+await w.evaluate(() => (window as any).lathe.settings({ appearance: "dark", darkTheme: "classic" }));
+await w.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() === "#0e0e0e", null, { timeout: 4000 });
+await shot("classic");
+await w.setViewportSize({ width: 980, height: 640 });
+await w.click(".lathe-brand");
+ok("Lathe returns to the thread", await shows(0));
+ok("title bar fits at minimum width", await w.locator(".titlebar").evaluate(el => el.scrollWidth <= el.clientWidth));
+ok("results fit at minimum width", await w.locator(".results").evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+ok("all tabs fit", await w.locator(".tabs").evaluate(el => el.scrollWidth <= el.clientWidth));
+await shot("compact");
+await w.setViewportSize({ width: 1440, height: 900 });
+ok("preferred results width returns", await w.locator(".results").evaluate(el => el.clientWidth >= 539));
 console.log(bad, "failures"); await app.close();
 process.exit(bad ? 1 : 0);
