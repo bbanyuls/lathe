@@ -8,7 +8,8 @@ const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], env:
 const w = await app.firstWindow(); await w.setViewportSize({ width: 1440, height: 900 });
 let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
 const run = async (lang: string, code: string, n: number) => {
-  await w.locator(".seg.mini button", { hasText: lang }).click();
+  await w.click(".compose-tools");
+  await w.click(`.compose-menu >> text="${lang}"`);
   await w.locator(".composer textarea").fill(code);
   await w.keyboard.press(`${MOD}+Enter`);
   await w.waitForFunction((k: number) => document.querySelectorAll(".card.done, .card.error").length >= k, n, { timeout: 60000 });
@@ -66,17 +67,41 @@ try {
   ok("display and inline formulas", await page.locator(".formula-link .katex").count() === 2);
   await page.locator(".figure-image").last().click();
   ok("inline plot opens in side panel", await page.locator(".plot-frame img").isVisible());
-  await page.locator(".formula-link.wide").click();
-  await page.waitForSelector(".math-sheet .katex");
+  ok("chat is the default", await page.locator(".composer .model").isVisible() && !await page.locator(".compose-menu").count());
+  await page.click(".paper-link");
+  await page.click('.paper >> text="Build PDF"');
+  await page.waitForSelector(".pdf-pages canvas", { timeout: 60000 });
+  await page.waitForTimeout(800);
+  const paper = await page.evaluate(() => (window as any).lathe.state().then((s: any) => s.paper));
+  const tex = readFileSync(paper.tex, "utf8");
+  ok("chat math is typeset in the paper", tex.includes(String.raw`\[g = \left(\frac{Y_T}{Y_0}`) && tex.includes(String.raw`\(T = 33\)`));
+  await page.click('[title="Next page"]');
   await page.locator(".card-t").last().click();
   await page.locator(".answer").last().scrollIntoViewIfNeeded();
   await page.waitForTimeout(500);
+  await page.mouse.move(0, 0);
   await page.screenshot({path: SHOTS + "/conversation.png"});
+  await page.evaluate(() => (window as any).lathe.settings({ appearance: "dark", darkTheme: "classic", accent: "theme" }));
+  await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--action").trim() === "#346bf1");
+  await page.waitForTimeout(300);
+  await page.screenshot({path: SHOTS + "/classic-chat.png"});
+  await page.setViewportSize({ width: 980, height: 680 });
+  ok("viewer fits narrow panel", await page.locator(".pane").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await page.waitForTimeout(400);
+  await page.screenshot({path: SHOTS + "/classic-narrow.png"});
+  await page.locator(".thread .scroll").evaluate(el => el.scrollTop = 0);
+  await page.click(".latest-wrap button", { timeout: 4000 });
+  ok("latest returns to final answer", await page.locator(".thread .scroll").evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight < 10));
   await page.locator(".inline-plot span button").nth(2).click();
   ok("chart question identifies its step", (await page.locator(".composer textarea").inputValue()).includes("step 3"));
-  await page.click('text="Add to message"');
-  ok("inserts formula without sending", (await page.locator(".composer textarea").inputValue()).includes("frac"));
-  await page.fill(".math-view textarea", "\\frac{");
-  ok("invalid LaTeX stays editable", await page.locator(".math-actions .pri").isDisabled());
+  await page.locator(".answer").last().locator("b").first().evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+  });
+  await page.locator(".quote").last().click({ timeout: 5000 });
+  const draft = await page.locator(".composer textarea").inputValue();
+  ok("quote appends just the selection and keeps the draft", draft.includes("step 3") && draft.endsWith("> compound annual growth rate\n\n"));
 } finally { await replay.close(); }
 if (bad) process.exit(1);

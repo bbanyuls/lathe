@@ -16,7 +16,8 @@ ok("both kernels idle", true); await shot("m0");
 const run = async (mode: string, code: string) => {
   // Count before sending: on a fast machine the new card exists by the time the key press returns.
   const n = (await w.locator(".card").count()) + 1;
-  await w.click(`.composer .seg >> text="${mode}"`);
+  await w.click(".compose-tools");
+  await w.click(`.compose-menu >> text="${mode}"`);
   await w.fill(".composer textarea", code);
   await w.keyboard.press(`${MOD}+Enter`);
   try { await w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 30000 }); }
@@ -37,7 +38,7 @@ await shot("m1");
 await run("Python", "growth['fast'] = growth.g > 0.02\ngrowth.fast.mean()");
 ok("python read R table + changed it: " + (await w.locator(".card").last().innerText()).replace(/\n/g, " | ").slice(0, 160), (await w.locator(".card").last().innerText()).includes("+fast"));
 await w.click('.tabs >> text="Table"'); await w.waitForTimeout(600); await shot("m2");
-await w.click('.tabs >> text="Export"'); await w.waitForTimeout(400);
+await w.click('.tabs >> text="Script"'); await w.waitForTimeout(400);
 await w.click('text="Rerun from scratch"');
 await w.waitForFunction(() => !!document.querySelector(".verified.same, .verified.failed, .verified.different"), null, { timeout: 60000 });
 ok("check: " + await w.locator(".verified").innerText(), (await w.locator(".verified").innerText()).includes("same"));
@@ -47,7 +48,8 @@ await w.keyboard.press(`${MOD}+k`); await w.waitForTimeout(200); await shot("m4"
 // Restarting Python mid-step fails that step with a clear reason, and quick restarts in a row leave a working Python:
 // the old process exits after the new one starts, and must not mark the new one stopped.
 const before = await w.locator(".card").count();
-await w.click('.composer .seg >> text="Python"');
+await w.click('.compose-tools');
+await w.click('.compose-menu >> text="Python"');
 await w.fill(".composer textarea", "import time\ntime.sleep(20)");
 await w.keyboard.press(`${MOD}+Enter`);
 await w.waitForFunction((n) => document.querySelectorAll(".card").length > n && !!document.querySelector(".card.running"), before, { timeout: 10000 });

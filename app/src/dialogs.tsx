@@ -111,7 +111,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
 
 export const SHORTCUTS: [string, string][] = [
   ["⌘ K", "Commands and search"], ["⌘ N", "New thread"], ["⌘ ⇧ N", "New project"], ["⌘ O", "Open a project folder"],
-  ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide results"], ["⌘ 1", "Plots"], ["⌘ 2", "Table"], ["⌘ 3", "Data"], ["⌘ 4", "Models"], ["⌘ 5", "Export a script or paper"],
+  ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide results"], ["⌘ 1", "Plots"], ["⌘ 2", "Table"], ["⌘ 3", "Data"], ["⌘ 4", "Models"], ["⌘ 5", "Quarto script"], ["⌘ 6", "LaTeX paper"],
   ["⌘ L", "Focus the composer"], ["⌘ ,", "Settings"], ["⌘ ⇧ D", "Connect a database"], ["⌘ ⇧ L", "Switch light and dark"],
   ["↵", "Run the proposed step"], ["E", "Edit the proposed step"], ["S", "Skip the proposed step"], ["Esc", "Stop the AI or close"],
 ];
@@ -318,7 +318,7 @@ export function Lightbox({ src, close }: { src: string; close: () => void }) {
 
 export type PaletteActions = {
   switchProject: () => void;
-  mode: (m: "ai" | "sql" | "r" | "python") => void; tab: (t: "plot" | "table" | "data" | "script" | "math") => void;
+  mode: (m: "ai" | "sql" | "r" | "python") => void; tab: (t: "plot" | "table" | "data" | "script" | "paper") => void;
   settings: (x?: SettingsSection) => void; addDb: () => void; newProject: () => void; openDb: (conn: string, schema: string, table: string) => void; openTable: (n: string) => void;
   toggleSide: () => void; toggleResults: () => void; flipMode: () => void; env: (l: "python" | "r") => void; home: () => void;
 };
@@ -354,9 +354,9 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     ...ws.connections.flatMap((c) => c.tables.map((t) => ({ group: "Databases", text: `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`, sub: t.rows != null ? `${num(t.rows)} rows` : `${t.columns.length} columns`, run: () => a.openDb(c.id, t.schema, t.name) }))),
     { group: "Data", text: "Add data files…", run: async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); } },
     { group: "Data", text: "Connect a database…", key: "⌘ ⇧ D", run: a.addDb },
-    { group: "View", text: "Preview a LaTeX equation", key: "⌘ 6", run: () => a.tab("math") },
-    { group: "Export", text: "Make a script from this thread", key: "⌘ 5", run: () => { localStorage.setItem("lathe.export", "script"); a.tab("script"); } },
-    { group: "Export", text: "Write this thread up as a paper", sub: "LaTeX and PDF", run: () => { localStorage.setItem("lathe.export", "paper"); a.tab("script"); void lathe.buildPaper(printTheme(s)); } },
+    { group: "View", text: "View LaTeX paper", key: "⌘ 6", run: () => a.tab("paper") },
+    { group: "Export", text: "Make a script from this thread", key: "⌘ 5", run: () => a.tab("script") },
+    { group: "Export", text: "Write this thread up as a paper", sub: "LaTeX and PDF", run: () => { a.tab("paper"); void lathe.buildPaper(printTheme(s)); } },
     { group: "Export", text: "Rerun everything from scratch", sub: "fresh R and Python", run: () => { a.tab("script"); void lathe.check(); } },
     { group: "Projects", text: "Switch project…", key: "⌘ ⇧ P", run: a.switchProject },
     ...projects,

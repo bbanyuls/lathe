@@ -111,3 +111,11 @@ export function useLocal<T>(key: string, initial: T): [T, (v: T | ((old: T) => T
   useEffect(() => { localStorage.setItem(key, JSON.stringify(v)); }, [key, v]);
   return [v, setV];
 }
+
+/** Reveal a result's origin without changing the open panel or moving the composer. */
+export function revealInThread(id: string) {
+  const item = document.getElementById(id);
+  if (!item) return;
+  item.scrollIntoView({ block: "center", behavior: "smooth" });
+  item.animate([{ backgroundColor: "color-mix(in srgb, var(--accent) 15%, transparent)" }, { backgroundColor: "transparent" }], { duration: 1300 });
+}

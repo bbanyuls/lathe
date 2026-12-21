@@ -15,7 +15,8 @@ const idle = () => w.waitForFunction(() => !!document.querySelector('.status[dat
 await idle();
 const run = async (mode: string, code: string) => {
   const n = (await w.locator(".card").count()) + 1;
-  await w.click(`.composer .seg >> text="${mode}"`);
+  await w.click(".compose-tools");
+  await w.click(`.compose-menu >> text="${mode}"`);
   await w.fill(".composer textarea", code);
   await w.keyboard.press(`${MOD}+Enter`);
   await w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 60000 });
@@ -75,7 +76,7 @@ if (process.env.LATHE_HIDDEN === "1") {
 await w.click(".lathe-brand");
 ok("Lathe opens the overview", await shows(1));
 await w.evaluate(() => (window as any).lathe.settings({ appearance: "dark", darkTheme: "classic" }));
-await w.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() === "#0e0e0e", null, { timeout: 4000 });
+await w.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() === "#000000", null, { timeout: 4000 });
 await shot("classic");
 await w.setViewportSize({ width: 980, height: 640 });
 await w.click(".lathe-brand");

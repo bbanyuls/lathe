@@ -22,14 +22,42 @@ const esc = (s: string) => s
   .replace(/\\/g, "\u0000").replace(/([&%$#_{}])/g, "\\$1")
   .replace(/~/g, "\\textasciitilde{}").replace(/\^/g, "\\textasciicircum{}").replace(/\u0000/g, "\\textbackslash{}");
 
+// Treat chat as text. Only a small vocabulary of math tokens can become TeX commands.
+const symbols = new Set(("frac sqrt sum prod int lim left right cdot times div pm partial log ln exp sin cos tan hat bar overline tilde " +
+  "alpha beta gamma delta epsilon varepsilon theta lambda mu pi rho sigma tau phi varphi omega Delta Sigma Omega " +
+  "le leq ge geq approx neq in infty to sim propto equiv mid mathrm mathbf mathit text max min ldots cdots").split(" "));
+
+function safeMath(value: string) {
+  if (value.length > 1200 || value.includes("^^") || /[^a-zA-Z0-9\\{}()[\] _^+*/=.,:;|<>'!-]/.test(value)) return false;
+  if (value.replace(/\\([a-zA-Z]+)/g, (match, name) => symbols.has(name) ? "" : match).includes("\\")) return false;
+  let depth = 0;
+  for (const c of value) {
+    if (c === "{" && ++depth > 32) return false;
+    if (c === "}" && --depth < 0) return false;
+  }
+  return depth === 0;
+}
+
 /** The little markdown the AI writes: paragraphs, bullet lists, **bold**, *italic*, `code`, # headings. */
 export function mdToTex(md: string): string {
   const out: string[] = [];
   let list = false;
-  const inline = (s: string) => esc(s)
+  const plain = (s: string) => esc(s)
     .replace(/`([^`]+)`/g, "\\texttt{$1}")
     .replace(/\*\*([^*]+)\*\*/g, "\\textbf{$1}")
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1\\emph{$2}");
+  const inline = (s: string) => {
+    const math: string[] = [];
+    const marked = s.replaceAll("\uE000", "").replace(/`[^`]+`|\$\$(.+?)\$\$|(?<!\\)\$(?!\s)([^$]+?)(?<!\s)\$(?!\d)/g,
+      (match, display, single) => {
+        if (match.startsWith("`")) return match;
+        const body = display ?? single;
+        if (!safeMath(body)) return match;
+        const index = math.push(display ? `\\[${body}\\]` : `\\(${body}\\)`) - 1;
+        return "\uE000" + index + "\uE000";
+      });
+    return plain(marked).replace(/\uE000(\d+)\uE000/g, (_, n) => math[Number(n)]);
+  };
   for (const raw of md.split("\n")) {
     const line = raw.trimEnd();
     const item = /^\s*(?:[-*]|\d+\.)\s+(.*)$/.exec(line);
@@ -143,6 +171,7 @@ export function toLatex(p: PaperInput): string {
     "\\documentclass[11pt]{article}",
     "\\usepackage[margin=1in]{geometry}",
     "\\usepackage{booktabs}",
+    "\\usepackage{amsmath}",
     "\\usepackage{graphicx}",
     "\\usepackage{float}",
     "\\usepackage{fvextra}",

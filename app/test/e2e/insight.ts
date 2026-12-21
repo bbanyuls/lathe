@@ -16,7 +16,8 @@ await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][d
 const settle = (n: number) => w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n && !document.querySelector(".card.running"), n, { timeout: 60000 });
 const run = async (mode: string, code: string) => {
   const n = (await w.locator(".card").count()) + 1; // before sending: a fast machine has the new card by the time the key press returns
-  await w.click(`.composer .seg >> text="${mode}"`);
+  await w.click(".compose-tools");
+  await w.click(`.compose-menu >> text="${mode}"`);
   await w.fill(".composer textarea", code);
   await w.keyboard.press(`${MOD}+Enter`);
   await settle(n);

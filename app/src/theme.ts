@@ -27,8 +27,8 @@ export const THEMES: Record<string, Theme> = {
     bg: "#100e0c", side: "#13110f", surface: "#171411", raised: "#1e1a16", raised2: "#26211c", code: "#120f0d", pop: "#1b1814",
     line: "#29241f", line2: "#363029", text: "#ece6de", text2: "#ada498", text3: "#776e63", accent: "#eaa77a", cm: "#766d62" },
   classic: { name: "Classic Dark", mode: "dark", ...dark,
-    bg: "#0e0e0e", side: "#0a0a0a", surface: "#121212", raised: "#171717", raised2: "#222222", code: "#101010", pop: "#191919",
-    line: "#252525", line2: "#393939", text: "#f5f5f5", text2: "#bebebe", text3: "#919191", accent: "#79a7ff", cm: "#909090" },
+    bg: "#000000", side: "#000000", surface: "#000000", raised: "#111111", raised2: "#1e1e1e", code: "#101010", pop: "#111111",
+    line: "#252525", line2: "#393939", text: "#f5f5f5", text2: "#c5c5c5", text3: "#a1a1a1", accent: "#79a7ff", cm: "#909090" },
   paper: { name: "Paper", mode: "light", ...light,
     bg: "#f3f3ef", side: "#efefe9", surface: "#fbfbf8", raised: "#ffffff", raised2: "#ecece6", code: "#f5f5f0", pop: "#ffffff",
     line: "#e4e4dd", line2: "#d6d6ce", text: "#1d1f22", text2: "#575b61", text3: "#8a8e94", accent: "#4b45a0", cm: "#8a8e94" },
@@ -77,11 +77,14 @@ export function applyTheme(s: Settings, systemDark: boolean) {
   const t = resolveTheme(s, systemDark);
   const accent = ACCENTS[s.accent]?.[t.mode] ?? t.accent;
   const root = document.documentElement;
+  const classic = t === THEMES.classic && s.accent === "theme";
   const vars: Record<string, string> = {
     bg: t.bg, side: t.side, surface: t.surface, raised: t.raised, raised2: t.raised2, code: t.code, pop: t.pop,
     line: t.line, line2: t.line2, text: t.text, text2: t.text2, text3: t.text3,
     accent, green: t.green, amber: t.amber, red: t.red, r: t.r, py: t.py, sql: t.sql,
     kw: t.kw, st: t.st, nu: t.nu, fn: t.fn, cm: t.cm,
+    action: classic ? "#346bf1" : accent,
+    "action-text": classic ? "#ffffff" : t.mode === "dark" ? t.bg : "#ffffff",
     "ink-on": t.mode === "dark" ? t.bg : t.surface,
     shade: t.mode === "dark" ? "#05060899" : "#1d1f2255",
     shadow: t.mode === "dark" ? "0 24px 70px #000000b0, 0 0 0 1px #ffffff08" : "0 24px 70px #2a2a2a30, 0 0 0 1px #00000008",

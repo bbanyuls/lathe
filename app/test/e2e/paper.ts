@@ -15,7 +15,8 @@ await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][d
 const run = async (mode: string, code: string) => {
   // Count before sending: on a fast machine the new card exists by the time the key press returns.
   const n = (await w.locator(".card").count()) + 1;
-  await w.click(`.composer .seg >> text="${mode}"`);
+  await w.click(".compose-tools");
+  await w.click(`.compose-menu >> text="${mode}"`);
   await w.fill(".composer textarea", code);
   await w.keyboard.press(`${MOD}+Enter`);
   await w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 60000 });
@@ -28,8 +29,9 @@ await run("R", "# Compare two models for the selected economies\nfit <- lm(growt
 ok("four steps ran", await w.locator(".card .stat.done").count() === 4);
 ok("two models logged", (await w.locator('.tabs >> text="Models"').innerText()).includes("2"));
 
-await w.click('.tabs >> text="Export"');
-await w.click('.exp-h >> text="Paper"');
+await w.click(".paper-link");
+ok("paper opens in PDF mode", await w.locator(".paper-start").isVisible());
+await w.click('.paper-intro >> text="Source"');
 await w.waitForFunction(() => (document.querySelector(".code.tex")?.textContent ?? "").includes("\\end{document}"), null, { timeout: 20000 });
 const preview = await w.locator(".code.tex").innerText();
 ok("each model's estimates get a table with 95% intervals", preview.includes("caption{Estimates for catch-up, with 95\\% confidence intervals.}") && /log\(first\)\}? & -?[\d.]+ & \[/.test(preview));
@@ -66,6 +68,16 @@ if (pdf) {
 await w.waitForTimeout(1500);
 await w.waitForSelector("text=Saved main.tex", { state: "hidden" });
 await shot("paper-2-pdf");
+await w.click('[title="Next page"]');
+ok("turns the page", (await w.locator(".pdf-controls").innerText()).includes("2 /"));
+await w.click('[title="Zoom in"]');
+ok("zooms the document", (await w.locator(".pdf-controls").innerText()).includes("125%"));
+await w.click('[title="Fit width"]');
+await w.click('.paper-intro >> text="Source"');
+await w.waitForSelector(".code.tex");
+await w.click('.paper-intro >> text="PDF"');
+await w.waitForSelector(".pdf-pages canvas");
+ok("returns from source to the typeset paper", true);
 await w.click('.tabs button:has-text("Models")');
 await w.waitForTimeout(350);
 await shot("paper-3-models");

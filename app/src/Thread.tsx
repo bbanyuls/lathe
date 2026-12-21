@@ -4,16 +4,25 @@ import { Answer } from "./MathView";
 import { paint } from "./paint";
 import { Icon } from "./icons";
 import { missingPackage } from "./Environment";
-import { LANG, MODELS, Tag, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
+import { LANG, MODELS, Tag, Menu, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
 import { staleSteps } from "./stale";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { formula: (tex: string) => void; suggest: (text: string) => void; showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
+export type ThreadActions = { suggest: (text: string) => void; showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
-  const end = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const [away, setAway] = useState(false);
+  const latest = () => {
+    following.current = true;
+    setAway(false);
+    if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+  };
   const statuses = s.items.map((i) => (i.kind === "step" ? s.steps[i.id].status : "")).join();
-  useEffect(() => { end.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [s.items.length, s.agent.status, statuses]);
+  useEffect(() => {
+    if (following.current || s.items.at(-1)?.kind === "you") latest();
+  }, [s.items.length, s.agent.status, statuses]);
   if (s.items.length === 0) return <Welcome s={s} a={a} />;
   const saved = s.restored && new Date(s.restored.saved).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const lastSteps = new Set(s.items.filter((i) => i.kind === "step").slice(-3).map((i) => (i as { id: string }).id));
@@ -22,7 +31,13 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const stale = staleSteps(order, s.tables, s.steps);
   const busy = s.agent.status === "working" || order.some((x) => x.status === "running");
   return (
-    <div className="scroll">
+    <>
+    <div className="scroll" ref={scroller} onScroll={e => {
+      const area = e.currentTarget;
+      const distance = area.scrollHeight - area.clientHeight - area.scrollTop;
+      following.current = distance < 64;
+      setAway(distance > 140);
+    }}>
       <div className="col">
         {saved && (
           <div className="restored">
@@ -32,7 +47,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
         )}
         {s.items.map((it, n) => {
           if (it.kind === "you") return <div className="you" key={n}>{it.text}</div>;
-          if (it.kind === "say") return <Answer key={n} text={it.text} open={a.formula} />;
+          if (it.kind === "say") return <Answer key={n} suggest={a.suggest} text={it.text} />;
           if (it.kind === "error") return <p className="say err" key={n}>{it.text}</p>;
           const step = s.steps[it.id];
           return step.status === "proposed"
@@ -49,9 +64,11 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
             <button className="btn sm pri" onClick={() => lathe.rerunStale()}>Rerun in order</button>
           </div>
         )}
-        <div ref={end} />
+
       </div>
     </div>
+    {away && <div className="latest-wrap"><button onClick={latest}><Icon.down />Latest</button></div>}
+    </>
   );
 }
 
@@ -79,7 +96,7 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
     <div className="scroll">
       <div className="welcome">
         <h1>What do you want to find out?</h1>
-        <p>Ask a question or write R, SQL or Python. You can review, edit or skip each step the AI proposes.</p>
+        <p>Ask in plain language. Lathe chooses the tools and shows its work. You can review each step before it runs.</p>
         {hasData ? (
           <>
             <div className="sources">
@@ -245,15 +262,15 @@ function Proposal({ step }: { step: Step }) {
   );
 }
 
-export function Composer({ s, mode, setMode, draft, setDraft, inputRef }: {
-  s: State; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
+export function Composer({ s, paper, mode, setMode, draft, setDraft, inputRef }: {
+  s: State; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const working = s.agent.status === "working";
   const blocked = s.items.some((i) => i.kind === "step" && s.steps[i.id].status === "proposed");
   const send = () => {
     const t = draft.trim();
     if (!t) return;
-    if (mode === "ai") { if (working) return; void lathe.ask(t); } else void lathe.runCode(mode, t);
+    if (mode === "ai") { if (working) return; void lathe.ask(t); } else { void lathe.runCode(mode, t); setMode("ai"); }
     setDraft("");
   };
   useEffect(() => { const el = inputRef.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(260, el.scrollHeight) + "px"; } }, [draft, mode]);
@@ -266,14 +283,20 @@ export function Composer({ s, mode, setMode, draft, setDraft, inputRef }: {
         <textarea ref={inputRef} value={draft} placeholder={placeholder} spellCheck={mode === "ai"} rows={mode === "ai" ? 1 : 3}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (mode === "ai" ? !e.shiftKey : modKey(e))) { e.preventDefault(); send(); }
+            if (!e.nativeEvent.isComposing && e.key === "Enter" && (mode === "ai" ? !e.shiftKey : modKey(e))) { e.preventDefault(); send(); }
           }} />
         <div className="cbar">
-          <div className="seg mini">
-            {(["ai", "sql", "r", "python"] as Mode[]).map((m) => (
-              <button key={m} className={`${mode === m ? "on" : ""} m-${m}`} onClick={() => { setMode(m); inputRef.current?.focus(); }}>{m === "ai" ? "Ask" : LANG[m as StepLang]}</button>
-            ))}
-          </div>
+          <Menu className="compose-menu" button={(open, shown) => (
+            <button className="icon-btn compose-tools" title="Add data or write code" aria-label="Message tools" aria-expanded={shown} onClick={open}><Icon.plus /></button>
+          )}>{close => <>
+            <button className="m-i" onClick={async () => { close(); await lathe.addFiles(); }}><Icon.upload />Add data files…</button>
+            <div className="m-sep" />
+            <div className="m-h">Write code yourself</div>
+            {(["sql", "r", "python"] as const).map(lang =>
+              <button className="m-i" key={lang} onClick={() => { close(); setMode(lang); inputRef.current?.focus(); }}>{LANG[lang]}</button>)}
+          </>}</Menu>
+          {mode === "ai" ? <button className="paper-link" title={keys("View LaTeX paper  ⌘6")} onClick={paper}><Icon.doc />Paper</button> :
+            <button className="paper-link" onClick={() => { setMode("ai"); inputRef.current?.focus(); }} title="Return to chat">{LANG[mode]} <Icon.x /></button>}
           <span className="grow" />
           {mode === "ai" && (
             <label className="model">

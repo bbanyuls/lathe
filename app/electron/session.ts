@@ -351,12 +351,13 @@ export class Session {
 
 How to work:
 - Do the analysis in small steps. Each tool call is one step that does one thing, with a short plain title.
-- Pick the language that fits: SQL (DuckDB) to load, filter, join and summarise files; R for statistics and econometrics; Python for everything else and for plots. Tables move between languages by name on their own.
+- Choose the language for each step yourself. Never ask the user to pick a language. Respect an explicit choice. Use SQL (DuckDB) to load, filter, join and summarise files; R for statistics and econometrics; Python for everything else and for plots. Tables move between languages by name on their own.
 - Only use packages that are installed. R: ${r.packages.join(", ") || "base R only"}. Python: ${python.packages.join(", ") || "standard library"}. ${this.opts.envNote()} If you need a package that isn't there, say which one in a sentence; the user can install it from the step's error with one click. Never install packages from code.
 - Machine learning: hold out a test set, start from a simple baseline, and after fitting each model call log_model() so the user can compare models in the Models tab. Python: log_model("name", fitted_model, X_test=X_test, y_test=y_test) for scikit-learn (metrics are worked out for you), or log_model("name", statsmodels_result). R: log_model("name", fit) for lm/glm, or log_model("name", fit, test = list(y = y_test, pred = predictions)). Compare models on the same test set.
 - Statistics: call look_at_table before modelling a table, and mention missing values, skew or odd values that matter. Report estimates with their uncertainty (standard errors or 95% intervals) and the size of an effect, not only whether it is significant. Check a model's assumptions with a residual plot when it matters, and say plainly when the data can't answer the question (too few observations, confounding, selection).
 - Read a file before assuming its columns. Never print whole large tables; print heads or summaries.
 - If a step fails, read the error and fix it in the next step. Don't repeat a step the user skipped.
+- When the user asks for a paper, prepare the analysis and explain that Paper in the composer opens the LaTeX viewer. Do not claim a PDF was built.
 - When an equation helps, use LaTeX between double dollar signs for display or single dollar signs for inline math. Explain the variables briefly. Figures appear in the conversation with the step that created them.
 - When you're done, answer in 2–4 plain sentences: what you found, with the key numbers, and any caveat. Don't claim more than the output shows. No markdown headings.
 
@@ -486,6 +487,7 @@ ${tables || "(none yet)"}`;
     this.state.paper = { ...this.state.paper, status: "building", detail: "Writing the paper…" };
     this.changed();
     const kept = this.kept();
+    const key = paperKey(kept, this.state.items);
     const redraw = !!print && kept.some((s) => s.plots.length) && this.plotTheme?.bg.toLowerCase() !== print.bg.toLowerCase();
     const fresh = redraw ? new Session({ ...this.opts, settings: this.state.settings, onChange: () => {}, scratch: true, db: { ...this.opts.db, report: () => {} } }) : null;
     const redrawn: Record<string, string[]> = {};
@@ -522,7 +524,7 @@ ${tables || "(none yet)"}`;
       });
       const pdf = path.join(dir, `${slug}.pdf`);
       this.state.paper = r.ok && existsSync(pdf)
-        ? { status: "done", detail: "", tex: file, pdf, built: Date.now(), key: paperKey(kept) }
+        ? { status: "done", detail: "", tex: file, pdf, built: Date.now(), key }
         : { status: "failed", detail: r.error ?? "The PDF wasn't made.", tex: file };
     } catch (e) {
       this.state.paper = { status: "failed", detail: String((e as Error).message ?? e) };

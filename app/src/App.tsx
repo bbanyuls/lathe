@@ -4,14 +4,13 @@ import { applyTheme, plotTheme } from "./theme";
 import { Icon } from "./icons";
 import { Dot, IS_MAC, Kbd, Toasts, fileUrl, keys, lathe, modKey, toast, useLocal } from "./ui";
 import { Sidebar } from "./Sidebar";
-import { MathView } from "./MathView";
 import { ProjectHome } from "./ProjectHome";
 import { EnvDialog } from "./Environment";
 import { Composer, Thread, type Mode } from "./Thread";
-import { DataView, ModelsView, Plots, ScriptView, TableView, type PlotItem, type Tab, type View } from "./Results";
+import { DataView, PaperView, ModelsView, Plots, ScriptView, TableView, type PlotItem, type Tab, type View } from "./Results";
 import { AddDatabase, Lightbox, NewProject, Palette, SettingsDialog, type SettingsSection } from "./dialogs";
 
-const TABS: [Tab, string][] = [["plot", "Plots"], ["table", "Table"], ["data", "Data"], ["models", "Models"], ["script", "Export"], ["math", "LaTeX"]];
+const TABS: [Tab, string][] = [["plot", "Plots"], ["table", "Table"], ["data", "Data"], ["models", "Models"], ["script", "Script"], ["paper", "LaTeX"]];
 
 function useSystemDark() {
   const [dark, setDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
@@ -34,7 +33,6 @@ export function App() {
   const [section, setSection] = useState<SettingsSection>("appearance");
   const [zoom, setZoom] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("ai");
-  const [equations, setEquations] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState("");
   const [drop, setDrop] = useState(false);
   const [homeOn, setHome] = useState(false); // the project overview, in place of the thread and its results
@@ -78,7 +76,12 @@ export function App() {
   }, [threadKey, draft, mode]);
   useEffect(() => { composer.current?.focus(); }, [threadKey]);
 
-  const changeFormula = (tex: string) => setEquations(prev => ({ ...prev, [threadKey]: tex }));
+  const suggest = (text: string) => {
+    if (draft && mode !== "ai") { toast("Finish your code draft before adding a question"); return; }
+    setMode("ai");
+    setDraft(old => old ? old + "\n" + text : text);
+    composer.current?.focus();
+  };
   const openEnv = (l: "python" | "r") => { setEnvLang(l); setDialog("env"); };
   const openSettings = (x?: string) => { if (x) setSection(x as SettingsSection); setDialog("settings"); };
   const openTable = (name: string) => { setHome(false); setView({ kind: "table", name }); setTab("table"); setRes((r) => ({ ...r, show: true })); };
@@ -122,8 +125,14 @@ export function App() {
   useEffect(() => {
     if (!activeThread) return;
     if (seenPlot.current?.thread !== activeThread) { seenPlot.current = { thread: activeThread, plot: lastPlot }; if (lastPlot) setPlot(lastPlot); return; }
-    if (lastPlot && lastPlot !== seenPlot.current.plot) { seenPlot.current.plot = lastPlot; setPlot(lastPlot); setTab(t => t === "math" ? t : "plot"); }
-  }, [lastPlot, activeThread]);
+    if (lastPlot && lastPlot !== seenPlot.current.plot) {
+      seenPlot.current.plot = lastPlot;
+      // AI figures already appear inline. Keep the current inspection in place.
+      if (plots.at(-1)?.step.by === "ai") return;
+      setPlot(lastPlot);
+      setTab(t => t === "paper" ? t : "plot");
+    }
+  }, [lastPlot, activeThread, plots]);
 
   if (!s) return <div className="app" />;
   const thread = s.workspace.threads.find((t) => t.id === s.workspace.active);
@@ -188,18 +197,18 @@ export function App() {
         {homeOn ? (
           <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} /></main>
         ) : <main className="thread">
-          <Thread s={s} a={{ formula: tex => { changeFormula(tex); setTab("math"); setRes(r => ({ ...r, show: true })); }, suggest: text => {
-            if (draft && mode !== "ai") { toast("Finish your code draft before adding a question"); return; }
-            setMode("ai"); setDraft(old => old ? old + "\n" + text : text); composer.current?.focus();
-          }, showPlot: (p) => { setPlot(p); setTab("plot"); setRes((r) => ({ ...r, show: true })); }, showTable: openTable, edit, addDb: () => setDialog("db") }} />
-          <Composer s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
+          <Thread key={threadKey} s={s} a={{
+            suggest, showPlot: p => { setPlot(p); setTab("plot"); setRes(r => ({ ...r, show: true })); },
+            showTable: openTable, edit, addDb: () => setDialog("db"),
+          }} />
+          <Composer paper={() => { setTab("paper"); setRes(r => ({ ...r, show: true })); }} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
         </main>}
         {res.show && !homeOn && (
           <section className="results pane-wrap">
             <div className="handle l" onPointerDown={drag("res")} onDoubleClick={() => setRes({ ...res, w: 540 })} />
             <div className="tabs">
               {TABS.map(([t, label], i) => (
-                <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)} title={keys(`${label}  ⌘${i + 1}`)}>
+                <button key={t} aria-pressed={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)} title={keys(`${label}  ⌘${i + 1}`)}>
                   {label}
                   {t === "data" && tables.length + okDbs > 0 && <i>{tables.length + okDbs}</i>}
                   {t === "plot" && plots.length > 0 && <i>{plots.length}</i>}
@@ -211,14 +220,10 @@ export function App() {
               {tab === "plot" && <Plots plots={plots} current={plot ?? lastPlot} pick={setPlot} zoom={setZoom} />}
               {tab === "table" && <TableView key={threadKey} s={s} view={view} pick={setView}
                 onSql={(sql) => { setMode("sql"); setDraft(sql); setTimeout(() => composer.current?.focus()); }}
-                onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`Loading ${name} into this thread`); }}  onAsk={(text) => { setMode("ai"); setDraft(text); setTimeout(() => composer.current?.focus()); }}/>}
+                onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`Loading ${name} into this thread`); }}  onAsk={suggest}/>}
               {tab === "data" && <DataView s={s} open={openTable} openDb={openDb} onSql={(code) => edit("sql", code)} />}
               {tab === "models" && <ModelsView s={s} />}
-              {tab === "math" && <MathView tex={equations[threadKey] ?? ""} change={changeFormula} insert={tex => {
-                if (draft && mode !== "ai") { toast("Finish your code draft before inserting math"); return; }
-                setMode("ai"); setDraft(old => (old ? old + "\n" : "") + "$$" + tex + "$$");
-                composer.current?.focus();
-              }} />}
+              {tab === "paper" && <PaperView key={threadKey} s={s} />}
               {tab === "script" && <ScriptView s={s} />}
             </div>
           </section>
