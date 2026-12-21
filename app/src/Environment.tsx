@@ -52,7 +52,7 @@ function Side({ s, lang }: { s: State; lang: Lang }) {
         <Dot status={k.status} />
         <div className="env-now-t">
           <b>{name} {k.version || "…"}</b>
-          <small className="mono" title={lang === "r" ? e.r.path : e.python.path}>{home(lang === "r" ? e.r.path : e.python.path)}</small>
+          <small className="mono" title={lang === "r" ? e.r.path : e.python.path}>{middle(home(lang === "r" ? e.r.path : e.python.path), 56)}</small>
         </div>
         <span className="grow" />
         <button className="btn sm ghost" onClick={() => { void lathe.restart(lang); toast(`Restarted ${name}`); }}><Icon.rerun />Restart</button>
@@ -124,8 +124,8 @@ function Source({ s, lang, busy }: { s: State; lang: Lang; busy: boolean }) {
     const sysPath = c.python.mode === "system" ? c.python.path : "";
     return (
       <section className="src">
-        <Opt on={mode === "uv"} title="This project's own environment" tag="uv"
-          text={<>Packages live in <code>.venv</code>. <code>pyproject.toml</code> and <code>uv.lock</code> record them, so anyone can rebuild it with <code>uv sync</code>.</>}>
+        <Opt on={mode === "uv"} title="This project's own environment"
+          text={<>Made with uv. Packages live in <code>.venv</code>. <code>pyproject.toml</code> and <code>uv.lock</code> record them, so anyone can rebuild it with <code>uv sync</code>.</>}>
           <select value={pick || uvVersion} disabled={disabled} onChange={(ev) => setPick(ev.target.value)}>
             {(versions.length ? versions : ["3.13"]).map((v) => {
               const has = (found ?? []).some((i) => i.installed && minor(i.version) === v);
@@ -206,3 +206,6 @@ export function missingPackage(error: string | null): { lang: Lang; name: string
   if (r) return { lang: "r", name: r[1] };
   return null;
 }
+
+/** Shorten a path in the middle, so both the root and the file name stay visible. */
+function middle(p: string, n: number) { return p.length <= n ? p : p.slice(0, Math.ceil(n / 2) - 1) + "…" + p.slice(p.length - Math.floor(n / 2)); }

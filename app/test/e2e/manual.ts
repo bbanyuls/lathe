@@ -36,7 +36,7 @@ await shot("m1");
 await run("Python", "growth['fast'] = growth.g > 0.02\ngrowth.fast.mean()");
 ok("python read R table + changed it: " + (await w.locator(".card").last().innerText()).replace(/\n/g, " | ").slice(0, 160), (await w.locator(".card").last().innerText()).includes("+fast"));
 await w.click('.tabs >> text="Table"'); await w.waitForTimeout(600); await shot("m2");
-await w.click('.tabs >> text="Script"'); await w.waitForTimeout(400);
+await w.click('.tabs >> text="Export"'); await w.waitForTimeout(400);
 await w.click('text="Rerun from scratch"');
 await w.waitForFunction(() => !!document.querySelector(".verified.same, .verified.failed, .verified.different"), null, { timeout: 60000 });
 ok("check: " + await w.locator(".verified").innerText(), (await w.locator(".verified").innerText()).includes("same"));

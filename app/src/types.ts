@@ -121,9 +121,13 @@ export type State = {
   agent: { status: "idle" | "working"; account: string; error: string | null; turns: number };
   settings: Settings;
   check: { status: "idle" | "running" | "same" | "different" | "failed"; detail: string };
+  paper: Paper;
   restored: { saved: string } | null;
   workspace: Workspace;
 };
+
+/** The thread written up as a LaTeX paper. tex and pdf are absolute paths once built. */
+export type Paper = { status: "idle" | "building" | "done" | "failed"; detail: string; tex?: string; pdf?: string; built?: number };
 
 export type Grid = { header: string[]; types?: string[]; rows: string[][]; total?: number | null } | { error: string };
 
@@ -138,6 +142,8 @@ export type Api = {
   settings(patch: Partial<Settings>): Promise<void>;
   sample(name: string): Promise<Grid>;
   script(): Promise<string>;
+  paper(): Promise<string>;
+  buildPaper(print?: PlotTheme): Promise<void>;
   saveScript(): Promise<string | null>;
   check(): Promise<void>;
   keep(id: string, kept: boolean): Promise<void>;

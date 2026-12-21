@@ -6,7 +6,7 @@ try {
   await w.waitForSelector(".restored", { timeout: 15000 });
   ok("banner: " + await w.locator(".restored").innerText(), true);
   ok("old steps shown: " + await w.locator(".card").count(), await w.locator(".card").count() >= 4);
-  ok("no tables before rebuild", (await w.locator(".side").innerText()).includes("Tables that steps make appear here"));
+  ok("no tables before rebuild", (await w.locator(".side").innerText()).includes("Tables that steps make show up here"));
   await w.screenshot({ path: SHOTS + "/r0.png" });
   await w.click("text=Rerun the kept steps");
   await w.waitForFunction(() => /IN THIS THREAD\s*3/i.test(document.querySelector(".side")?.textContent ?? "") || document.querySelectorAll(".side .sec + button.item, .side button.item .mono").length >= 3, null, { timeout: 60000 });

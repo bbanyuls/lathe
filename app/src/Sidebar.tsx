@@ -33,7 +33,7 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
         </span>)}
         {!fold.projects && <Projects s={s} />}
 
-        {sec("data", `${s.project.name} data`, <button className="icon-b" title="Add data files or a database file" onClick={async () => {
+        {sec("data", "Data", <button className="icon-b" title="Add data files or a database file" onClick={async () => {
           const r = await lathe.addFiles();
           if (r.added.length || r.databases.length) toast(`Added ${[...r.added, ...r.databases].join(", ")}`);
         }}><Icon.upload /></button>)}
@@ -52,7 +52,7 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
         {sec("tables", "In this thread", null, tables.length)}
         {!fold.tables && (
           <>
-            {tables.length === 0 && <div className="item hint">Tables that steps make appear here</div>}
+            {tables.length === 0 && <div className="item hint">Tables that steps make show up here</div>}
             {tables.map((t) => {
               const kept = ws.saved.find((x) => x.name === t.name && x.thread === ws.active);
               return (
@@ -80,15 +80,11 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
         })}
         {ws.env.job?.status === "running" && <button className="item job-i" onClick={() => a.env(ws.env.job!.lang)}><span className="spin" /><span className="ell">{ws.env.job.title}</span></button>}
         {!fold.sessions && s.kernels.python.parquet && s.kernels.r.status === "idle" && s.kernels.r.parquet === false && (
-          <div className="speed">
-            <Icon.bolt /><span>Tables reach R as CSV, which is slow for big data. The <code>nanoparquet</code> package makes it 5 to 15× faster.</span>
-            <button className="btn sm" onClick={() => { void lathe.runCode("r", 'install.packages("nanoparquet", repos = "https://cloud.r-project.org")', undefined, "Install nanoparquet, so tables move to R faster"); toast("Installing nanoparquet in R"); }}>Install</button>
-          </div>
+          <button className="item hint" title="Tables reach R as CSV, which is slow for big data. nanoparquet makes it 5 to 15× faster." onClick={() => { void lathe.runCode("r", 'install.packages("nanoparquet", repos = "https://cloud.r-project.org")', undefined, "Install nanoparquet, so tables move to R faster"); toast("Installing nanoparquet in R"); }}><span className="ell">Make R tables faster</span><span className="meta">Install</span></button>
         )}
       </div>
       <button className="who" onClick={() => a.settings("ai")}>
-        <span className="who-i"><Icon.sparkle /></span>
-        <span className="who-t"><b>Claude {modelName(s.settings.model)}</b><small>{s.agent.account || "Through Claude Code on this Mac"}</small></span>
+        <span className="who-t" title={s.agent.account || "Through Claude Code on this Mac"}>Claude {modelName(s.settings.model)}</span>
         <Icon.gear className="dim" />
       </button>
     </aside>

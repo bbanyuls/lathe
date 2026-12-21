@@ -30,7 +30,7 @@ try {
   await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 15000 });
   await w.waitForTimeout(300);
   ok(`opened "${target}" in growth-panel`, (await w.locator(".tb-thread").innerText()).trim() === target);
-  ok("data section names the project", (await w.locator(".side").innerText()).toLowerCase().includes("growth-panel data"));
+  ok("title bar names the project", (await w.locator(".titlebar").innerText()).toLowerCase().includes("growth-panel"));
   await shot(w, "1-switched");
 
   // + on the other project starts a new thread there.

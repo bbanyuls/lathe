@@ -9,7 +9,7 @@ import { Composer, Thread, type Mode } from "./Thread";
 import { DataView, ModelsView, Plots, ScriptView, TableView, type PlotItem, type Tab, type View } from "./Results";
 import { AddDatabase, Lightbox, NewProject, Palette, SettingsDialog, type SettingsSection } from "./dialogs";
 
-const TABS: [Tab, string, React.ReactNode][] = [["plot", "Plots", <Icon.plot />], ["table", "Table", <Icon.grid />], ["data", "Data", <Icon.layers />], ["models", "Models", <Icon.models />], ["script", "Script", <Icon.doc />]];
+const TABS: [Tab, string, React.ReactNode][] = [["plot", "Plots", <Icon.plot />], ["table", "Table", <Icon.grid />], ["data", "Data", <Icon.layers />], ["models", "Models", <Icon.models />], ["script", "Export", <Icon.doc />]];
 
 function useSystemDark() {
   const [dark, setDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
@@ -24,7 +24,7 @@ function useSystemDark() {
 
 export function App() {
   const [s, setS] = useState<State | null>(null);
-  const [tab, setTab] = useState<Tab>("plot");
+  const [tab, setTab] = useState<Tab>("data");
   const [plot, setPlot] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [dialog, setDialog] = useState<null | "settings" | "db" | "project" | "palette" | "env">(null);
@@ -90,8 +90,14 @@ export function App() {
   // The newest plot opens on its own, unless you are looking at something else on purpose.
   const plots = useMemo<PlotItem[]>(() => (s ? s.items.flatMap((i) => (i.kind === "step" ? s.steps[i.id].plots.map((p) => ({ p, step: s.steps[i.id] })) : [])) : []), [s]);
   const lastPlot = plots.at(-1)?.p ?? null;
-  const seenPlot = useRef<string | null>(null);
-  useEffect(() => { if (lastPlot && lastPlot !== seenPlot.current) { const first = seenPlot.current === null; seenPlot.current = lastPlot; setPlot(lastPlot); if (!first) setTab("plot"); } }, [lastPlot]);
+  // Plots a thread already had when it opened don't pull you to the Plots tab; new ones do.
+  const seenPlot = useRef<{ thread: string; plot: string | null } | null>(null);
+  const activeThread = s?.workspace.active;
+  useEffect(() => {
+    if (!activeThread) return;
+    if (seenPlot.current?.thread !== activeThread) { seenPlot.current = { thread: activeThread, plot: lastPlot }; if (lastPlot) setPlot(lastPlot); return; }
+    if (lastPlot && lastPlot !== seenPlot.current.plot) { seenPlot.current.plot = lastPlot; setPlot(lastPlot); setTab("plot"); }
+  }, [lastPlot, activeThread]);
 
   if (!s) return <div className="app" />;
   const thread = s.workspace.threads.find((t) => t.id === s.workspace.active);

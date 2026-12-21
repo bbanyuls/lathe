@@ -3,7 +3,7 @@ import type { State, Step, StepLang } from "./types";
 import { paint, prose } from "./paint";
 import { Icon } from "./icons";
 import { missingPackage } from "./Environment";
-import { LANG, MODELS, Tag, ago, lathe, num, toast } from "./ui";
+import { LANG, MODELS, Tag, lathe, num, toast } from "./ui";
 
 export type Mode = "ai" | StepLang;
 export type ThreadActions = { showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
@@ -54,12 +54,10 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
     dbTable && `Explore the ${dbs[0].name} database: what tables are there and how do they join?`,
     file && `Plot the main variables in ${file} over time.`,
   ].filter(Boolean).slice(0, 3) as string[];
-  const others = s.workspace.threads.filter((t) => t.id !== s.workspace.active && t.steps > 0).slice(0, 4);
   const hasData = files.length > 0 || dbs.length > 0;
   return (
     <div className="scroll">
       <div className="welcome">
-        <div className="w-proj"><Icon.folder />{s.project.name}</div>
         <h1>What do you want to find out?</h1>
         <p>The AI works in small steps in R, SQL and Python. You see every step, and you can run, edit or skip it.</p>
         {hasData ? (
@@ -68,7 +66,7 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
               {files.slice(0, 4).map((f) => <span className="src-chip" key={f.name}><Icon.file />{f.name}</span>)}
               {dbs.map((c) => <span className="src-chip" key={c.id}><Icon.db />{c.name}<i>{c.tables.length} tables</i></span>)}
             </div>
-            <div className="ideas">{ideas.map((i) => <button key={i} onClick={() => lathe.ask(i)}><Icon.sparkle /><span>{i}</span><Icon.chev className="go" /></button>)}</div>
+            <div className="ideas">{ideas.map((i) => <button key={i} onClick={() => lathe.ask(i)}><Icon.sparkle /><span>{i}</span><span className="go">↵</span></button>)}</div>
           </>
         ) : (
           <div className="starts">
@@ -77,14 +75,6 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
             </button>
             <button onClick={a.addDb}><Icon.db /><b>Connect a database</b><small>DuckDB, SQLite, Postgres or MySQL, read-only.</small></button>
           </div>
-        )}
-        {others.length > 0 && (
-          <>
-            <div className="w-h">Other threads in this project</div>
-            <div className="w-threads">{others.map((t) => (
-              <button key={t.id} onClick={() => lathe.openThread(t.id)}><Icon.thread /><span className="ell">{t.title}</span><span className="dim">{t.steps} steps · {ago(t.updated)}</span></button>
-            ))}</div>
-          </>
         )}
       </div>
     </div>
@@ -109,8 +99,7 @@ function Card({ step, open, a }: { step: Step; open: boolean; a: ThreadActions }
           {step.status !== "skipped" && <button title="Run again" onClick={(e) => act(e, () => lathe.rerun(step.id))}><Icon.rerun /></button>}
           {step.status === "done" && <button className={step.kept ? "" : "out"} title={step.kept ? "Leave out of the script" : "Put back in the script"} onClick={(e) => act(e, () => lathe.keep(step.id, !step.kept))}>{step.kept ? "Leave out" : "Left out"}</button>}
         </span>
-        {!step.kept && step.status === "done" && <span className="badge">left out</span>}
-        {step.by === "you" && <span className="badge">you</span>}
+        <span className="badge" title={step.by === "you" ? "You ran this step" : "The AI proposed this step"}>{!step.kept && step.status === "done" ? "left out" : ""}</span>
         <span className="time">{step.status === "running" ? "running" : step.status === "skipped" ? "skipped" : step.ms < 1000 ? `${step.ms} ms` : `${(step.ms / 1000).toFixed(1)} s`}</span>
         <span className={`stat ${step.status}`}>{step.status === "done" ? <Icon.check /> : step.status === "error" ? "!" : step.status === "running" ? <span className="spin" /> : "–"}</span>
       </div>
@@ -220,7 +209,7 @@ export function Composer({ s, mode, setMode, draft, setDraft, inputRef }: {
         <div className="cbar">
           <div className="seg mini">
             {(["ai", "sql", "r", "python"] as Mode[]).map((m) => (
-              <button key={m} className={`${mode === m ? "on" : ""} m-${m}`} onClick={() => { setMode(m); inputRef.current?.focus(); }}>{m === "ai" ? <><Icon.sparkle />Ask</> : LANG[m as StepLang]}</button>
+              <button key={m} className={`${mode === m ? "on" : ""} m-${m}`} onClick={() => { setMode(m); inputRef.current?.focus(); }}>{m === "ai" ? "Ask" : LANG[m as StepLang]}</button>
             ))}
           </div>
           <span className="grow" />

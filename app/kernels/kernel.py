@@ -265,7 +265,7 @@ def handle(msg):
             "text.color": msg["fg"], "axes.titlecolor": msg["fg"], "axes.labelcolor": msg["fg2"],
             "xtick.color": msg["fg2"], "ytick.color": msg["fg2"], "axes.edgecolor": msg["line"],
             "grid.color": msg["grid"], "grid.alpha": 1, "legend.facecolor": msg["bg"], "legend.edgecolor": msg["line"],
-            "axes.prop_cycle": cycler(color=msg["cycle"]),
+            "axes.prop_cycle": cycler(color=msg["cycle"]), "axes.axisbelow": True,
         })
         return {"ok": True}
     if op == "attach":

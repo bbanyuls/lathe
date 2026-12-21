@@ -80,6 +80,9 @@ handle("settings", (patch: Partial<Settings>) => {
 handle("sample", (name: string) => thread().sample(name));
 handle("script", () => thread().script());
 handle("saveScript", () => thread().saveScript());
+const threadTitle = () => { const w = need().workspace(); return w.threads.find((t) => t.id === w.active)?.title || need().workspace().active; };
+handle("paper", () => thread().paperTex(threadTitle()));
+handle("buildPaper", (print?: PlotTheme) => thread().buildPaper(threadTitle(), print));
 handle("check", () => thread().check());
 handle("keep", (id: string, kept: boolean) => thread().keep(id, kept));
 handle("restart", (lang: "r" | "python") => thread().restart(lang));
@@ -176,7 +179,7 @@ app.whenReady().then(() => {
     width: 1440, height: 900, minWidth: 980, minHeight: 640,
     titleBarStyle: "hiddenInset", trafficLightPosition: { x: 14, y: 13 },
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0f11" : "#f3f3ef",
-    webPreferences: { preload: path.join(root, "dist-electron", "preload.cjs") },
+    webPreferences: { preload: path.join(root, "dist-electron", "preload.cjs"), plugins: true }, // plugins: the built-in PDF viewer, for the paper preview
   });
   open(process.env.LATHE_PROJECT ? demoProject() : recent[0]?.dir ?? demoProject());
   win.loadFile(path.join(root, "dist", "index.html"));

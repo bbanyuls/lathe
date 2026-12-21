@@ -1,5 +1,5 @@
 // One thread of work in a project: its R and Python kernels, the tables they share, the steps, and the AI.
-import { readdirSync, statSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { readdirSync, statSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { z } from "zod";
@@ -8,6 +8,7 @@ import type { Runtime } from "./env.js";
 import { Kernel, type Lang, type RunReply } from "./kernel.js";
 import type { State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme } from "../src/types.js";
 import { toQuarto } from "./script.js";
+import { toLatex, compile, SMALL } from "./paper.js";
 
 const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table"].map((t) => `mcp__lathe__${t}`);
 const kernelFor = (lang: StepLang): Lang => (lang === "r" ? "r" : "python");
@@ -54,6 +55,7 @@ export class Session {
       agent: { status: "idle", account: "", error: null, turns: 0 },
       settings,
       check: { status: "idle", detail: "" },
+      paper: { status: "idle", detail: "" },
       restored: null,
     };
     if (!scratch) this.restore();
@@ -116,7 +118,7 @@ export class Session {
 
   private save() {
     const { items, steps } = this.state;
-    writeFileSync(this.threadFile, JSON.stringify({ version: 1, saved: new Date().toISOString(), sessionId: this.sessionId, items, steps }));
+    writeFileSync(this.threadFile, JSON.stringify({ version: 1, saved: new Date().toISOString(), sessionId: this.sessionId, items, steps, paper: this.state.paper.status === "done" ? this.state.paper : undefined }));
   }
 
   /** Bring back the saved thread. Its tables aren't in memory any more until the kept steps run again. */
@@ -128,6 +130,7 @@ export class Session {
       this.state.steps = saved.steps ?? {};
       for (const st of Object.values(this.state.steps)) if (st.status === "proposed" || st.status === "running") st.status = "skipped";
       this.sessionId = saved.sessionId;
+      if (saved.paper?.pdf && existsSync(saved.paper.pdf)) this.state.paper = saved.paper;
       this.steps = Math.max(0, ...Object.values(this.state.steps).map((x) => x.n));
       if (this.state.items.length) this.state.restored = { saved: saved.saved };
     } catch { /* a damaged file just means a fresh thread */ }
@@ -395,6 +398,79 @@ ${tables || "(none yet)"}`;
     this.state.project.files = this.files();
     this.changed();
     return file;
+  }
+
+  /* ---------------- paper ---------------- */
+
+  /** The LaTeX source for this thread. Small result tables are read from the kernels; plots are referenced under figures/. */
+  async paperTex(title: string, figuresFor?: (plot: string, i: number, step: Step) => string) {
+    const kept = this.kept();
+    const samples: Record<string, Grid> = {};
+    for (const s of kept) for (const t of s.made) if (t.rows <= SMALL && this.state.tables[t.name] && !samples[t.name]) samples[t.name] = await this.sample(t.name);
+    const figures: Record<string, string> = {};
+    let i = 0;
+    for (const s of kept) for (const p of s.plots) { i++; figures[p] = figuresFor ? figuresFor(p, i, s) : `figures/step${s.n}-${i}.png`; }
+    const date = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+    return toLatex({ title, state: this.state, kept, samples, figures, date });
+  }
+
+  /** Write paper/<title>.tex with its figures into the project, then compile it to PDF.
+   *  Plots on screen follow the app's theme; for print they're redrawn on white by rerunning the kept steps in fresh sessions. */
+  async buildPaper(title: string, print?: PlotTheme) {
+    if (this.state.paper.status === "building") return;
+    if (!this.kept().length) { this.state.paper = { status: "failed", detail: "Keep at least one step that ran, then build the paper." }; this.changed(); return; }
+    const dir = path.join(this.dir, "paper");
+    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "paper";
+    const figDir = path.join(dir, `${slug}-figures`);
+    this.state.paper = { ...this.state.paper, status: "building", detail: "Writing the paper…" };
+    this.changed();
+    const kept = this.kept();
+    const redraw = !!print && kept.some((s) => s.plots.length) && this.plotTheme?.bg.toLowerCase() !== print.bg.toLowerCase();
+    const fresh = redraw ? new Session({ ...this.opts, settings: this.state.settings, onChange: () => {}, scratch: true, db: { ...this.opts.db, report: () => {} } }) : null;
+    const redrawn: Record<string, string[]> = {};
+    try {
+      if (fresh && print) {
+        this.state.paper = { ...this.state.paper, detail: "Redrawing the figures on white…" };
+        this.changed();
+        await fresh.style(print);
+        for (const s of kept) {
+          const copy = fresh.newStep(s.lang, s.title, s.code, s.by, s.saveAs);
+          const r = await fresh.runStep(copy);
+          if (!r.ok) break; // keep the on-screen plots for the rest
+          redrawn[s.id] = copy.plots;
+        }
+      }
+      rmSync(figDir, { recursive: true, force: true });
+      mkdirSync(figDir, { recursive: true });
+      const tex = await this.paperTex(title, (p, i, s) => {
+        const name = `step${s.n}-${i}.png`;
+        const src = redrawn[s.id]?.[s.plots.indexOf(p)] ?? p;
+        if (existsSync(src)) copyFileSync(src, path.join(figDir, name));
+        return `${slug}-figures/${name}`;
+      });
+      const file = path.join(dir, `${slug}.tex`);
+      writeFileSync(file, tex);
+      this.state.paper = { ...this.state.paper, status: "building", detail: "Typesetting…", tex: file };
+      this.changed();
+      let last = 0;
+      const r = await compile(dir, `${slug}.tex`, (line) => {
+        if (Date.now() - last < 250) return;
+        last = Date.now();
+        this.state.paper = { ...this.state.paper, detail: line.length > 90 ? line.slice(0, 89) + "…" : line };
+        this.changed();
+      });
+      const pdf = path.join(dir, `${slug}.pdf`);
+      this.state.paper = r.ok && existsSync(pdf)
+        ? { status: "done", detail: "", tex: file, pdf, built: Date.now() }
+        : { status: "failed", detail: r.error ?? "The PDF wasn't made.", tex: file };
+    } catch (e) {
+      this.state.paper = { status: "failed", detail: String((e as Error).message ?? e) };
+    } finally {
+      fresh?.dispose();
+    }
+    this.state.project.files = this.files();
+    this.save();
+    this.changed();
   }
 
   /** Rerun the kept steps, in order, in brand-new R and Python processes, and compare the tables they make. */

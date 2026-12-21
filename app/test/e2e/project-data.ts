@@ -46,14 +46,14 @@ try {
   ok("clicking the saved table opens the thread that made it", true);
 
   // The speed-up hint, and the install it offers (into a scratch R library).
-  await w.waitForSelector(".speed", { timeout: 10000 });
+  await w.waitForSelector(".item.hint >> text=Make R tables faster", { timeout: 10000 });
   ok("hint shown: R has no nanoparquet", true);
   await shot(w, "2-hint");
-  await w.locator(".speed .btn").click();
+  await w.locator(".item.hint >> text=Make R tables faster").click();
   // The hint hides while R is busy installing; wait for the install step itself.
   await w.waitForSelector(".card.done >> text=Install nanoparquet", { timeout: 240000 });
   await w.waitForTimeout(300);
-  ok("hint gone after install", !(await w.locator(".speed").count()));
+  ok("hint gone after install", !(await w.locator(".item.hint >> text=Make R tables faster").count()));
   ok("installed; hint gone: " + readdirSync(L).join(","), readdirSync(L).includes("nanoparquet"));
   const t0 = Date.now();
   await run("r", "# Add a column in R\ngrowth$pct <- growth$g * 100");

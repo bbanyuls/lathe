@@ -1,0 +1,61 @@
+// A thread with a big table, a small result table, a plot and two models becomes a LaTeX paper and a PDF.
+import { APP, ELECTRON, S, SHOTS, _electron } from "../lib.ts";
+import { rmSync, mkdirSync, cpSync, readFileSync, existsSync, statSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+const M = S + "/lathe-paper";
+rmSync(M, { recursive: true, force: true }); rmSync(S + "/ud-paper", { recursive: true, force: true }); mkdirSync(M);
+cpSync(APP + "/demo/gdp.csv", M + "/gdp.csv");
+const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env: { ...process.env, LATHE_PROJECT: M, LATHE_USER_DATA: S + "/ud-paper" } });
+const w = await app.firstWindow();
+await w.setViewportSize({ width: 1440, height: 900 });
+w.on("pageerror", (e: Error) => console.log("ERR", e.message));
+let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
+const shot = (n: string) => w.screenshot({ path: `${SHOTS}/${n}.png` });
+await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+const run = async (mode: string, code: string) => {
+  await w.click(`.composer .seg >> text="${mode}"`);
+  await w.fill(".composer textarea", code);
+  await w.keyboard.press("Meta+Enter");
+  const n = (await w.locator(".card").count()) + 1;
+  await w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 60000 });
+};
+
+await run("Python", "panel = __import__('pandas').read_csv('gdp.csv')\npanel.shape");
+await run("Python", "growth = panel.sort_values('year').groupby('country').gdp.agg(['first', 'last']).reset_index()\ngrowth['growth_pct'] = 100 * (growth['last'] / growth['first']) ** (1 / 33) - 100\ngrowth = growth.nlargest(8, 'growth_pct')");
+await run("Python", "import matplotlib.pyplot as plt\nplt.figure(figsize=(6, 3.5))\nplt.barh(growth.country, growth.growth_pct, color='#6160ad')\nplt.xlabel('Average growth, % a year')\nplt.tight_layout()\nplt.show()");
+await run("R", "fit <- lm(growth_pct ~ log(first), data = growth)\nlog_model(\"catch-up\", fit)\nfit2 <- lm(growth_pct ~ 1, data = growth)\nlog_model(\"mean only\", fit2)");
+ok("four steps ran", await w.locator(".card .stat.done").count() === 4);
+ok("two models logged", (await w.locator('.tabs >> text="Models"').innerText()).includes("2"));
+
+await w.click('.tabs >> text="Export"');
+await w.click('.exp-h >> text="Paper"');
+await w.waitForFunction(() => (document.querySelector(".code.tex")?.textContent ?? "").includes("\\end{document}"), null, { timeout: 20000 });
+const preview = await w.locator(".code.tex").innerText();
+ok("LaTeX preview shows the document", preview.includes("\\begin{document}") && preview.includes("\\section{Analysis}"));
+await shot("paper-1-source");
+
+const t0 = Date.now();
+await w.click('.paper >> text="Build PDF"');
+await w.waitForFunction(() => !!document.querySelector("iframe.pdf, .paper .verified.failed"), null, { timeout: 240000 });
+const foot = await w.locator(".paper .foot").innerText();
+const dir = M + "/paper";
+const pdf = existsSync(dir) ? readdirSync(dir).find((f) => f.endsWith(".pdf")) : undefined;
+ok(`PDF built in ${Math.round((Date.now() - t0) / 1000)} s: ${foot.replace(/\n/g, " | ")}`, pdf && statSync(`${dir}/${pdf}`).size > 20000);
+const texFile = readdirSync(dir).find((f) => f.endsWith(".tex"))!;
+const tex = readFileSync(`${dir}/${texFile}`, "utf8");
+ok("small table printed with booktabs", tex.includes("\\toprule") && tex.includes("growth\\_pct"));
+ok("big table only mentioned", tex.includes("\\texttt{panel} (") && !tex.includes("\\caption{Load"));
+ok("plot became a figure, copied next to the paper", /\\includegraphics\[[^\]]*\]\{([^}]+)\}/.test(tex) && existsSync(`${dir}/${/\\includegraphics\[[^\]]*\]\{([^}]+)\}/.exec(tex)![1]}`));
+ok("models compared", tex.includes("\\label{tab:models}") && tex.includes("catch-up") && tex.includes("mean only"));
+ok("code appendix", tex.includes("\\label{app:code}") && tex.includes("log\\_model") === false && tex.includes("log_model(\"catch-up\""));
+ok("PDF shown in the panel", await w.locator("iframe.pdf").count() === 1);
+if (pdf) {
+  try {
+    const pages = execFileSync("mdls", ["-raw", "-name", "kMDItemNumberOfPages", `${dir}/${pdf}`]).toString();
+    console.log("     pages:", pages);
+  } catch { /* Spotlight may not have indexed it yet */ }
+}
+await w.waitForTimeout(1500);
+await shot("paper-2-pdf");
+await app.close();
+if (bad) { console.log(`${bad} failed`); process.exit(1); }

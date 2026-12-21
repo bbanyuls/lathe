@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Grid, State, Step, Table } from "./types";
 import { paint } from "./paint";
+import { plotTheme } from "./theme";
 import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
-import { Empty, LANG, Tag, fileUrl, home, lathe, num, toast } from "./ui";
+import { Empty, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
 
 export type Tab = "plot" | "table" | "data" | "models" | "script";
 export type View = { kind: "table"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
@@ -65,7 +66,7 @@ export function TableView({ s, view, pick, onSql, onLoad }: { s: State; view: Vi
           <Icon.down />
         </label>
         <span className="dim t-meta">
-          {t && <>{num(t.rows)} rows × {t.cols} columns · {t.owner === "r" ? "R" : "Python"}</>}
+          {t && <>{t.cols} columns · {t.owner === "r" ? "R" : "Python"}</>}
           {dbt && <>{dbt.rows != null ? `${num(dbt.rows)} rows × ` : ""}{dbt.columns.length} columns · {conn?.kind}, read-only</>}
         </span>
         <span className="grow" />
@@ -97,9 +98,11 @@ function DataGrid({ grid, total }: { grid: Extract<Grid, { rows: string[][] }>; 
     }
     return r;
   }, [grid, q, sort, numeric]);
+  // One number of decimals per column, so the digits line up: the most any value needs, at most 4.
+  const dec = useMemo(() => grid.header.map((_, j) => numeric[j] ? Math.min(4, Math.max(0, ...grid.rows.map((r) => (/\.(\d+)$/.exec(r[j] ?? "")?.[1].length ?? 0)))) : 0), [grid, numeric]);
   const fmt = (c: string, j: number) => {
     if (c === "" || c === "NA") return <span className="na">NA</span>;
-    if (numeric[j] && /\.\d{5,}/.test(c)) return Number(c).toPrecision(6).replace(/\.?0+$/, "");
+    if (numeric[j] && dec[j] > 0 && !Number.isNaN(Number(c))) return Number(c).toFixed(dec[j]);
     return c;
   };
   const copy = () => {
@@ -182,14 +185,66 @@ export function DataView({ s, open, openDb }: { s: State; open: (n: string) => v
 }
 
 export function ScriptView({ s }: { s: State }) {
-  const [text, setText] = useState("");
+  const [kind, setKind] = useLocalKind();
   const keptCount = Object.values(s.steps).filter((x) => x.kept && x.status === "done").length;
-  useEffect(() => { lathe.script().then(setText); }, [s.items.length, keptCount, JSON.stringify(Object.values(s.steps).map((x) => [x.kept, x.status, x.code.length]))]);
-  if (!keptCount) return <Empty icon={<Icon.doc />} title="Nothing to export yet" text="The steps you keep become one Quarto file that anyone can rerun from scratch." />;
   return (
     <>
-      <h3>A script from this thread</h3>
-      <p className="sub">The {keptCount} steps you kept, in order, as one Quarto file. Steps marked “left out” are skipped.</p>
+      <div className="exp-h">
+        <div className="seg">
+          <button className={kind === "script" ? "on" : ""} onClick={() => setKind("script")}>Script</button>
+          <button className={kind === "paper" ? "on" : ""} onClick={() => setKind("paper")}>Paper</button>
+        </div>
+      </div>
+      {!keptCount
+        ? <Empty icon={<Icon.doc />} title="Nothing to export yet" text="The steps you keep become one Quarto script that anyone can rerun, or a LaTeX paper with your tables, figures and models." />
+        : kind === "script" ? <QuartoView s={s} keptCount={keptCount} /> : <PaperView s={s} keptCount={keptCount} />}
+    </>
+  );
+}
+
+function useLocalKind(): ["script" | "paper", (k: "script" | "paper") => void] {
+  const [k, set] = useState<"script" | "paper">(() => (localStorage.getItem("lathe.export") === "paper" ? "paper" : "script"));
+  return [k, (v) => { localStorage.setItem("lathe.export", v); set(v); }];
+}
+
+/** The kept steps written up as a paper: LaTeX source in the project's paper/ folder, compiled to PDF and shown here. */
+function PaperView({ s, keptCount }: { s: State; keptCount: number }) {
+  const p = s.paper;
+  const [tex, setTex] = useState("");
+  const [source, setSource] = useState(false);
+  useEffect(() => { if (source || !p.pdf) void lathe.paper().then(setTex); }, [source, p.pdf, s.items.length, keptCount]);
+  const building = p.status === "building";
+  return (
+    <div className="paper">
+      <p className="sub">The {keptCount} kept steps as a paper: your questions and the AI's notes become the text, small result tables become tables, plots become figures, models are compared, and the code goes in an appendix.</p>
+      {p.pdf && !source && p.status !== "building"
+        ? <iframe className="pdf" key={p.built} src={`${fileUrl(p.pdf)}?v=${p.built}#toolbar=0&navpanes=0&view=FitH`} title="Paper preview" />
+        : <>
+            <div className="file-h"><Icon.file /><span>{p.tex ? p.tex.split("/").pop() : "paper.tex"}</span><span className="grow" /><span className="dim">{tex.split("\n").length} lines</span>
+              <button className="icon-btn" title="Copy" onClick={() => { void navigator.clipboard.writeText(tex); toast("Copied the LaTeX"); }}><Icon.copy /></button>
+            </div>
+            <pre className="code big tex">{tex}</pre>
+          </>}
+      <div className="foot">
+        <span className={`verified ${p.status === "failed" ? "failed" : ""}`} title={p.detail}>
+          {building && <span className="spin" />}
+          <span className="ell">{building ? p.detail || "Typesetting…" : p.status === "failed" ? p.detail : p.pdf ? (ago(p.built ?? 0) === "now" ? "Built just now" : `Built ${ago(p.built ?? 0)} ago`) : "Builds with Tectonic or pdflatex, if installed."}</span>
+        </span>
+        <span className="grow" />
+        {p.pdf && <button className="btn" onClick={() => setSource(!source)}>{source ? "Show PDF" : "Show LaTeX"}</button>}
+        {p.pdf && <button className="btn" onClick={() => lathe.reveal(p.pdf!)}>Show in Finder</button>}
+        <button className="btn pri" disabled={building} onClick={() => { setSource(false); void lathe.buildPaper(printTheme(s)); }}>{p.pdf ? "Rebuild PDF" : "Build PDF"}</button>
+      </div>
+    </div>
+  );
+}
+
+function QuartoView({ s, keptCount }: { s: State; keptCount: number }) {
+  const [text, setText] = useState("");
+  useEffect(() => { lathe.script().then(setText); }, [s.items.length, keptCount, JSON.stringify(Object.values(s.steps).map((x) => [x.kept, x.status, x.code.length]))]);
+  return (
+    <>
+      <p className="sub">The {keptCount} steps you kept, in order, as one Quarto file anyone can rerun. Steps marked “left out” are skipped.</p>
       <div className="file-h"><Icon.file /><span>{s.project.name}.qmd</span><span className="grow" /><span className="dim">{text.split("\n").length} lines</span>
         <button className="icon-btn" title="Copy" onClick={() => { void navigator.clipboard.writeText(text); toast("Copied the script"); }}><Icon.copy /></button>
       </div>
@@ -228,22 +283,17 @@ export function ModelsView({ s }: { s: State }) {
     best[k] = LOWER_BETTER.has(k) ? Math.min(...vals) : Math.max(...vals);
   }
   const main = keys[0];
-  const span = (() => { const v = models.map((m) => m.metrics[main] ?? 0); return { lo: Math.min(0, ...v), hi: Math.max(...v) }; })();
   const fmt = (k: string, v: number | undefined) => v == null ? "–" : Math.abs(v) >= 1000 ? num(Math.round(v)) : ["r2", "adj_r2", "accuracy", "f1", "auc"].includes(k) ? v.toFixed(3) : v.toPrecision(3);
   return (
     <div className="model-board">
-      <p className="models-lead">{models.length} {models.length === 1 ? "model" : "models"}{models[0].target && <> predicting <code>{models[0].target}</code></>}. Best value in each column is marked; {LOWER_BETTER.has(main) ? "lower" : "higher"} {LABEL[main] ?? main} is better.</p>
+      <p className="models-lead">{models.length} {models.length === 1 ? "model" : "models"}{models[0].target && <> predicting <code>{models[0].target}</code></>}, measured on held-out data.</p>
       <table className="mt">
-        <thead><tr><th>Model</th><th className="bar-h">{LABEL[main] ?? main}</th>{keys.slice(1).map((k) => <th key={k} className="num">{LABEL[k] ?? k}</th>)}<th className="num">n</th></tr></thead>
+        <thead><tr><th>Model</th>{keys.map((k) => <th key={k} className="num">{LABEL[k] ?? k}</th>)}<th className="num">n</th></tr></thead>
         <tbody>
           {models.map((m, i) => (
             <tr key={i} onClick={() => document.getElementById(`step-${m.step}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} title={`Step ${m.n0}: ${m.stepTitle}\n${Object.entries(m.params).map(([k, v]) => `${k} = ${v}`).join("\n")}`}>
-              <td><div className="m-name"><Tag lang={m.lang} /><b>{m.name}</b></div><small className="dim">{m.params.model ?? m.task}</small></td>
-              <td><div className="bar-in">
-                <span className="mbar"><i style={{ width: `${Math.max(2, ((m.metrics[main] ?? 0) - span.lo) / ((span.hi - span.lo) || 1) * 100)}%` }} /></span>
-                <span className={`num ${m.metrics[main] === best[main] && models.length > 1 ? "best" : ""}`}>{fmt(main, m.metrics[main])}</span>
-              </div></td>
-              {keys.slice(1).map((k) => <td key={k} className={`num ${m.metrics[k] === best[k] && models.length > 1 ? "best" : ""}`}>{fmt(k, m.metrics[k])}</td>)}
+              <td><div className="m-name"><b>{m.name}</b></div><small className="dim">{m.params.model ?? m.task} · {m.lang === "r" ? "R" : "Python"}</small></td>
+              {keys.map((k) => <td key={k} className={`num ${m.metrics[k] === best[k] && models.some((o) => o.metrics[k] !== best[k]) ? "best" : ""}`}>{fmt(k, m.metrics[k])}</td>)}
               <td className="num dim">{m.n != null ? num(m.n) : "–"}</td>
             </tr>
           ))}
@@ -252,3 +302,6 @@ export function ModelsView({ s }: { s: State }) {
     </div>
   );
 }
+
+/** Figures in a paper are drawn on white, whatever the app's theme. */
+export const printTheme = (s: State) => plotTheme({ ...s.settings, plotStyle: "white" }, false);
