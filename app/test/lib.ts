@@ -6,7 +6,9 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 
 export const APP = path.resolve(import.meta.dirname, "..");
-export const ELECTRON = path.join(APP, "node_modules/electron/dist", { darwin: "Electron.app/Contents/MacOS/Electron", win32: "electron.exe" }[process.platform as string] ?? "electron");
+// Electron fetches its binary the first time it's required (it has no install script any more),
+// so ask it for the path rather than assume one: on a fresh checkout that is what downloads it.
+export const ELECTRON: string = createRequire(import.meta.url)("electron");
 /** The app-shortcut modifier, as Playwright names it. */
 export const MOD = process.platform === "darwin" ? "Meta" : "Control";
 export const PACKAGED = path.join(APP, "release/Lathe-darwin-arm64/Lathe.app/Contents/MacOS/Lathe");
