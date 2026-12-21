@@ -318,7 +318,7 @@ export function Lightbox({ src, close }: { src: string; close: () => void }) {
 
 export type PaletteActions = {
   switchProject: () => void;
-  mode: (m: "ai" | "sql" | "r" | "python") => void; tab: (t: "plot" | "table" | "data" | "script") => void;
+  mode: (m: "ai" | "sql" | "r" | "python") => void; tab: (t: "plot" | "table" | "data" | "script" | "math") => void;
   settings: (x?: SettingsSection) => void; addDb: () => void; newProject: () => void; openDb: (conn: string, schema: string, table: string) => void; openTable: (n: string) => void;
   toggleSide: () => void; toggleResults: () => void; flipMode: () => void; env: (l: "python" | "r") => void; home: () => void;
 };
@@ -354,6 +354,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     ...ws.connections.flatMap((c) => c.tables.map((t) => ({ group: "Databases", text: `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`, sub: t.rows != null ? `${num(t.rows)} rows` : `${t.columns.length} columns`, run: () => a.openDb(c.id, t.schema, t.name) }))),
     { group: "Data", text: "Add data files…", run: async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); } },
     { group: "Data", text: "Connect a database…", key: "⌘ ⇧ D", run: a.addDb },
+    { group: "View", text: "Preview a LaTeX equation", key: "⌘ 6", run: () => a.tab("math") },
     { group: "Export", text: "Make a script from this thread", key: "⌘ 5", run: () => { localStorage.setItem("lathe.export", "script"); a.tab("script"); } },
     { group: "Export", text: "Write this thread up as a paper", sub: "LaTeX and PDF", run: () => { localStorage.setItem("lathe.export", "paper"); a.tab("script"); void lathe.buildPaper(printTheme(s)); } },
     { group: "Export", text: "Rerun everything from scratch", sub: "fresh R and Python", run: () => { a.tab("script"); void lathe.check(); } },

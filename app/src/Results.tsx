@@ -12,7 +12,7 @@ import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
 import { Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
 
-export type Tab = "plot" | "table" | "data" | "models" | "script";
+export type Tab = "plot" | "table" | "data" | "models" | "script" | "math";
 export type View = { kind: "table"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
 export type PlotItem = { p: string; step: Step };
 

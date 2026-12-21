@@ -56,3 +56,7 @@ The Windows build is tested and packaged by `.github/workflows/windows.yml` on a
 ## Editable LaTeX
 
 In Export → Paper, choose **Save LaTeX** to create a fresh folder under `paper/` with `main.tex` and the current plot images. This uses the existing figures without rerunning steps. If you have reopened a saved thread, rerun the kept steps to load its tables before exporting. You can edit the copy independently of subsequent PDF builds.
+
+## Conversation and equations
+
+Figures appear under the step that created them. **Ask about this** drafts a question referencing the figure and step. **Open in Plots** opens the larger view. Click an equation in an AI reply to inspect it in the LaTeX tab, or use ⌘6 (Ctrl+6 on Windows). The editor previews KaTeX math locally. **Add to message** places the equation in the composer for review. Equation drafts stay in memory per thread for the current window.

@@ -1,6 +1,6 @@
 import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron, MOD } from "../lib.ts";
 // Showcase: plots that follow the theme, in dark and light.
-import { cpSync, rmSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, cpSync, rmSync, mkdirSync } from "node:fs";
 const P = S + "/growth-panel", U = S + "/lathe-userdata-show";
 rmSync(P, { recursive: true, force: true }); rmSync(U, { recursive: true, force: true });
 mkdirSync(P); cpSync(APP + "/demo/gdp.csv", P + "/gdp.csv");
@@ -43,3 +43,40 @@ try {
   await w.waitForTimeout(800);
   await w.screenshot({ path: SHOTS + "/show-3-light.png" });
 } finally { console.log(bad, "failures"); await app.close(); }
+
+// Reopen real charts with a fixed example conversation, without calling an AI service.
+const dir = P + "/.lathe";
+const active = JSON.parse(readFileSync(dir + "/project.json", "utf8")).active;
+const file = dir + "/threads/" + active + "/thread.json";
+const saved = JSON.parse(readFileSync(file, "utf8"));
+saved.items.unshift({ kind: "you", text: "How did GDP per capita change between 1970 and 2003?" });
+saved.items.push({ kind: "say", text: "China and South Korea grew faster than Spain over this period. The log scale makes percentage changes easier to compare." },
+  { kind: "you", text: "How do I calculate the annual growth rate?" },
+  { kind: "say", text: String.raw`Use the **compound annual growth rate**. It gives the constant yearly rate that connects the first and last observations.
+
+$$g = \left(\frac{Y_T}{Y_0}\right)^{1/T} - 1$$
+
+Here $T = 33$ years. This smooths out fluctuations between the endpoints.` });
+writeFileSync(file, JSON.stringify(saved));
+const replay = await _electron.launch({ executablePath: ELECTRON, args: [APP], env: { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U } });
+try {
+  const page = await replay.firstWindow();
+  await page.setViewportSize({ width: 1440, height: 1060 });
+  await page.waitForSelector(".formula-link.wide", { timeout: 8000 });
+  ok("display and inline formulas", await page.locator(".formula-link .katex").count() === 2);
+  await page.locator(".figure-image").last().click();
+  ok("inline plot opens in side panel", await page.locator(".plot-frame img").isVisible());
+  await page.locator(".formula-link.wide").click();
+  await page.waitForSelector(".math-sheet .katex");
+  await page.locator(".card-t").last().click();
+  await page.locator(".answer").last().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  await page.screenshot({path: SHOTS + "/conversation.png"});
+  await page.locator(".inline-plot span button").nth(2).click();
+  ok("chart question identifies its step", (await page.locator(".composer textarea").inputValue()).includes("step 3"));
+  await page.click('text="Add to message"');
+  ok("inserts formula without sending", (await page.locator(".composer textarea").inputValue()).includes("frac"));
+  await page.fill(".math-view textarea", "\\frac{");
+  ok("invalid LaTeX stays editable", await page.locator(".math-actions .pri").isDisabled());
+} finally { await replay.close(); }
+if (bad) process.exit(1);
