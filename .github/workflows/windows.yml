@@ -37,6 +37,19 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit -p .
       - run: npm run build
+      - name: Start Electron once, outside Playwright
+        shell: pwsh
+        continue-on-error: true
+        env:
+          ELECTRON_ENABLE_LOGGING: "1"
+          ELECTRON_ENABLE_STACK_DUMPING: "1"
+        run: |
+          "electron.exe exists: $(Test-Path node_modules\electron\dist\electron.exe)"
+          $p = Start-Process -FilePath node_modules\electron\dist\electron.exe -ArgumentList "." -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru
+          Start-Sleep 20
+          if ($p.HasExited) { "exited with code $($p.ExitCode)" } else { "still running after 20 s"; Stop-Process $p -Force }
+          "--- stdout"; Get-Content out.txt
+          "--- stderr"; Get-Content err.txt
       - run: npm test
       - name: Screenshots from the tests
         if: always()
