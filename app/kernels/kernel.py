@@ -117,10 +117,30 @@ def _number(v):
         return None
 
 
+def _sig(xs, most=1500):
+    """At most `most` evenly spaced values, at 4 significant figures: enough to draw and check, small to send."""
+    xs = np.asarray(xs, dtype=float)
+    if len(xs) > most:
+        xs = xs[np.linspace(0, len(xs) - 1, most).astype(int)]
+    return [float(f"{v:.4g}") if math.isfinite(v) else None for v in xs]
+
+
+def _coefs(model):
+    """statsmodels: estimate, 95% interval and p-value per term."""
+    try:
+        ci = np.asarray(model.conf_int(0.05))
+        names = list(getattr(model.model, "exog_names", None) or [f"x{i}" for i in range(len(model.params))])
+        est, p = np.asarray(model.params, dtype=float), np.asarray(model.pvalues, dtype=float)
+        return [{"term": str(t), "est": _number(est[i]), "lo": _number(ci[i][0]), "hi": _number(ci[i][1]), "p": _number(p[i])}
+                for i, t in enumerate(names[:40])]
+    except Exception:
+        return None
+
+
 def log_model(name, model=None, *, X_test=None, y_test=None, metrics=None, params=None, task=None, target=None):
     """Record a fitted model so Lathe can compare it with the others in the Models tab.
     With a scikit-learn model and a test set, the usual metrics are worked out here. statsmodels results work too."""
-    m, p = {}, {}
+    m, p, coefs, resid = {}, {}, None, None
     if model is not None and hasattr(model, "predict") and X_test is not None and y_test is not None:
         from sklearn import metrics as sk
         pred = model.predict(X_test)
@@ -135,25 +155,32 @@ def log_model(name, model=None, *, X_test=None, y_test=None, metrics=None, param
             m["r2"] = sk.r2_score(y_test, pred)
             m["rmse"] = sk.mean_squared_error(y_test, pred) ** 0.5
             m["mae"] = sk.mean_absolute_error(y_test, pred)
+            pred = np.asarray(pred, dtype=float).ravel()
+            resid = {"fitted": _sig(pred), "resid": _sig(np.asarray(y_test, dtype=float).ravel() - pred), "test": True}
         if target is None and hasattr(y_test, "name"):
             target = y_test.name
     elif model is not None and hasattr(model, "rsquared"):  # statsmodels OLS and friends
         task = task or "regression"
         m.update(r2=model.rsquared, adj_r2=model.rsquared_adj, aic=model.aic, bic=model.bic)
         target = target or getattr(getattr(model, "model", None), "endog_names", None)
+        coefs = _coefs(model)
+        if hasattr(model, "fittedvalues") and hasattr(model, "resid"):
+            resid = {"fitted": _sig(model.fittedvalues), "resid": _sig(model.resid), "test": False}
     elif model is not None and hasattr(model, "aic"):
         m.update(aic=model.aic, bic=getattr(model, "bic", None))
+        coefs = _coefs(model)
     if model is not None and hasattr(model, "get_params"):
         p.update({k: v for k, v in model.get_params(deep=False).items() if isinstance(v, (int, float, str, bool)) or v is None})
         p = {"model": type(model).__name__, **dict(list(p.items())[:10])}
-    elif model is not None:
-        p["model"] = type(model).__name__
+    elif model is not None:  # statsmodels wraps its results: name the model (OLS, Logit), not the wrapper
+        p["model"] = type(getattr(model, "model", model)).__name__
     m.update(metrics or {}); p.update(params or {})
     n = len(y_test) if y_test is not None else _number(getattr(model, "nobs", None))
     MODELS.append({"name": str(name), "lang": "python", "task": task or "", "target": str(target or ""),
                    "metrics": {k: v for k, v in ((k, _number(v)) for k, v in m.items()) if v is not None},
                    "params": {k: (v if isinstance(v, (int, float, bool)) or v is None else str(v)) for k, v in p.items()},
-                   "n": int(n) if n is not None else None})
+                   "n": int(n) if n is not None else None, "coefs": coefs, "resid": resid,
+                   "k": len(coefs) if coefs else (int(np.size(getattr(model, "coef_", []))) + 1 if hasattr(model, "coef_") else None)})
 
 
 def run_python(code, buf):

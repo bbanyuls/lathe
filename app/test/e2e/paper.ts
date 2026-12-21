@@ -32,6 +32,8 @@ await w.click('.tabs >> text="Export"');
 await w.click('.exp-h >> text="Paper"');
 await w.waitForFunction(() => (document.querySelector(".code.tex")?.textContent ?? "").includes("\\end{document}"), null, { timeout: 20000 });
 const preview = await w.locator(".code.tex").innerText();
+ok("each model's estimates get a table with 95% intervals", preview.includes("caption{Estimates for catch-up, with 95\\% confidence intervals.}") && /log\(first\)\}? & -?[\d.]+ & \[/.test(preview));
+ok("each model's residual checks are reported", preview.includes("paragraph{Checks of catch-up.}"));
 ok("LaTeX preview shows the document", preview.includes("\\begin{document}") && preview.includes("\\section{Analysis}"));
 await shot("paper-1-source");
 

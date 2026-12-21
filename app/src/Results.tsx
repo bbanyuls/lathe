@@ -5,6 +5,8 @@ import { plotTheme } from "./theme";
 const PdfPages = lazy(() => import("./PdfPages").then((m) => ({ default: m.PdfPages })));
 import { paperKey } from "./paperKey";
 import { ColumnsView } from "./Columns";
+import { ModelDetail } from "./ModelDetail";
+import { checks } from "./modelChecks";
 import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
 import { Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
@@ -299,6 +301,7 @@ const LABEL: Record<string, string> = { r2: "R²", adj_r2: "Adj. R²", accuracy:
 
 /** Every model the thread's steps logged with log_model(), side by side, best value per metric marked. */
 export function ModelsView({ s }: { s: State }) {
+  const [pick, setPick] = useState<number | null>(null);
   const models = s.items.flatMap((i) => (i.kind === "step" ? (s.steps[i.id].models ?? []).map((m) => ({ ...m, stepTitle: s.steps[i.id].title, n0: s.steps[i.id].n })) : []));
   if (!models.length) return <Empty icon={<Icon.models />} title="No models yet" text="Ask to fit a few models and compare them. Each one the AI logs with log_model() shows up here, side by side, measured on the same test set." />;
   const keys = [...new Set(models.flatMap((m) => Object.keys(m.metrics)))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
@@ -307,23 +310,25 @@ export function ModelsView({ s }: { s: State }) {
     const vals = models.map((m) => m.metrics[k]).filter((v) => v != null);
     best[k] = LOWER_BETTER.has(k) ? Math.min(...vals) : Math.max(...vals);
   }
-  const main = keys[0];
+  // Open the newest model that has something to check; a click on a row opens another.
+  const sel = pick != null && pick < models.length ? pick : Math.max(0, models.map((m) => !!(m.resid || m.coefs?.length)).lastIndexOf(true));
   const fmt = (k: string, v: number | undefined) => v == null ? "–" : Math.abs(v) >= 1000 ? num(Math.round(v)) : ["r2", "adj_r2", "accuracy", "f1", "auc"].includes(k) ? v.toFixed(3) : v.toPrecision(3);
   return (
     <div className="model-board">
-      <p className="models-lead">{models.length} {models.length === 1 ? "model" : "models"}{models[0].target && <> predicting <code>{models[0].target}</code></>}, measured on held-out data.</p>
+      <p className="models-lead">{models.length} {models.length === 1 ? "model" : "models"}{models[0].target && <> predicting <code>{models[0].target}</code></>}{models.every((m) => m.resid?.test) ? ", measured on held-out data" : models.every((m) => m.resid && !m.resid.test) ? ", measured on the data they were fit to" : ""}. Pick one to check it.</p>
       <table className="mt">
         <thead><tr><th>Model</th>{keys.map((k) => <th key={k} className="num">{LABEL[k] ?? k}</th>)}<th className="num">n</th></tr></thead>
         <tbody>
           {models.map((m, i) => (
-            <tr key={i} onClick={() => document.getElementById(`step-${m.step}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} title={`Step ${m.n0}: ${m.stepTitle}\n${Object.entries(m.params).map(([k, v]) => `${k} = ${v}`).join("\n")}`}>
-              <td><div className="m-name"><b>{m.name}</b></div><small className="dim">{m.params.model ?? m.task} · {m.lang === "r" ? "R" : "Python"}</small></td>
+            <tr key={i} className={i === sel ? "sel" : ""} aria-selected={i === sel} onClick={() => setPick(i)} title={`Step ${m.n0}: ${m.stepTitle}\n${Object.entries(m.params).map(([k, v]) => `${k} = ${v}`).join("\n")}`}>
+              <td><div className="m-name"><b>{m.name}</b>{(() => { const c = checks(m); const bad = c.filter((x) => !x.ok).length; return c.length ? <span className={`m-flag ${bad ? "warn" : "ok"}`} title={bad ? `${bad} ${bad === 1 ? "problem" : "problems"} in the checks` : "Checks look fine"}>{bad ? `${bad} to check` : "✓"}</span> : null; })()}</div><small className="dim">{m.params.model ?? m.task} · {m.lang === "r" ? "R" : "Python"}</small></td>
               {keys.map((k) => <td key={k} className={`num ${m.metrics[k] === best[k] && models.some((o) => o.metrics[k] !== best[k]) ? "best" : ""}`}>{fmt(k, m.metrics[k])}</td>)}
               <td className="num dim">{m.n != null ? num(m.n) : "–"}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      <ModelDetail key={sel} m={models[sel]} onStep={() => document.getElementById(`step-${models[sel].step}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
     </div>
   );
 }

@@ -32,7 +32,7 @@ jobs:
       - uses: wtfjoke/setup-tectonic@v3
       - name: Kernel packages
         run: |
-          python -m pip install pandas duckdb matplotlib pyarrow
+          python -m pip install pandas duckdb matplotlib pyarrow statsmodels
           Rscript -e "install.packages(c('jsonlite', 'dplyr'))"
       - run: npm ci
       - run: npx tsc --noEmit -p .

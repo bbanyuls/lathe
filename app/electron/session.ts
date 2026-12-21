@@ -11,6 +11,7 @@ import { toQuarto } from "./script.js";
 import { toLatex, compile, SMALL } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
 import { staleSteps } from "../src/stale.js";
+import { checks, checkText } from "../src/modelChecks.js";
 
 const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table"].map((t) => `mcp__lathe__${t}`);
 const kernelFor = (lang: StepLang): Lang => (lang === "r" ? "r" : "python");
@@ -295,6 +296,8 @@ export class Session {
       reply.stdout ? `Output:\n${clip(reply.stdout, 6000)}` : "No printed output.",
       made ? `Tables made or changed: ${made}. Every language can now use them by name.` : "",
       step.plots.length ? `Made ${step.plots.length} plot(s); the first is attached and shown to the user.` : "",
+      // The same residual checks the user sees in the Models tab, so the answer can mention them.
+      ...(step.models ?? []).filter((m) => checks(m).length).map((m) => `Checks of ${m.name}'s residuals (shown to the user in the Models tab):\n${checkText(m)}`),
     ].filter(Boolean).join("\n\n");
     const content: any[] = [{ type: "text", text }];
     if (step.plots[0]) content.push({ type: "image", data: readFileSync(step.plots[0]).toString("base64"), mimeType: "image/png" });
