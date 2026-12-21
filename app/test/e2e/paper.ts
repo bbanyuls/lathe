@@ -13,10 +13,11 @@ let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(
 const shot = (n: string) => w.screenshot({ path: `${SHOTS}/${n}.png` });
 await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 const run = async (mode: string, code: string) => {
+  // Count before sending: on a fast machine the new card exists by the time the key press returns.
+  const n = (await w.locator(".card").count()) + 1;
   await w.click(`.composer .seg >> text="${mode}"`);
   await w.fill(".composer textarea", code);
   await w.keyboard.press(`${MOD}+Enter`);
-  const n = (await w.locator(".card").count()) + 1;
   await w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 60000 });
 };
 
