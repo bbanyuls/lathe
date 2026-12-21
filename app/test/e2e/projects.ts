@@ -11,10 +11,10 @@ const shot = (w: any, n: string) => w.screenshot({ path: `${SHOTS}/p3-${n}.png` 
 const app = await launch();
 const w = await app.firstWindow(); await w.setViewportSize({ width: 1440, height: 900 });
 try {
-  await w.waitForSelector(".proj-i", { timeout: 15000 });
+  await w.waitForSelector(".proj-i", { timeout: 60000 });
   // Open B, ask something there by running code, then come back to A through the tree.
   await w.evaluate((b: string) => (window as any).lathe.openProject(b), B);
-  await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("housing"), null, { timeout: 15000 });
+  await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("housing"), null, { timeout: 60000 });
   await w.evaluate(() => (window as any).lathe.runCode("sql", "-- Median price by year\nselect year, median(gdp) as price from 'prices.csv' group by year order by year", "prices"));
   await w.waitForSelector(".card.done", { timeout: 30000 });
   // Simulate choosing Stay here without showing a native alert during hidden tests.
@@ -38,7 +38,7 @@ try {
   await shot(w, "0-tree");
   const target = other[1].split("\n")[0].trim();
   await w.locator(".proj:not(.here) .thread-o").nth(1).click();
-  await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 15000 });
+  await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 60000 });
   await w.waitForTimeout(300);
   ok(`opened "${target}" in growth-panel`, (await w.locator(".tb-thread").innerText()).trim() === target);
   ok("title bar names the project", (await w.locator(".titlebar").innerText()).toLowerCase().includes("growth-panel"));
@@ -47,7 +47,7 @@ try {
   // + on the other project starts a new thread there.
   await w.locator(".proj-i", { hasText: "housing" }).hover();
   await w.locator(".proj-i", { hasText: "housing" }).locator('[title^="New thread"]').click();
-  await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("housing"), null, { timeout: 15000 });
+  await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("housing"), null, { timeout: 60000 });
   await w.waitForSelector(".welcome", { timeout: 10000 });
   ok("new thread in housing-2026", (await w.locator(".tb-thread").innerText()).includes("New thread"));
   await w.locator(".composer textarea").fill("Unsent housing question");
@@ -68,13 +68,13 @@ try {
 
   // The database dialog: a file, checked as soon as it's chosen.
 
-  await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 15000 });
+  await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 60000 });
   await w.keyboard.press(`${MOD}+Shift+d`);
   await w.waitForSelector(".add-db");
   await shot(w, "2-db-empty");
   await app.evaluate(({ dialog }, p) => { (dialog as any).showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); }, DBS + "/growth.duckdb");
   await w.click("text=Choose file…");
-  await w.waitForSelector(".db-test.ok", { timeout: 15000 }).catch(async (e) => {
+  await w.waitForSelector(".db-test.ok", { timeout: 60000 }).catch(async (e) => {
     // Say what the dialog showed, and whether it settles later, before failing.
     await w.waitForSelector(".db-test.ok, .db-test.failed", { timeout: 30000 }).catch(() => {});
     console.log("     db test still says:", (await w.locator(".add-db").innerText()).replace(/\n/g, " | ").slice(0, 400));

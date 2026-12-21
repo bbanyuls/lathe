@@ -1,5 +1,5 @@
 // What a careful analyst checks before trusting a regression, worked out from the residuals the kernels send.
-// One implementation for R and Python models, used by the Models tab, the AI and the paper.
+// One implementation for R and Python models, used by the models view, the AI and the paper.
 import type { Model } from "./types";
 
 export type Check = { ok: boolean; title: string; detail: string };

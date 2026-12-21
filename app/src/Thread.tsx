@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { State, Step, StepLang } from "./types";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import type { Item, State, Step, StepLang } from "./types";
 import { Answer } from "./MathView";
 import { paint } from "./paint";
 import { Icon } from "./icons";
@@ -8,9 +8,11 @@ import { LANG, MODELS, Tag, Menu, fileUrl, keys, lathe, modKey, num, toast } fro
 import { staleSteps } from "./stale";
 import { nextAsks } from "./nextAsks";
 import { evidence, type Source } from "./trace";
+import { Note } from "./Note";
+import type { Names } from "./links";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { showModels: () => void; paper: () => void; suggest: (text: string) => void; showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
+export type ThreadActions = { names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; paper: () => void; suggest: (text: string) => void; showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -24,19 +26,32 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const [spot, setSpot] = useState<{ step: string; raws: string[]; k: number } | null>(null); // the number to point at in a step's output
   const show = (step: string, raws: string[], model: boolean) => { setSpot({ step, raws, k: Date.now() }); if (model) a.showModels(); };
   // What each answer could draw on. Worked out again only when a step's results or the thread change.
-  const results = s.items.map((i) => (i.kind === "step" ? `${i.id}${s.steps[i.id].status}${s.steps[i.id].stdout.length}${s.steps[i.id].ms}` : i.kind)).join();
+  const results = s.items.map((i) => (i.kind === "step" ? `${i.id}${s.steps[i.id].status}${s.steps[i.id].stdout.length}${s.steps[i.id].ms}` : i.kind === "note" ? `n${i.text}` : i.kind)).join();
   const sources = useMemo(() => new Map<number, Source[]>(s.items.flatMap((it, n) => (it.kind === "say" ? [[n, evidence(s.items.slice(0, n), s.steps, s.looks)] as const] : []))), [results, s.looks?.length]);
+  // A note may talk about results anywhere in the thread, above or below it.
+  const whole = useMemo(() => evidence(s.items.filter((i) => i.kind !== "note"), s.steps, s.looks), [results, s.looks?.length]);
   const statuses = s.items.map((i) => (i.kind === "step" ? s.steps[i.id].status : "")).join();
   useEffect(() => {
     if (following.current || s.items.at(-1)?.kind === "you") latest();
-  }, [s.items.length, s.agent.status, statuses, s.paper.status]);
+  }, [s.items.length - s.items.filter((i) => i.kind === "note").length, s.agent.status, statuses, s.paper.status]);
   if (s.items.length === 0) return <Welcome s={s} a={a} />;
   const saved = s.restored && new Date(s.restored.saved).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const lastSteps = new Set(s.items.filter((i) => i.kind === "step").slice(-3).map((i) => (i as { id: string }).id));
   const waiting = s.items.some((i) => i.kind === "step" && s.steps[i.id].status === "proposed");
   const order = s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : []));
+  const ready = order.filter((x) => x.status === "ready").length;
   const stale = staleSteps(order, s.tables, s.steps);
   const asks = stale.size || s.paper.status === "building" ? [] : nextAsks(s); // rerun first: ideas from old results would mislead
+  const item = (it: Item, n: number) => {
+    if (it.kind === "you") return <div className="you">{it.text}</div>;
+    if (it.kind === "say") return <Answer suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
+    if (it.kind === "note") return <Note id={it.id} text={it.text} from={whole} names={a.names} go={a.go} show={show} />;
+    if (it.kind === "error") return <p className="say err">{it.text}</p>;
+    const step = s.steps[it.id], old = stale.get(step.id);
+    return step.status === "proposed"
+      ? <Proposal step={step} />
+      : <Card step={step} spot={spot?.step === step.id ? spot : null} open={lastSteps.has(step.id)} a={a} stale={old && { table: old.table, n: s.steps[old.by].n }} />;
+  };
   const busy = s.agent.status === "working" || order.some((x) => x.status === "running");
   return (
     <>
@@ -53,15 +68,10 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
             <button className="btn pri sm" onClick={() => lathe.rebuild()}>Rerun the kept steps</button>
           </div>
         )}
-        {s.items.map((it, n) => {
-          if (it.kind === "you") return <div className="you" key={n}>{it.text}</div>;
-          if (it.kind === "say") return <Answer key={n} suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} />;
-          if (it.kind === "error") return <p className="say err" key={n}>{it.text}</p>;
-          const step = s.steps[it.id];
-          return step.status === "proposed"
-            ? <Proposal key={it.id} step={step} />
-            : <Card key={it.id} step={step} spot={spot?.step === step.id ? spot : null} open={lastSteps.has(step.id)} a={a} stale={stale.get(step.id) && { table: stale.get(step.id)!.table, n: s.steps[stale.get(step.id)!.by].n }} />;
-        })}
+        {s.items.map((it, n) => <Fragment key={it.kind === "step" || it.kind === "note" ? it.id : n}>
+          <div className="ins"><button tabIndex={-1} onClick={() => lathe.addNote(n)}><Icon.plus />Note</button></div>
+          {item(it, n)}
+        </Fragment>)}
         {s.agent.status === "working" && !waiting && (
           <div className="working"><span className="pulse" /><span className="shimmer">Working</span><button className="ghost-b" onClick={() => lathe.stop()}>Stop <kbd>esc</kbd></button></div>
         )}
@@ -76,7 +86,14 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
             {asks.map((x) => <button key={x.label} title={x.text} onClick={() => a.suggest(x.text)}>{x.label}</button>)}
           </div>
         )}
-        {stale.size > 0 && !busy && (
+        {ready > 0 && !busy && (
+          <div className="stale-bar ready-bar" role="status">
+            <span><b>{ready === 1 ? "1 step hasn’t" : `${ready} steps haven’t`} run.</b> {order.some((x) => x.status === "error") ? "Running stops at the first error." : "Read the code first if someone else wrote it."}</span>
+            <span className="grow" />
+            <button className="btn sm pri" onClick={() => lathe.runReady()}>{ready === 1 ? "Run it" : ready < order.length ? "Run the rest" : "Run all"}</button>
+          </div>
+        )}
+        {stale.size > 0 && !busy && !ready && (
           <div className="stale-bar" role="status">
             <span><b>{stale.size} {stale.size === 1 ? "step is" : "steps are"} out of date.</b> Something above {stale.size === 1 ? "it" : "them"} changed after {stale.size === 1 ? "it" : "they"} ran.</span>
             <span className="grow" />
@@ -129,12 +146,14 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
                 <Icon.sparkle /><span>{label}</span><Icon.pencil />
               </button>)}
             </div>
+            <p className="or">Or <button onClick={() => lathe.addNote()}>write a note</button> or <button onClick={a.openNotebook}>open a notebook</button> (.Rmd, .qmd, .ipynb, .md).</p>
           </>
         ) : (
           <div className="starts">
             <button onClick={async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); }}>
               <Icon.upload /><b>Add data files</b><small>CSV, Parquet, Excel or JSON. Or drop them on the window.</small>
             </button>
+            <button onClick={a.openNotebook}><Icon.doc /><b>Open a notebook</b><small>R Markdown, Quarto, Jupyter or Markdown. Nothing runs until you say so.</small></button>
             <button onClick={a.addDb}><Icon.db /><b>Connect a database</b><small>DuckDB, SQLite, Postgres or MySQL, read-only.</small></button>
           </div>
         )}
@@ -147,41 +166,44 @@ function InlinePlot({ src, label, open, ask }: { src: string; label: string; ope
   const [missing, setMissing] = useState(false);
   if (missing) return <div className="result">Figure unavailable. Rerun this step to recreate it.</div>;
   return <div className="inline-plot">
-    <button className="figure-image" onClick={open} title="Open in Plots">
+    <button className="figure-image" onClick={open} title="Open the figure">
     <img loading="lazy" src={fileUrl(src)} alt={label} onError={() => setMissing(true)} />
     </button>
-    <span>{label}<button onClick={ask}>Ask about this</button><button onClick={open}>Open in Plots ↗</button></span>
+    <span>{label}<button onClick={ask}>Ask about this</button><button onClick={open}>Open</button></span>
   </div>;
 }
 
+const lines = (t: string) => t.split("\n");
+
 function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: number } | null; step: Step; open: boolean; a: ThreadActions; stale?: { table: string; n: number } }) {
   const [shown, setShown] = useState<boolean | null>(null);
-  const isOpen = shown ?? (step.status === "error" || (open && !(step.by === "ai" && step.plots.length)));
+  // The AI's code stays folded, its results never do. Your own recent code, failures and code that hasn't run are in view.
+  const isOpen = shown ?? (step.status === "error" || step.status === "ready" || (open && step.by === "you"));
   const out = step.stdout.trim();
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!spot) return;
-    setShown(true);
     requestAnimationFrame(() => (card.current?.querySelector("mark") ?? card.current)?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
   }, [spot?.k]);
   const act = (e: React.MouseEvent, f: () => void) => { e.stopPropagation(); f(); };
   return (
     <div ref={card} id={`step-${step.id}`} className={`card ${step.status} ${step.kept ? "" : "left-out"} ${isOpen ? "open" : ""} ${stale ? "stale" : ""}`}>
-      <div className="card-h" role="button" tabIndex={0} onClick={() => setShown(!isOpen)} onKeyDown={(e) => { if (e.key === "Enter") setShown(!isOpen); }}>
+      <div className="card-h" role="button" tabIndex={0} aria-expanded={isOpen} title={isOpen ? "Hide code" : "Show code"} onClick={() => setShown(!isOpen)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setShown(!isOpen); }}>
         <span className="n">{step.n}</span>
         <span className="card-t">{step.title}</span>
-        {step.uses.length > 0 && <span className="uses">{step.uses.slice(0, 3).map((u) => <code key={u}>{u}</code>)}</span>}
-        
         <span className="acts">
           <button title="Copy code" onClick={(e) => act(e, () => { void navigator.clipboard.writeText(step.code); toast("Copied the code"); })}><Icon.copy /></button>
           <button title="Edit in the composer" onClick={(e) => act(e, () => a.edit(step.lang, step.code))}><Icon.pencil /></button>
-          {step.status !== "skipped" && <button title="Run again" onClick={(e) => act(e, () => lathe.rerun(step.id))}><Icon.rerun /></button>}
+          {step.status !== "skipped" && step.status !== "ready" && <button title="Run again" onClick={(e) => act(e, () => lathe.rerun(step.id))}><Icon.rerun /></button>}
           {step.status === "done" && <button className={step.kept ? "" : "out"} title={step.kept ? "Leave out of the script" : "Put back in the script"} onClick={(e) => act(e, () => lathe.keep(step.id, !step.kept))}>{step.kept ? "Leave out" : "Left out"}</button>}
         </span>
+        {step.uses.length > 0 && <span className="uses">{step.uses.slice(0, 3).map((u) => <code key={u}>{u}</code>)}</span>}
+        {!step.kept && step.status === "done" && <span className="badge">left out</span>}
         <span className="lang-m">{LANG[step.lang]}</span>
-        <span className="badge" title={step.by === "you" ? "You ran this step" : "The AI proposed this step"}>{!step.kept && step.status === "done" ? "left out" : ""}</span>
-        <span className="time">{step.status === "running" ? "running" : step.status === "skipped" ? "skipped" : step.ms < 1000 ? `${step.ms} ms` : `${(step.ms / 1000).toFixed(1)} s`}</span>
-        <span className={`stat ${step.status}`}>{step.status === "done" ? <Icon.check /> : step.status === "error" ? "!" : step.status === "running" ? <span className="spin" /> : "–"}</span>
+        {step.status === "ready"
+          ? <button className="run-one" title="Run this step" onClick={(e) => act(e, () => lathe.rerun(step.id))}>Run</button>
+          : <span className="time">{step.status === "running" ? "running" : step.status === "skipped" ? "skipped" : step.ms < 1000 ? `${step.ms} ms` : `${(step.ms / 1000).toFixed(1)} s`}</span>}
+        {step.status !== "ready" && <span className={`stat ${step.status}`}>{step.status === "done" ? <Icon.check /> : step.status === "error" ? "!" : step.status === "running" ? <span className="spin" /> : "–"}</span>}
       </div>
       {stale && (
         <div className="stale-l">
@@ -189,11 +211,11 @@ function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: numbe
           <button className="link-b" onClick={() => lathe.rerun(step.id)}>Rerun</button>
         </div>
       )}
-      {isOpen && step.status !== "skipped" && <pre className="code" dangerouslySetInnerHTML={{ __html: paint(step.code, step.lang) }} />}
-      {isOpen && out && <Output key={spot?.k} out={out} raws={spot?.raws} />}
+      {isOpen && step.status !== "skipped" && <Code code={step.code} lang={step.lang} whole={shown === true} />}
+      {out && <Output key={spot?.k} out={out} raws={spot?.raws} />}
       {step.error && <pre className="out error">{step.error}</pre>}
       {step.status === "error" && <InstallMissing step={step} />}
-      {step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Step ${step.n} · Figure ${i+1}`} open={() => a.showPlot(p)}
+      {step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} open={() => a.showPlot(p)}
         ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}
       {step.made.length > 0 && (
         <div className="result">
@@ -204,11 +226,25 @@ function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: numbe
   );
 }
 
+function Code({ code, lang, whole }: { code: string; lang: StepLang; whole: boolean }) {
+  const [all, setAll] = useState(false);
+  const rows = lines(code), cut = !whole && !all && rows.length > 16;
+  return <div className="code-w">
+    <pre className="code" dangerouslySetInnerHTML={{ __html: paint(cut ? rows.slice(0, 12).join("\n") : code, lang) }} />
+    {cut && <button className="more" onClick={() => setAll(true)}>Show all {rows.length} lines</button>}
+  </div>;
+}
+
 /** A step's printed output, cut when it's long, unless it holds the numbers being pointed at. */
 function Output({ out, raws = [] }: { out: string; raws?: string[] }) {
+  const [all, setAll] = useState(false);
   const parts = raws.length ? out.split(new RegExp(`(?<![\\w.])(${raws.map((r) => r.replace(/[.+]/g, "\\$&")).join("|")})(?![\\w]|\\.\\d)`)) : [out];
-  if (parts.length === 1) return <pre className="out">{out.length > 2400 ? out.slice(0, 2400) + "\n…" : out}</pre>;
-  return <pre className="out">{parts.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))}</pre>;
+  if (parts.length > 1) return <pre className="out">{parts.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))}</pre>;
+  const rows = lines(out), cut = !all && rows.length > 14;
+  return <>
+    <pre className={`out ${all ? "all" : ""}`}>{cut ? rows.slice(0, 10).join("\n") : out}</pre>
+    {cut && <button className="more" onClick={() => setAll(true)}>Show all {num(rows.length)} lines</button>}
+  </>;
 }
 
 /** A step failed because a package isn't installed: offer to install it into this project's environment and run the step again. */
@@ -294,8 +330,8 @@ function Proposal({ step }: { step: Step }) {
   );
 }
 
-export function Composer({ s, paper, mode, setMode, draft, setDraft, inputRef }: {
-  s: State; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
+export function Composer({ s, openNotebook, paper, mode, setMode, draft, setDraft, inputRef }: {
+  s: State; openNotebook: () => void; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const working = s.agent.status === "working";
   const blocked = s.items.some((i) => i.kind === "step" && s.steps[i.id].status === "proposed");
@@ -333,12 +369,14 @@ export function Composer({ s, paper, mode, setMode, draft, setDraft, inputRef }:
             <button className="icon-btn compose-tools" title="Add data or write code" aria-label="Message tools" aria-expanded={shown} onClick={open}><Icon.plus /></button>
           )}>{close => <>
             <button className="m-i" onClick={async () => { close(); await lathe.addFiles(); }}><Icon.upload />Add data files…</button>
+            <button className="m-i" onClick={() => { close(); openNotebook(); }}><Icon.doc />Open a notebook…</button>
+            <button className="m-i" onClick={() => { close(); void lathe.addNote(); }}><Icon.pencil />Write a note</button>
             <div className="m-sep" />
             <div className="m-h">Write code yourself</div>
             {(["sql", "r", "python"] as const).map(lang =>
               <button className="m-i" key={lang} onClick={() => { close(); setMode(lang); inputRef.current?.focus(); }}>{LANG[lang]}</button>)}
           </>}</Menu>
-          {mode === "ai" ? <button className="paper-link" title={keys("View LaTeX paper  ⌘6")} onClick={paper}><Icon.doc />Paper</button> :
+          {mode === "ai" ? <button className="paper-link" title={keys("Write-up  ⌘3")} onClick={paper}><Icon.doc />Paper</button> :
             <button className="paper-link" onClick={() => { setMode("ai"); inputRef.current?.focus(); }} title="Return to chat">{LANG[mode]} <Icon.x /></button>}
           <span className="grow" />
           {mode === "ai" && (

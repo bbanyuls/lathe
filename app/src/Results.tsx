@@ -13,30 +13,66 @@ import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
 import { revealInThread, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
 
-export type Tab = "plot" | "table" | "data" | "models" | "script" | "paper";
+/** Where you are on the right: a list, or one thing opened from it. */
+export type Tab = "results" | "plot" | "models" | "data" | "table" | "paper" | "tex" | "script";
+/** The three places. The first page of each is its list; Write-up holds three forms of the same document. */
+export const PLACES: { name: string; pages: Tab[] }[] = [
+  { name: "Results", pages: ["results", "plot", "models"] },
+  { name: "Data", pages: ["data", "table"] },
+  { name: "Write-up", pages: ["paper", "tex", "script"] },
+];
+const FORMS: [Tab, string][] = [["paper", "PDF"], ["tex", "LaTeX"], ["script", "Quarto"]];
+export const Forms = ({ tab, pick }: { tab: Tab; pick: (t: Tab) => void }) => (
+  <div className="seg mini">{FORMS.map(([t, name]) => <button key={t} aria-pressed={t === tab} className={t === tab ? "on" : ""} onClick={() => pick(t)}>{name}</button>)}</div>
+);
 export type View = { kind: "table"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
 export type PlotItem = { p: string; step: Step };
 
+const modelsOf = (s: State) => s.items.flatMap((i) => (i.kind === "step" ? (s.steps[i.id].models ?? []).map((m) => ({ ...m, stepTitle: s.steps[i.id].title, n0: s.steps[i.id].n })) : []));
+
+/** Everything the thread found, newest first: its figures, then its models. */
+export function ResultsList({ s, plots, openPlot, openModel }: { s: State; plots: PlotItem[]; openPlot: (p: string) => void; openModel: (i: number) => void }) {
+  const models = modelsOf(s);
+  if (!plots.length && !models.length) return <Empty icon={<Icon.plot />} title="No results yet" text="Figures and models from your steps collect here, so you can find them without scrolling the thread." />;
+  return <div className="r-list">
+    {plots.length > 0 && <section>
+      <h4>Figures</h4>
+      <div className={`r-figs ${plots.length === 1 ? "one" : ""}`}>{[...plots].reverse().map(({ p, step }) => (
+        <button key={p} onClick={() => openPlot(p)}><img src={fileUrl(p)} alt="" loading="lazy" /><span><b>{step.n}</b><span className="ell">{step.title}</span></span></button>
+      ))}</div>
+    </section>}
+    {models.length > 0 && <section>
+      <h4>Models</h4>
+      <div className="vars">{models.map((m, i) => {
+        const k = ORDER.find((x) => m.metrics[x] != null), bad = checks(m).filter((x) => !x.ok).length;
+        return <button className="var" key={i} onClick={() => openModel(i)}>
+          <b>{m.name}</b>{m.target && <span className="dim ell">{m.target}</span>}<span className="grow" />
+          {bad > 0 && <span className="m-flag warn">{bad} to check</span>}
+          {k && <span className="r-metric">{LABEL[k]} {metric(k, m.metrics[k])}</span>}
+        </button>;
+      })}</div>
+    </section>}
+  </div>;
+}
+
 export function Plots({ plots, current, pick, zoom }: { plots: PlotItem[]; current: string | null; pick: (p: string) => void; zoom: (p: string) => void }) {
-  if (!plots.length) return <Empty icon={<Icon.plot />} title="No plots yet" text="Plots from R or Python steps show up here, newest first." />;
-  const cur = plots.find((x) => x.p === current) ?? plots.at(-1)!;
+  if (!plots.length) return <Empty icon={<Icon.plot />} title="No figures yet" text="Plots from R or Python steps show up here." />;
+  const at = Math.max(0, plots.findIndex((x) => x.p === current)), cur = plots[at];
   return (
     <>
-      <button className="origin" onClick={() => revealInThread(`step-${cur.step.id}`)}>
-        <Icon.plot /><span className="ell">Step {cur.step.n} · {cur.step.title}</span><b>View in chat ↖</b>
-      </button>
       <div className="p-head">
-        <h3>{LANG[cur.step.lang]} figure</h3>
+        <h3 className="ell">{cur.step.title}</h3>
         <span className="grow" />
+        {plots.length > 1 && <>
+          <button className="icon-btn back" title="Previous figure" disabled={at === 0} onClick={() => pick(plots[at - 1].p)}><Icon.chev /></button>
+          <span className="dim">{at + 1} of {plots.length}</span>
+          <button className="icon-btn" title="Next figure" disabled={at === plots.length - 1} onClick={() => pick(plots[at + 1].p)}><Icon.chev /></button>
+        </>}
         <button className="icon-btn" title="Copy image" onClick={async () => { await lathe.copyPlot(cur.p); toast("Copied the plot"); }}><Icon.copy /></button>
         <button className="icon-btn" title={IS_MAC ? "Show in Finder" : "Show in folder"} onClick={() => lathe.reveal(cur.p)}><Icon.folder /></button>
       </div>
       <button className="plot-frame" onClick={() => zoom(cur.p)} title="Click to enlarge"><img src={fileUrl(cur.p)} alt={`Plot from step ${cur.step.n}: ${cur.step.title}`} /></button>
-      {plots.length > 1 && (
-        <div className="thumbs">{[...plots].reverse().map((x) => (
-          <button key={x.p} className={x.p === cur.p ? "on" : ""} onClick={() => pick(x.p)} title={x.step.title}><img src={fileUrl(x.p)} alt="" /></button>
-        ))}</div>
-      )}
+      <button className="origin" onClick={() => revealInThread(`step-${cur.step.id}`)}>Drawn in {LANG[cur.step.lang]} by step {cur.step.n}<b>Show the step</b></button>
     </>
   );
 }
@@ -218,18 +254,17 @@ export function DataView({ s, open, openDb, onSql }: { s: State; open: (n: strin
   );
 }
 
-export function ScriptView({ s }: { s: State }) {
+export function ScriptView({ s, forms }: { s: State; forms: React.ReactNode }) {
   const keptCount = Object.values(s.steps).filter(x => x.kept && x.status === "done").length;
-  return keptCount ? <QuartoView s={s} keptCount={keptCount} /> :
+  return keptCount ? <QuartoView s={s} keptCount={keptCount} forms={forms} /> :
     <Empty icon={<Icon.file />} title="No script yet" text="The steps you keep become a Quarto script you can rerun." />;
 }
 
 /** The kept steps written up as a paper: LaTeX source in the project's paper/ folder, compiled to PDF and shown here. */
-export function PaperView({ s }: { s: State }) {
+export function PaperView({ s, forms, source, toPdf }: { s: State; forms: React.ReactNode; source: boolean; toPdf: () => void }) {
   const keptCount = Object.values(s.steps).filter(x => x.kept && x.status === "done").length;
   const p = s.paper;
   const [tex, setTex] = useState("");
-  const [source, setSource] = useState(false);
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true);
@@ -243,24 +278,20 @@ export function PaperView({ s }: { s: State }) {
     let current = true;
     if (source) void lathe.paper().then(text => { if (current) setTex(text); });
     return () => { current = false; };
-  }, [source, p.pdf, s.project.dir, s.workspace.active, s.items.length, keptCount, s.restored?.saved]);
+  }, [source, p.pdf, s.project.dir, s.workspace.active, s.items, keptCount, s.restored?.saved]);
   const building = p.status === "building";
-  useEffect(() => { if (building) setSource(false); }, [building]);
   const stale = !!p.pdf && p.key !== paperKey(s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : [])).filter((x) => x.kept && x.status === "done"), s.items);
   // Numbers in the answers that no kept step printed: worth settling before the paper is shared.
   const lost = useMemo(() => {
     const kept = Object.fromEntries(Object.entries(s.steps).filter(([, x]) => x.kept));
-    return [...new Set(s.items.flatMap((it, n) => it.kind === "say" ? trace(proseOnly(it.text), evidence(s.items.slice(0, n), kept, s.looks)).filter((x) => !x.source).map((x) => x.text) : []))];
+    return [...new Set(s.items.flatMap((it, n) => it.kind === "say" || it.kind === "note" ? trace(proseOnly(it.text), evidence(it.kind === "say" ? s.items.slice(0, n) : s.items.filter((x) => x.kind !== "note"), kept, s.looks)).filter((x) => !x.source).map((x) => x.text) : []))];
   }, [s.items, s.steps, s.looks]);
   if (!keptCount && !p.pdf) return <Empty icon={<Icon.doc />} title="Your paper will appear here"
     text="Ask Lathe to analyse your data. Once a step runs, you can build a paper from the results, figures and code." />;
   return (
     <div className="paper">
       <div className="paper-intro">
-        <div className="seg mini">
-          <button className={source ? "" : "on"} onClick={() => setSource(false)}>PDF</button>
-          <button className={source ? "on" : ""} onClick={() => setSource(true)}>Source</button>
-        </div>
+        {forms}
         <span className="grow"/>
         <button className="btn sm" title="Save main.tex and figures in a new folder under paper/" disabled={saving || building || !keptCount} onClick={save}>{saving ? "Saving…" : "Save LaTeX"}</button>
         {p.pdf && <button className="icon-btn" title={IS_MAC ? "Show PDF in Finder" : "Show PDF in folder"} onClick={() => lathe.reveal(p.pdf!)}><Icon.folder /></button>}
@@ -282,19 +313,20 @@ export function PaperView({ s }: { s: State }) {
           <span className="ell">{building ? p.detail || "Typesetting…" : p.status === "failed" ? p.detail : p.pdf ? (stale ? "Thread changed since this was built" : ago(p.built ?? 0) === "now" ? "Built just now" : `Built ${ago(p.built ?? 0)} ago`) : "Builds with Tectonic or pdflatex, if installed."}</span>
         </span>
         <span className="grow" />
-        <button className={`btn ${!p.pdf || stale ? "pri" : ""}`} disabled={building || !keptCount} onClick={() => { setSource(false); void lathe.buildPaper(printTheme(s)); }}>{p.pdf ? "Rebuild PDF" : "Build PDF"}</button>
+        <button className={`btn ${!p.pdf || stale ? "pri" : ""}`} disabled={building || !keptCount} onClick={() => { toPdf(); void lathe.buildPaper(printTheme(s)); }}>{p.pdf ? "Rebuild PDF" : "Build PDF"}</button>
       </div>
     </div>
   );
 }
 
-function QuartoView({ s, keptCount }: { s: State; keptCount: number }) {
+function QuartoView({ s, keptCount, forms }: { forms: React.ReactNode; s: State; keptCount: number }) {
   const [text, setText] = useState("");
-  useEffect(() => { lathe.script().then(setText); }, [s.items.length, keptCount, JSON.stringify(Object.values(s.steps).map((x) => [x.kept, x.status, x.code.length]))]);
+  useEffect(() => { lathe.script().then(setText); }, [s.items.length, keptCount, s.items, JSON.stringify(Object.values(s.steps).map((x) => [x.kept, x.status, x.code.length]))]);
   return (
     <>
-      <p className="models-lead">The {keptCount} kept steps as one Quarto file anyone can rerun.</p>
-      <div className="file-h"><Icon.file /><span>{s.project.name}.qmd</span><span className="grow" /><span className="dim">{text.split("\n").length} lines</span>
+      <div className="paper-intro">{forms}</div>
+      <p className="models-lead">Your notes and the {keptCount} kept {keptCount === 1 ? "step" : "steps"} as one Quarto file anyone can rerun. Lathe can open it again too.</p>
+      <div className="file-h"><Icon.file /><span>Quarto script</span><span className="grow" /><span className="dim">{text.split("\n").length} lines</span>
         <button className="icon-btn" title="Copy" onClick={() => { void navigator.clipboard.writeText(text); toast("Copied the script"); }}><Icon.copy /></button>
       </div>
       <pre className="code big" dangerouslySetInnerHTML={{ __html: paint(text, "qmd") }} />
@@ -320,16 +352,17 @@ function QuartoView({ s, keptCount }: { s: State; keptCount: number }) {
 const ORDER = ["r2", "adj_r2", "accuracy", "f1", "auc", "rmse", "mae", "aic", "bic"];
 const LABEL: Record<string, string> = { r2: "R²", adj_r2: "Adj. R²", accuracy: "Accuracy", f1: "F1", auc: "AUC", rmse: "RMSE", mae: "MAE", aic: "AIC", bic: "BIC" };
 
+const metric = (k: string, v: number | undefined) => v == null ? "–" : Math.abs(v) >= 1000 ? num(Math.round(v)) : ["r2", "adj_r2", "accuracy", "f1", "auc"].includes(k) ? v.toFixed(3) : v.toPrecision(3);
+
 /** Every model the thread's steps logged with log_model(), side by side, best value per metric marked. */
-export function ModelsView({ s, onAsk }: { s: State; onAsk: (text: string) => void }) {
-  const [pick, setPick] = useState<number | null>(null);
-  const models = s.items.flatMap((i) => (i.kind === "step" ? (s.steps[i.id].models ?? []).map((m) => ({ ...m, stepTitle: s.steps[i.id].title, n0: s.steps[i.id].n })) : []));
+export function ModelsView({ s, onAsk, start }: { start: number | null; s: State; onAsk: (text: string) => void }) {
+  const [pick, setPick] = useState<number | null>(start);
+  const models = modelsOf(s);
   if (!models.length) return <Empty icon={<Icon.models />} title="No models yet" text="Ask to fit a few models and compare them. Each one the AI logs with log_model() shows up here, side by side, measured on the same test set." />;
   const keys = [...new Set(models.flatMap((m) => Object.keys(m.metrics)))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
   const { best, why } = ranking(models);
   // Open the newest model that has something to check; a click on a row opens another.
   const sel = pick != null && pick < models.length ? pick : Math.max(0, models.map((m) => !!(m.resid || m.coefs?.length)).lastIndexOf(true));
-  const fmt = (k: string, v: number | undefined) => v == null ? "–" : Math.abs(v) >= 1000 ? num(Math.round(v)) : ["r2", "adj_r2", "accuracy", "f1", "auc"].includes(k) ? v.toFixed(3) : v.toPrecision(3);
   return (
     <div className="model-board">
       <p className="models-lead">{models.length} {models.length === 1 ? "model" : "models"}{models[0].target && models.every((m) => m.target === models[0].target) && <> predicting <code>{models[0].target}</code></>}{models.every((m) => m.resid?.test) ? ", measured on held-out data" : models.every((m) => m.resid && !m.resid.test) ? ", measured on the data they were fit to" : ""}. Pick one to check it.{why && <> The best values aren’t marked because {why}.</>}</p>
@@ -339,7 +372,7 @@ export function ModelsView({ s, onAsk }: { s: State; onAsk: (text: string) => vo
           {models.map((m, i) => (
             <tr key={i} className={i === sel ? "sel" : ""} aria-selected={i === sel} onClick={() => setPick(i)} title={`Step ${m.n0}: ${m.stepTitle}\n${Object.entries(m.params).map(([k, v]) => `${k} = ${v}`).join("\n")}`}>
               <td><div className="m-name"><b>{m.name}</b>{(() => { const c = checks(m); const bad = c.filter((x) => !x.ok).length; return c.length ? <span className={`m-flag ${bad ? "warn" : "ok"}`} title={bad ? `${bad} ${bad === 1 ? "problem" : "problems"} in the checks` : "Checks look fine"}>{bad ? `${bad} to check` : "✓"}</span> : null; })()}</div><small className="dim">{m.params.model ?? m.task} · {m.lang === "r" ? "R" : "Python"}</small></td>
-              {keys.map((k) => <td key={k} className={`num ${m.metrics[k] != null && m.metrics[k] === best[k] ? "best" : ""}`}>{fmt(k, m.metrics[k])}</td>)}
+              {keys.map((k) => <td key={k} className={`num ${m.metrics[k] != null && m.metrics[k] === best[k] ? "best" : ""}`}>{metric(k, m.metrics[k])}</td>)}
               <td className="num dim">{m.n != null ? num(m.n) : "–"}</td>
             </tr>
           ))}

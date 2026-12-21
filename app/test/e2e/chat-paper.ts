@@ -35,7 +35,7 @@ await build({
 });
 const { Session } = await import(pathToFileURL(file).href);
 const session = new Session({ dir, work: path.join(dir, "work"), settings: {}, onChange() {},
-  envNote: () => "", db: { specs: () => [], prompt: () => "", saved: () => "" } });
+  envNote: () => "", threads: () => [], db: { specs: () => [], prompt: () => "", saved: () => "" } });
 try {
   const title = () => "Sample analysis";
   await session.ask("empty", title);

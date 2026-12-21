@@ -67,7 +67,7 @@ ok("five numbers traced, one not", (await p.locator(".nref:not(.lost)").count())
 ok("the answer says which", (await p.locator(".traced").innerText()).includes("No step above printed 87.3"));
 await p.screenshot({ path: `${SHOTS}/trace-1-answer.png` });
 await p.locator(".nref:not(.lost)").first().click();
-await p.waitForSelector(".card.open mark");
+await p.waitForSelector(".card mark");
 const marks = await p.locator("mark").allInnerTexts();
 ok("a click opens the step and marks every value that fits, mean and median: " + marks.join(", "), marks.length === 2 && marks.map(Number).includes(mean));
 await p.waitForTimeout(700);
@@ -78,7 +78,7 @@ ok("a model's number opens the Models tab", await p.waitForSelector(".md").then(
 await p.locator(".traced button").click();
 ok("asking for the working drafts a question", (await p.inputValue(".composer textarea")).includes("87.3"));
 await p.fill(".composer textarea", "");
-await p.click('.tabs >> text="LaTeX"');
+await p.click('.tabs >> text="Write-up"');
 ok("the paper warns about it too", (await p.locator(".paper-lost").innerText()).includes("87.3"));
 await p.waitForTimeout(400);
 await p.screenshot({ path: `${SHOTS}/trace-3-paper.png` });

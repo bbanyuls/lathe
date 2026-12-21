@@ -33,7 +33,9 @@ try {
   ok("three steps done", await w.locator(".card.done").count() === 3);
   await w.waitForTimeout(500);
   await w.screenshot({ path: SHOTS + "/show-1-dark.png" });
-  await w.locator(".thumbs button").nth(1).click();
+  await w.click('.tabs >> text="Results"'); await w.waitForTimeout(300);
+  await w.screenshot({ path: SHOTS + "/show-2-results.png" });
+  await w.locator(".r-figs button").nth(1).click();
   await w.waitForTimeout(300);
   await w.screenshot({ path: SHOTS + "/show-2-dark-r.png" });
   // Light: new plots are drawn in the light theme.

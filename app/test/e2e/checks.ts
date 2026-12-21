@@ -41,7 +41,7 @@ const r = await run("R", [
 ].join("\n"));
 ok("R step ran", !r.includes("Error"));
 
-await w.click('.tabs >> text="Models"');
+await w.click('.tabs >> text="Results"'); await w.locator(".r-list .var").last().click();
 await w.waitForSelector(".md");
 ok("two models listed", (await w.locator(".mt tbody tr").count()) === 2);
 ok("the newest model is open", (await w.locator(".md-h b").innerText()) === "lm, clean");

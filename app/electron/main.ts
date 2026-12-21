@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Project } from "./project.js";
+import { NOTEBOOK } from "../src/notebook.js";
 import type { NewConnection, PlotTheme, Settings, State, Workspace } from "../src/types.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -87,8 +88,8 @@ handle("settings", (patch: Partial<Settings>) => {
   need().setSettings(settings);
 });
 handle("sample", (name: string) => thread().sample(name));
-handle("script", () => thread().script());
-handle("saveScript", () => thread().saveScript());
+handle("script", () => thread().script(threadTitle()));
+handle("saveScript", () => thread().saveScript(threadTitle()));
 const threadTitle = () => { const w = need().workspace(); return w.threads.find((t) => t.id === w.active)?.title || need().workspace().active; };
 handle("saveLatex", () => thread().saveLatex(threadTitle()));
 handle("paper", () => thread().paperTex(threadTitle()));
@@ -100,6 +101,9 @@ handle("readPdf", (file: string) => {
 handle("buildPaper", (print?: PlotTheme) => thread().buildPaper(threadTitle(), print));
 handle("check", () => thread().check());
 handle("rerunStale", () => thread().rerunStale());
+handle("runReady", () => thread().runReady());
+handle("addNote", (at?: number) => thread().addNote(at));
+handle("editNote", (id: string, text: string) => thread().editNote(id, text));
 handle("profile", (name: string) => thread().profile(name));
 handle("keep", (id: string, kept: boolean) => thread().keep(id, kept));
 handle("restart", (lang: "r" | "python") => thread().restart(lang));
@@ -177,6 +181,16 @@ handle("addFiles", async (paths?: string[]) => {
   return { added, databases };
 });
 
+handle("openNotebook", async (file?: string) => {
+  if (!file) {
+    const pick = await dialog.showOpenDialog(win!, { properties: ["openFile"], message: "Open a notebook as a new thread",
+      filters: [{ name: "Notebooks and notes", extensions: ["Rmd", "qmd", "ipynb", "md"] }] });
+    if (pick.canceled) return {};
+    file = pick.filePaths[0];
+  }
+  if (!NOTEBOOK.test(file)) return { error: "Lathe opens .Rmd, .qmd, .ipynb and .md files." };
+  return need().openNotebook(file);
+});
 handle("saveTable", (name: string) => need().saveTable(name));
 handle("interpreters", (lang: "r" | "python") => need().interpreters(lang));
 handle("setEnv", (lang: "r" | "python", choice: any) => need().setEnv(lang, choice));

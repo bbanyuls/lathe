@@ -27,11 +27,11 @@ await run("Python", "# Eight fastest growing economies\ngrowth = panel.sort_valu
 await run("Python", "# Annual growth by country\nimport matplotlib.pyplot as plt\nplt.figure(figsize=(6, 3.5))\nplt.barh(growth.country, growth.growth_pct, color='#6160ad')\nplt.xlabel('Average growth, % a year')\nplt.tight_layout()\nplt.show()");
 await run("R", "# Compare two models for the selected economies\nfit <- lm(growth_pct ~ log(first), data = growth)\nlog_model(\"catch-up\", fit)\nfit2 <- lm(growth_pct ~ 1, data = growth)\nlog_model(\"mean only\", fit2)");
 ok("four steps ran", await w.locator(".card .stat.done").count() === 4);
-ok("two models logged", (await w.locator('.tabs >> text="Models"').innerText()).includes("2"));
+ok("two models logged", (await w.click('.tabs >> text="Results"'), await w.locator(".r-list .var").count() === 2));
 
 await w.click(".paper-link");
 ok("paper opens in PDF mode", await w.locator(".paper-start").isVisible());
-await w.click('.paper-intro >> text="Source"');
+await w.click('.paper-intro >> text="LaTeX"');
 await w.waitForFunction(() => (document.querySelector(".code.tex")?.textContent ?? "").includes("\\end{document}"), null, { timeout: 20000 });
 const preview = await w.locator(".code.tex").innerText();
 ok("each model's estimates get a table with 95% intervals", preview.includes("caption{Estimates for catch-up, with 95\\% confidence intervals.}") && /log\(first\)\}? & -?[\d.]+ & \[/.test(preview));
@@ -73,12 +73,12 @@ ok("turns the page", (await w.locator(".pdf-controls").innerText()).includes("2 
 await w.click('[title="Zoom in"]');
 ok("zooms the document", (await w.locator(".pdf-controls").innerText()).includes("125%"));
 await w.click('[title="Fit width"]');
-await w.click('.paper-intro >> text="Source"');
+await w.click('.paper-intro >> text="LaTeX"');
 await w.waitForSelector(".code.tex");
 await w.click('.paper-intro >> text="PDF"');
 await w.waitForSelector(".pdf-pages canvas");
 ok("returns from source to the typeset paper", true);
-await w.click('.tabs button:has-text("Models")');
+await w.click('.tabs >> text="Results"'); await w.locator(".r-list .var").last().click();
 await w.waitForTimeout(350);
 await shot("paper-3-models");
 // The local shortcut builds a separate snapshot without asking a model or replaying code.
