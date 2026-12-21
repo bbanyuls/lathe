@@ -6,10 +6,10 @@ import { Dot, Kbd, Menu, Toasts, ago, fileUrl, home, lathe, toast, useLocal } fr
 import { Sidebar } from "./Sidebar";
 import { EnvDialog } from "./Environment";
 import { Composer, Thread, type Mode } from "./Thread";
-import { DataView, Plots, ScriptView, TableView, type PlotItem, type Tab, type View } from "./Results";
+import { DataView, ModelsView, Plots, ScriptView, TableView, type PlotItem, type Tab, type View } from "./Results";
 import { AddDatabase, Lightbox, NewProject, Palette, SettingsDialog, type SettingsSection } from "./dialogs";
 
-const TABS: [Tab, string, React.ReactNode][] = [["plot", "Plots", <Icon.plot />], ["table", "Table", <Icon.grid />], ["data", "Data", <Icon.layers />], ["script", "Script", <Icon.doc />]];
+const TABS: [Tab, string, React.ReactNode][] = [["plot", "Plots", <Icon.plot />], ["table", "Table", <Icon.grid />], ["data", "Data", <Icon.layers />], ["models", "Models", <Icon.models />], ["script", "Script", <Icon.doc />]];
 
 function useSystemDark() {
   const [dark, setDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
@@ -76,7 +76,7 @@ export function App() {
       else if (m && k === "b") { e.preventDefault(); setSide((x) => ({ ...x, show: !x.show })); }
       else if (m && k === "j") { e.preventDefault(); setRes((x) => ({ ...x, show: !x.show })); }
       else if (m && k === "l") { e.preventDefault(); setMode("ai"); composer.current?.focus(); }
-      else if (m && ["1", "2", "3", "4"].includes(k)) { e.preventDefault(); setTab(TABS[+k - 1][0]); setRes((x) => ({ ...x, show: true })); }
+      else if (m && ["1", "2", "3", "4", "5"].includes(k)) { e.preventDefault(); setTab(TABS[+k - 1][0]); setRes((x) => ({ ...x, show: true })); }
       else if (e.key === "Escape") {
         if (zoom) setZoom(null);
         else if (dialog) setDialog(null);
@@ -96,6 +96,7 @@ export function App() {
   if (!s) return <div className="app" />;
   const thread = s.workspace.threads.find((t) => t.id === s.workspace.active);
   const tables = Object.values(s.tables);
+  const modelCount = Object.values(s.steps).reduce((n, st) => n + (st.models?.length ?? 0), 0);
   const okDbs = s.workspace.connections.filter((c) => c.status === "ok").length;
 
   const drag = (which: "side" | "res") => (e: React.PointerEvent) => {
@@ -170,6 +171,7 @@ export function App() {
                   {icon}{label}
                   {t === "data" && tables.length + okDbs > 0 && <i>{tables.length + okDbs}</i>}
                   {t === "plot" && plots.length > 0 && <i>{plots.length}</i>}
+                  {t === "models" && modelCount > 0 && <i>{modelCount}</i>}
                 </button>
               ))}
             </div>
@@ -179,17 +181,19 @@ export function App() {
                 onSql={(sql) => { setMode("sql"); setDraft(sql); setTimeout(() => composer.current?.focus()); }}
                 onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`Loading ${name} into this thread`); }} />}
               {tab === "data" && <DataView s={s} open={openTable} openDb={openDb} />}
+              {tab === "models" && <ModelsView s={s} />}
               {tab === "script" && <ScriptView s={s} />}
             </div>
           </section>
         )}
       </div>
 
-      <footer className="status">
-        <span><Dot status={s.kernels.r.status} />R {s.kernels.r.version}</span>
-        <span><Dot status={s.kernels.python.status} />Python {s.kernels.python.version}</span>
+      <footer className="status" data-r={s.kernels.r.status} data-python={s.kernels.python.status}>
+        {(["r", "python"] as const).filter((l) => s.kernels[l].status === "stopped" || s.kernels[l].problem).map((l) => (
+          <button key={l} className="link-b" onClick={() => openEnv(l)}><Dot status="error" />{l === "r" ? "R" : "Python"} needs attention</button>
+        ))}
         {s.workspace.connections.length > 0 && <span><Icon.db />{okDbs} of {s.workspace.connections.length} databases</span>}
-        <span className="dim ell">{home(s.project.dir)}</span>
+        <button className="link-b dim" title={home(s.project.dir)} onClick={() => lathe.reveal(s.project.dir)}><Icon.folder />{s.project.name}</button>
         <span className="grow" />
         <button className="link-b" onClick={() => lathe.settings({ ask: s.settings.ask === "always" ? "never" : "always" })}>
           <Icon.eye />{s.settings.ask === "always" ? "Asks before running code" : "Runs code without asking"}

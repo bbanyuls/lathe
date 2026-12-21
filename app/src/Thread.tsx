@@ -97,7 +97,7 @@ function Card({ step, open, a }: { step: Step; open: boolean; a: ThreadActions }
   const out = step.stdout.trim();
   const act = (e: React.MouseEvent, f: () => void) => { e.stopPropagation(); f(); };
   return (
-    <div className={`card ${step.status} ${step.kept ? "" : "left-out"} ${isOpen ? "open" : ""}`}>
+    <div id={`step-${step.id}`} className={`card ${step.status} ${step.kept ? "" : "left-out"} ${isOpen ? "open" : ""}`}>
       <div className="card-h" role="button" tabIndex={0} onClick={() => setShown(!isOpen)} onKeyDown={(e) => { if (e.key === "Enter") setShown(!isOpen); }}>
         <span className="n">{step.n}</span>
         <Tag lang={step.lang} /><span className="card-t">{step.title}</span>

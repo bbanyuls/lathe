@@ -17,7 +17,7 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
   const sec = (key: string, label: string, extra?: React.ReactNode, count?: number) => (
     <div className="sec">
       <button className="sec-t" onClick={() => setFold({ ...fold, [key]: !fold[key] })} aria-expanded={!fold[key]}>
-        <Icon.chev className={`fold ${fold[key] ? "" : "open"}`} />{label}{count != null && count > 0 && <i>{count}</i>}
+        {label}{count != null && count > 0 && <i>{count}</i>}<Icon.chev className={`fold ${fold[key] ? "" : "open"}`} />
       </button>
       {extra}
     </div>
@@ -144,7 +144,7 @@ function Projects({ s }: { s: State }) {
         return (
           <div key={p.dir} className={`proj ${here ? "here" : ""}`}>
             <div className="item proj-i" onClick={() => toggle(p.dir)} title={home(p.dir)}>
-              <Icon.chev className={`fold ${isOpen(p.dir) ? "open" : ""}`} />
+              {isOpen(p.dir) ? <Icon.folderOpen /> : <Icon.folder />}
               <span className="ell">{p.name}</span>
               <span className="meta">{count > 0 ? count : ""}</span>
               <button className="row-x" title={`New thread in ${p.name}`} onClick={(e) => { e.stopPropagation(); setOpen({ ...open, [p.dir]: true }); void (here ? lathe.newThread() : lathe.openProject(p.dir, "new")); }}><Icon.plus /></button>
@@ -205,7 +205,7 @@ function Database({ c, a }: { c: Connection; a: SideActions }) {
   return (
     <>
       <div className={`item db ${c.status}`} title={c.error ?? c.label}>
-        <button className="db-h" onClick={() => setOpen(!open)}><Icon.chev className={`fold ${open ? "open" : ""}`} /><Icon.db /><span className="ell mono">{c.name}</span></button>
+        <button className="db-h" onClick={() => setOpen(!open)} aria-expanded={open}><Icon.db /><span className="ell mono">{c.name}</span><Icon.chev className={`fold ${open ? "open" : ""}`} /></button>
         <span className="meta">{c.status === "error" ? "error" : c.status === "connecting" ? "…" : c.kind}</span>
         <button className="row-x" title="Reconnect" onClick={() => lathe.refreshDb(c.id)}><Icon.refresh /></button>
         <button className="row-x" title="Remove" onClick={() => { void lathe.removeDb(c.id); toast(`Removed ${c.name}`); }}><Icon.x /></button>

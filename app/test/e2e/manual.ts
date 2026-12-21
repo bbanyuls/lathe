@@ -10,8 +10,8 @@ w.on("pageerror", (e: Error) => console.log("ERR", e.message));
 w.on("console", (m: any) => m.type() === "error" && console.log("CON", m.text()));
 let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
 const shot = (n: string) => w.screenshot({ path: `${SHOTS}/${n}.png` });
-try { await w.waitForFunction(() => document.querySelectorAll(".status .dot.green").length === 2, null, { timeout: 30000 }); }
-catch (e) { await shot("fail0"); console.log("KERNELS", await w.locator(".status").innerText(), await w.locator(".side").innerText()); await app.close(); throw e; }
+try { await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 30000 }); }
+catch (e) { await shot("fail0"); console.log("KERNELS", await w.locator(".side .kernel").allInnerTexts(), await w.locator(".side").innerText()); await app.close(); throw e; }
 ok("both kernels idle", true); await shot("m0");
 const run = async (mode: string, code: string) => {
   await w.click(`.composer .seg >> text="${mode}"`);

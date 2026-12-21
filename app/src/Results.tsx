@@ -5,7 +5,7 @@ import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
 import { Empty, LANG, Tag, fileUrl, home, lathe, num, toast } from "./ui";
 
-export type Tab = "plot" | "table" | "data" | "script";
+export type Tab = "plot" | "table" | "data" | "models" | "script";
 export type View = { kind: "table"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
 export type PlotItem = { p: string; step: Step };
 
@@ -208,5 +208,47 @@ export function ScriptView({ s }: { s: State }) {
         }}>Save .qmd</button>
       </div>
     </>
+  );
+}
+
+/* ---------------- models ---------------- */
+
+const LOWER_BETTER = new Set(["rmse", "mae", "mse", "aic", "bic", "loss", "logloss", "deviance", "mape"]);
+const ORDER = ["r2", "adj_r2", "accuracy", "f1", "auc", "rmse", "mae", "aic", "bic"];
+const LABEL: Record<string, string> = { r2: "R²", adj_r2: "Adj. R²", accuracy: "Accuracy", f1: "F1", auc: "AUC", rmse: "RMSE", mae: "MAE", aic: "AIC", bic: "BIC" };
+
+/** Every model the thread's steps logged with log_model(), side by side, best value per metric marked. */
+export function ModelsView({ s }: { s: State }) {
+  const models = s.items.flatMap((i) => (i.kind === "step" ? (s.steps[i.id].models ?? []).map((m) => ({ ...m, stepTitle: s.steps[i.id].title, n0: s.steps[i.id].n })) : []));
+  if (!models.length) return <Empty icon={<Icon.models />} title="No models yet" text="Ask to fit a few models and compare them. Each one the AI logs with log_model() shows up here, side by side, measured on the same test set." />;
+  const keys = [...new Set(models.flatMap((m) => Object.keys(m.metrics)))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
+  const best: Record<string, number> = {};
+  for (const k of keys) {
+    const vals = models.map((m) => m.metrics[k]).filter((v) => v != null);
+    best[k] = LOWER_BETTER.has(k) ? Math.min(...vals) : Math.max(...vals);
+  }
+  const main = keys[0];
+  const span = (() => { const v = models.map((m) => m.metrics[main] ?? 0); return { lo: Math.min(0, ...v), hi: Math.max(...v) }; })();
+  const fmt = (k: string, v: number | undefined) => v == null ? "–" : Math.abs(v) >= 1000 ? num(Math.round(v)) : ["r2", "adj_r2", "accuracy", "f1", "auc"].includes(k) ? v.toFixed(3) : v.toPrecision(3);
+  return (
+    <div className="model-board">
+      <p className="models-lead">{models.length} {models.length === 1 ? "model" : "models"}{models[0].target && <> predicting <code>{models[0].target}</code></>}. Best value in each column is marked; {LOWER_BETTER.has(main) ? "lower" : "higher"} {LABEL[main] ?? main} is better.</p>
+      <table className="mt">
+        <thead><tr><th>Model</th><th className="bar-h">{LABEL[main] ?? main}</th>{keys.slice(1).map((k) => <th key={k} className="num">{LABEL[k] ?? k}</th>)}<th className="num">n</th></tr></thead>
+        <tbody>
+          {models.map((m, i) => (
+            <tr key={i} onClick={() => document.getElementById(`step-${m.step}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} title={`Step ${m.n0}: ${m.stepTitle}\n${Object.entries(m.params).map(([k, v]) => `${k} = ${v}`).join("\n")}`}>
+              <td><div className="m-name"><Tag lang={m.lang} /><b>{m.name}</b></div><small className="dim">{m.params.model ?? m.task}</small></td>
+              <td><div className="bar-in">
+                <span className="mbar"><i style={{ width: `${Math.max(2, ((m.metrics[main] ?? 0) - span.lo) / ((span.hi - span.lo) || 1) * 100)}%` }} /></span>
+                <span className={`num ${m.metrics[main] === best[main] && models.length > 1 ? "best" : ""}`}>{fmt(main, m.metrics[main])}</span>
+              </div></td>
+              {keys.slice(1).map((k) => <td key={k} className={`num ${m.metrics[k] === best[k] && models.length > 1 ? "best" : ""}`}>{fmt(k, m.metrics[k])}</td>)}
+              <td className="num dim">{m.n != null ? num(m.n) : "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

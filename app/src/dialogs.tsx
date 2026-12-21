@@ -337,7 +337,7 @@ export function Palette({ s, close, a }: { s: State; close: () => void; a: Palet
     ...ws.connections.flatMap((c) => c.tables.map((t) => ({ group: "Databases", text: `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`, sub: t.rows != null ? `${num(t.rows)} rows` : `${t.columns.length} columns`, run: () => a.openDb(c.id, t.schema, t.name) }))),
     { group: "Data", text: "Add data files…", run: async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); } },
     { group: "Data", text: "Connect a database…", key: "⌘ ⇧ D", run: a.addDb },
-    { group: "Script", text: "Make a script from this thread", key: "⌘ 4", run: () => a.tab("script") },
+    { group: "Script", text: "Make a script from this thread", key: "⌘ 5", run: () => a.tab("script") },
     { group: "Script", text: "Rerun everything from scratch", sub: "fresh R and Python", run: () => { a.tab("script"); void lathe.check(); } },
     { group: "Projects", text: "New project…", key: "⌘ ⇧ N", run: a.newProject },
     { group: "Projects", text: "Open a folder…", key: "⌘ O", run: () => lathe.openProject() },

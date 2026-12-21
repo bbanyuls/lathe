@@ -12,6 +12,7 @@ import { toQuarto } from "./script.js";
 const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table"].map((t) => `mcp__lathe__${t}`);
 const kernelFor = (lang: StepLang): Lang => (lang === "r" ? "r" : "python");
 const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?)$/i;
+const NOT_DATA = new Set(["r-packages.json", "package.json", "package-lock.json", "tsconfig.json"]); // project files, not data
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + `\n… (${s.length - n} more characters)` : s);
 
 export type ThreadState = Omit<State, "workspace">;
@@ -147,7 +148,7 @@ export class Session {
     return ["", "data", "data/derived"].flatMap((sub) => {
       const dir = path.join(this.dir, sub);
       if (!existsSync(dir)) return [];
-      return readdirSync(dir).filter((f) => DATA_FILE.test(f)).map((f) => {
+      return readdirSync(dir).filter((f) => DATA_FILE.test(f) && !NOT_DATA.has(f)).map((f) => {
         const name = sub ? `${sub}/${f}` : f;
         return { name, size: statSync(path.join(this.dir, name)).size };
       });
