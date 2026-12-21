@@ -1,0 +1,86 @@
+// Numbers in an answer lead back to the step that printed them; the ones no step printed are marked.
+// First the matching rules on their own, then the real app with a saved answer (no AI call).
+import { APP, ELECTRON, MOD, S, SHOTS, _electron } from "../lib.ts";
+import { build } from "esbuild";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
+const P = S + "/lathe-trace", U = S + "/ud-trace";
+for (const d of [P, U]) rmSync(d, { recursive: true, force: true });
+mkdirSync(P); cpSync(APP + "/demo/gdp.csv", P + "/gdp.csv");
+
+const js = path.join(S, "trace.mjs");
+await build({ entryPoints: [APP + "/src/trace.ts"], outfile: js, bundle: true, format: "esm" });
+const { trace, evidence, proseOnly } = await import(pathToFileURL(js).href);
+const step = (n: number, stdout: string, more = {}) => ({ id: "s" + n, n, status: "done", stdout, made: [], models: [], ...more });
+const from = (stdout: string) => evidence([{ kind: "step", id: "s1" }], { s1: step(1, stdout) });
+const verdict = (text: string, stdout: string) => trace(text, from(stdout)).map((x: any) => (x.source ? "yes" : "no")).join();
+const cases: [string, string, string, string][] = [
+  ["rounds at the written precision", "It is 0.27.", "r2 0.2741", "yes"],
+  ["a near miss is not a match", "It is 0.29.", "r2 0.2741", "no"],
+  ["a share written as a percentage", "It rose 27.4%.", "0.2741", "yes"],
+  ["a fraction isn't scaled without a % sign", "It rose 27.4 points.", "0.2741", "no"],
+  ["thousands separators and signs", "It lost 5,168 rows, a change of 3.25.", "5168 rows, -3.2519", "yes,yes"],
+  ["millions", "About 1.4 million people.", "1384221", "yes"],
+  ["scientific notation", "The slope is 0.0012.", "1.2e-03", "yes"],
+  ["years, small counts and 95% are left alone", "In 1970, 5 countries had a 95% interval at p < 0.05.", "", ""],
+  ["both ends of a range", "Between 0.21 and 0.33 (0.21–0.33).", "0.2100 0.3300", "yes,yes,yes,yes"],
+  ["names and versions aren't numbers", "Use HC3, x12 and R 4.6.1.", "", ""],
+];
+for (const [name, text, out, want] of cases) ok(name, verdict(text, out) === want);
+ok("an earlier answer can't draw on a later step", evidence([], { s1: step(1, "42.5") }).length === 0);
+ok("a failed step is not evidence", evidence([{ kind: "step", id: "s1" }], { s1: step(1, "42.5", { status: "error" }) }).length === 0);
+ok("code and formulas are skipped in the paper's check", trace(proseOnly("`x = 44.4` and $a = 55.5$ but 66.6"), []).length === 1);
+
+const env = { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U };
+const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env });
+const w = await app.firstWindow();
+await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+const run = async (page: typeof w, mode: string, code: string) => {
+  const n = (await page.locator(".card").count()) + 1;
+  await page.click(".compose-tools"); await page.click(`.compose-menu >> text="${mode}"`);
+  await page.fill(".composer textarea", code); await page.keyboard.press(`${MOD}+Enter`);
+  await page.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 60000 });
+};
+await run(w, "SQL", "-- Median GDP per capita by year\nselect year, round(median(gdp), 1) as median_gdp\nfrom 'gdp.csv' group by year order by year");
+await run(w, "R", "# Growth and starting income\ng <- read.csv('gdp.csv')\na <- g[g$year == 1970, c('country', 'gdp')]; b <- g[g$year == 2003, c('country', 'gdp')]\nm <- merge(a, b, by = 'country')\nm$growth <- 100 * ((m$gdp.y / m$gdp.x)^(1/33) - 1)\nm$start <- log(m$gdp.x)\nfit <- lm(growth ~ start, m)\nlog_model('Growth on starting income', fit)\nsummary(m$growth)");
+for (let k = 0; k < 3; k++) await run(w, "Python", `# Later step ${k + 1}\n${k + 1}`);
+const st = await w.evaluate(() => (window as any).lathe.state());
+const model = Object.values(st.steps as Record<string, any>).find((x) => x.models?.length)!;
+const [, slope] = model.models[0].coefs;
+const mean = Number(model.stdout.trim().split("\n").at(-1).trim().split(/\s+/)[3]);
+await app.close();
+
+const dir = P + "/.lathe", file = `${dir}/threads/${JSON.parse(readFileSync(dir + "/project.json", "utf8")).active}/thread.json`;
+const saved = JSON.parse(readFileSync(file, "utf8"));
+saved.items.unshift({ kind: "you", text: "Do poorer countries catch up with richer ones?" });
+saved.items.push({ kind: "say", text: `Not clearly. Income per person grew **${mean.toFixed(1)}%** a year on average across ${model.models[0].n} countries. Starting out richer goes with ${slope.est < 0 ? "slower" : "faster"} growth: the slope is ${slope.est.toFixed(2)} (95% interval ${slope.lo.toFixed(2)} to ${slope.hi.toFixed(2)}).\n\nAt that rate the gap would halve in about 87.3 years.` });
+writeFileSync(file, JSON.stringify(saved));
+
+const again = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env });
+const p = await again.firstWindow();
+p.on("pageerror", (e: Error) => { bad++; console.log("ERR", e.message); });
+await p.setViewportSize({ width: 1440, height: 900 });
+await p.waitForSelector(".answer .nref");
+ok("five numbers traced, one not", (await p.locator(".nref:not(.lost)").count()) === 5 && (await p.locator(".nref.lost").allInnerTexts()).join() === "87.3");
+ok("the answer says which", (await p.locator(".traced").innerText()).includes("No step above printed 87.3"));
+await p.screenshot({ path: `${SHOTS}/trace-1-answer.png` });
+await p.locator(".nref:not(.lost)").first().click();
+await p.waitForSelector(".card.open mark");
+const marks = await p.locator("mark").allInnerTexts();
+ok("a click opens the step and marks every value that fits, mean and median: " + marks.join(", "), marks.length === 2 && marks.map(Number).includes(mean));
+await p.waitForTimeout(700);
+ok("the value is on screen", await p.locator("mark").first().evaluate((el) => { const r = el.getBoundingClientRect(); return r.top > 40 && r.bottom < innerHeight; }));
+await p.screenshot({ path: `${SHOTS}/trace-2-source.png` });
+await p.locator(".nref", { hasText: slope.est.toFixed(2) }).click();
+ok("a model's number opens the Models tab", await p.waitForSelector(".md").then(() => true, () => false));
+await p.locator(".traced button").click();
+ok("asking for the working drafts a question", (await p.inputValue(".composer textarea")).includes("87.3"));
+await p.fill(".composer textarea", "");
+await p.click('.tabs >> text="LaTeX"');
+ok("the paper warns about it too", (await p.locator(".paper-lost").innerText()).includes("87.3"));
+await p.waitForTimeout(400);
+await p.screenshot({ path: `${SHOTS}/trace-3-paper.png` });
+await again.close();
+console.log(bad, "failures"); process.exit(bad ? 1 : 0);

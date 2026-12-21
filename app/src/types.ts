@@ -42,6 +42,9 @@ export type Model = {
   robust?: string | null; // the kind of robust standard errors, e.g. "HC3", when it has them
 };
 
+/** A table summary the AI read with look_at_table, and how many items the thread had then. */
+export type Look = { name: string; text: string; at: number };
+
 export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
 export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "step"; id: string } | { kind: "error"; text: string };
@@ -136,6 +139,7 @@ export type State = {
   project: { name: string; dir: string; files: { name: string; size: number }[] };
   items: Item[];
   steps: Record<string, Step>;
+  looks?: Look[];
   tables: Record<string, Table>;
   kernels: Record<"r" | "python", { status: string; version: string; packages: string[]; parquet?: boolean; missing?: string[]; problem?: string | null }>;
   agent: { status: "idle" | "working"; account: string; error: string | null; turns: number };
