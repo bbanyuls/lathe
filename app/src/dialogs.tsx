@@ -319,7 +319,7 @@ export function Lightbox({ src, close }: { src: string; close: () => void }) {
 export type PaletteActions = {
   mode: (m: "ai" | "sql" | "r" | "python") => void; tab: (t: "plot" | "table" | "data" | "script") => void;
   settings: (x?: SettingsSection) => void; addDb: () => void; newProject: () => void; openDb: (conn: string, schema: string, table: string) => void; openTable: (n: string) => void;
-  toggleSide: () => void; toggleResults: () => void; flipMode: () => void; env: (l: "python" | "r") => void;
+  toggleSide: () => void; toggleResults: () => void; flipMode: () => void; env: (l: "python" | "r") => void; home: () => void;
 };
 
 export function Palette({ s, close, a }: { s: State; close: () => void; a: PaletteActions }) {
@@ -332,6 +332,7 @@ export function Palette({ s, close, a }: { s: State; close: () => void; a: Palet
     { group: "Write", text: "Run SQL yourself", run: () => a.mode("sql") },
     { group: "Write", text: "Run R yourself", run: () => a.mode("r") },
     { group: "Write", text: "Run Python yourself", run: () => a.mode("python") },
+    { group: "Threads", text: "Project overview", sub: "every thread, model and table", key: "⌘ ⇧ H", run: a.home },
     { group: "Threads", text: "New thread", key: "⌘ N", run: () => lathe.newThread() },
     ...ws.threads.filter((t) => t.id !== ws.active).map((t) => ({ group: "Threads", text: t.title, sub: `${t.steps} steps`, run: () => lathe.openThread(t.id) })),
     ...Object.values(s.tables).map((t) => ({ group: "Tables", text: t.name, sub: `${num(t.rows)} × ${t.cols}`, run: () => a.openTable(t.name) })),

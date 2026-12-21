@@ -1,0 +1,65 @@
+// The project overview: every thread as a card with its newest plot, every model with its checks, and the data
+// with where each saved table came from. Opening a card goes to that thread.
+import { APP, ELECTRON, MOD, S, SHOTS, _electron } from "../lib.ts";
+import { rmSync, mkdirSync, cpSync } from "node:fs";
+const M = S + "/lathe-home";
+rmSync(M, { recursive: true, force: true }); rmSync(S + "/ud-home", { recursive: true, force: true }); mkdirSync(M);
+cpSync(APP + "/demo/gdp.csv", M + "/gdp.csv");
+const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env: { ...process.env, LATHE_PROJECT: M, LATHE_USER_DATA: S + "/ud-home" } });
+const w = await app.firstWindow();
+await w.setViewportSize({ width: 1440, height: 900 });
+w.on("pageerror", (e: Error) => console.log("ERR", e.message));
+let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
+const shot = (n: string) => w.screenshot({ path: `${SHOTS}/home-${n}.png` });
+const idle = () => w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await idle();
+const run = async (mode: string, code: string) => {
+  const n = (await w.locator(".card").count()) + 1;
+  await w.click(`.composer .seg >> text="${mode}"`);
+  await w.fill(".composer textarea", code);
+  await w.keyboard.press(`${MOD}+Enter`);
+  await w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 60000 });
+};
+
+// Thread 1: a growth table, a plot, a model. The table is saved to the project.
+await run("Python", "# Growth by country\npanel = pd.read_csv('gdp.csv')\ngrowth = panel.sort_values('year').groupby('country').gdp.agg(['first', 'last']).reset_index()\ngrowth['g'] = 100 * ((growth['last'] / growth['first']) ** (1 / 33) - 1)\ngrowth['start'] = __import__('numpy').log(growth['first'])");
+await run("Python", "# Catch-up plot\nimport matplotlib.pyplot as plt\nplt.scatter(growth.start, growth.g, s=12)\nplt.xlabel('log GDP 1970'); plt.ylabel('growth, % a year')\nplt.show()");
+await run("R", "# Catch-up regression\nlog_model('catch-up', lm(g ~ start, growth))");
+const saved = await w.evaluate(() => (window as any).lathe.saveTable("growth"));
+ok("growth saved to the project: " + saved.file, !!saved.file);
+
+// Thread 2: another model.
+await w.keyboard.press(`${MOD}+n`);
+await w.waitForFunction(() => document.querySelectorAll(".card").length === 0);
+await idle();
+await run("R", "# Mean only\nd <- read.csv('gdp.csv')\nlog_model('mean only', lm(gdp ~ 1, d))");
+await w.waitForTimeout(400);
+
+await w.click(".overview-i");
+await w.waitForSelector(".h-card");
+await w.waitForFunction(() => document.querySelectorAll(".h-card").length === 2);
+ok("two thread cards", true);
+ok("breadcrumb says Overview", (await w.locator(".crumb-now").innerText()) === "Overview");
+ok("results panel hidden", (await w.locator(".results").count()) === 0);
+await w.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>(".h-plot img")].some((i) => i.complete && i.naturalWidth > 0), null, { timeout: 5000 });
+ok("the plot thread shows its plot", true);
+const cards = await w.locator(".h-card").allInnerTexts();
+ok("cards count steps and models: " + cards.map((c) => c.replace(/\n/g, " | ")).join(" // "), cards.some((c) => c.includes("Growth by country") && c.includes("3 steps") && c.includes("1 model")));
+ok("models from both threads listed", (await w.locator(".h-models tbody tr").count()) === 2);
+const mrows = await w.locator(".h-models tbody tr").allInnerTexts();
+ok("each model shows its score and checks: " + mrows.map((r) => r.replace(/\s+/g, " ")).join(" / "), mrows.every((r) => /R²|AIC/.test(r)) && mrows.some((r) => /to check|fine/.test(r)));
+const rows = await w.locator(".h-row").allInnerTexts();
+ok("data lists the file and the saved table with its thread: " + rows.map((r) => r.replace(/\s+/g, " ")).join(" / "), rows.some((r) => r.includes("gdp.csv")) && rows.some((r) => r.includes("growth") && r.includes("Growth by country")));
+await shot("1");
+
+await w.locator(".h-card", { hasText: "Growth by country" }).click();
+await w.waitForFunction(() => document.querySelectorAll(".card").length === 3, null, { timeout: 10000 }).catch(() => {});
+ok("opening a card goes to that thread", (await w.locator(".h-card").count()) === 0 && (await w.locator(".card").count()) === 3);
+const shows = (n: number) => w.waitForFunction((n) => document.querySelectorAll(".home").length === n, n, { timeout: 3000 }).then(() => true, () => false);
+await w.keyboard.press(`${MOD}+Shift+h`);
+ok("⌘⇧H opens the overview", await shows(1));
+await w.keyboard.press(`${MOD}+Shift+h`);
+ok("and closes it", await shows(0));
+
+console.log(bad, "failures"); await app.close();
+process.exit(bad ? 1 : 0);

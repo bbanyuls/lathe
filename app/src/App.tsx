@@ -4,6 +4,7 @@ import { applyTheme, plotTheme } from "./theme";
 import { Icon } from "./icons";
 import { Dot, IS_MAC, Kbd, Menu, Toasts, ago, fileUrl, home, keys, lathe, modKey, toast, useLocal } from "./ui";
 import { Sidebar } from "./Sidebar";
+import { ProjectHome } from "./ProjectHome";
 import { EnvDialog } from "./Environment";
 import { Composer, Thread, type Mode } from "./Thread";
 import { DataView, ModelsView, Plots, ScriptView, TableView, type PlotItem, type Tab, type View } from "./Results";
@@ -34,6 +35,7 @@ export function App() {
   const [mode, setMode] = useState<Mode>("ai");
   const [draft, setDraft] = useState("");
   const [drop, setDrop] = useState(false);
+  const [homeOn, setHome] = useState(false); // the project overview, in place of the thread and its results
   const [side, setSide] = useLocal("lathe.side", { show: true, w: 248 });
   const [res, setRes] = useLocal("lathe.results", { show: true, w: 540 });
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -57,12 +59,12 @@ export function App() {
 
   // A new thread or project starts with a clean results panel.
   const threadKey = s ? `${s.project.dir}#${s.workspace.active}` : "";
-  useEffect(() => { setView(null); setPlot(null); setDraft(""); setMode("ai"); setTimeout(() => composer.current?.focus(), 50); }, [threadKey]);
+  useEffect(() => { setHome(false); setView(null); setPlot(null); setDraft(""); setMode("ai"); setTimeout(() => composer.current?.focus(), 50); }, [threadKey]);
 
   const openEnv = (l: "python" | "r") => { setEnvLang(l); setDialog("env"); };
   const openSettings = (x?: string) => { if (x) setSection(x as SettingsSection); setDialog("settings"); };
-  const openTable = (name: string) => { setView({ kind: "table", name }); setTab("table"); setRes((r) => ({ ...r, show: true })); };
-  const openDb = (conn: string, schema: string, table: string) => { setView({ kind: "db", conn, schema, table }); setTab("table"); setRes((r) => ({ ...r, show: true })); };
+  const openTable = (name: string) => { setHome(false); setView({ kind: "table", name }); setTab("table"); setRes((r) => ({ ...r, show: true })); };
+  const openDb = (conn: string, schema: string, table: string) => { setHome(false); setView({ kind: "db", conn, schema, table }); setTab("table"); setRes((r) => ({ ...r, show: true })); };
   const edit = (lang: StepLang, code: string) => { setMode(lang); setDraft(code); setTimeout(() => composer.current?.focus()); };
   const flipMode = () => s && lathe.settings({ appearance: document.documentElement.dataset.mode === "dark" ? "light" : "dark" });
 
@@ -74,13 +76,14 @@ export function App() {
       else if (m && e.shiftKey && k === "n") { e.preventDefault(); setDialog("project"); }
       else if (m && e.shiftKey && k === "d") { e.preventDefault(); setDialog("db"); }
       else if (m && e.shiftKey && k === "l") { e.preventDefault(); flipMode(); }
+      else if (m && e.shiftKey && k === "h") { e.preventDefault(); setHome((h) => !h); }
       else if (m && k === "n") { e.preventDefault(); void lathe.newThread(); }
       else if (m && k === "o") { e.preventDefault(); void lathe.openProject(); }
       else if (m && k === ",") { e.preventDefault(); openSettings(); }
       else if (m && k === "b") { e.preventDefault(); setSide((x) => ({ ...x, show: !x.show })); }
       else if (m && k === "j") { e.preventDefault(); setRes((x) => ({ ...x, show: !x.show })); }
       else if (m && k === "l") { e.preventDefault(); setMode("ai"); composer.current?.focus(); }
-      else if (m && ["1", "2", "3", "4", "5"].includes(k)) { e.preventDefault(); setTab(TABS[+k - 1][0]); setRes((x) => ({ ...x, show: true })); }
+      else if (m && ["1", "2", "3", "4", "5"].includes(k)) { e.preventDefault(); setHome(false); setTab(TABS[+k - 1][0]); setRes((x) => ({ ...x, show: true })); }
       else if (e.key === "Escape") {
         if (zoom) setZoom(null);
         else if (dialog) setDialog(null);
@@ -120,7 +123,7 @@ export function App() {
     addEventListener("pointermove", move); addEventListener("pointerup", up);
     document.body.classList.add("resizing");
   };
-  const cols = [side.show ? `${side.w}px` : "", "minmax(420px, 1fr)", res.show ? `${res.w}px` : ""].filter(Boolean).join(" ");
+  const cols = [side.show ? `${side.w}px` : "", "minmax(420px, 1fr)", res.show && !homeOn ? `${res.w}px` : ""].filter(Boolean).join(" ");
 
   return (
     <div className="app"
@@ -153,7 +156,7 @@ export function App() {
           </>
         )}</Menu>
         <span className="sep">/</span>
-        <ThreadTitle id={s.workspace.active} title={thread?.title ?? "New thread"} />
+        {homeOn ? <span className="crumb-now">Overview</span> : <ThreadTitle id={s.workspace.active} title={thread?.title ?? "New thread"} />}
         <span className="grow" />
         <button className="search-pill" onClick={() => setDialog("palette")}><Icon.search /><span>Search or run a command</span><Kbd k="⌘ K" /></button>
         <button className="icon-b" title={keys("Switch light and dark  ⌘⇧L")} onClick={flipMode}>{document.documentElement.dataset.mode === "dark" ? <Icon.sun /> : <Icon.moon />}</button>
@@ -164,15 +167,17 @@ export function App() {
       <div className="body" style={{ gridTemplateColumns: cols }}>
         {side.show && (
           <div className="pane-wrap">
-            <Sidebar s={s} a={{ openTable, openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings }} />
+            <Sidebar s={s} a={{ openTable, openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, home: homeOn, showHome: setHome }} />
             <div className="handle r" onPointerDown={drag("side")} onDoubleClick={() => setSide({ ...side, w: 248 })} />
           </div>
         )}
-        <main className="thread">
+        {homeOn ? (
+          <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} /></main>
+        ) : <main className="thread">
           <Thread s={s} a={{ showPlot: (p) => { setPlot(p); setTab("plot"); setRes((r) => ({ ...r, show: true })); }, showTable: openTable, edit, addDb: () => setDialog("db") }} />
           <Composer s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
-        </main>
-        {res.show && (
+        </main>}
+        {res.show && !homeOn && (
           <section className="results pane-wrap">
             <div className="handle l" onPointerDown={drag("res")} onDoubleClick={() => setRes({ ...res, w: 540 })} />
             <div className="tabs">
@@ -216,9 +221,9 @@ export function App() {
       {dialog === "env" && <EnvDialog s={s} lang={envLang} setLang={setEnvLang} close={() => setDialog(null)} />}
       {dialog === "project" && <NewProject close={() => setDialog(null)} />}
       {dialog === "palette" && <Palette s={s} close={() => setDialog(null)} a={{
-        mode: (m) => { setMode(m); setTimeout(() => composer.current?.focus()); }, tab: (t) => { setTab(t); setRes((r) => ({ ...r, show: true })); },
+        mode: (m) => { setMode(m); setTimeout(() => composer.current?.focus()); }, tab: (t) => { setHome(false); setTab(t); setRes((r) => ({ ...r, show: true })); },
         settings: openSettings, addDb: () => setDialog("db"), newProject: () => setDialog("project"), openDb, openTable, env: openEnv,
-        toggleSide: () => setSide((x) => ({ ...x, show: !x.show })), toggleResults: () => setRes((x) => ({ ...x, show: !x.show })), flipMode,
+        toggleSide: () => setSide((x) => ({ ...x, show: !x.show })), toggleResults: () => setRes((x) => ({ ...x, show: !x.show })), flipMode, home: () => setHome(true),
       }} />}
       {zoom && <Lightbox src={fileUrl(zoom)} close={() => setZoom(null)} />}
       <Toasts />

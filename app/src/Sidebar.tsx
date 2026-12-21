@@ -10,6 +10,7 @@ export type SideActions = {
   newProject: () => void;
   env: (lang: "r" | "python") => void;
   settings: (section?: string) => void;
+  home: boolean; showHome: (on: boolean) => void;
 };
 
 export function Sidebar({ s, a }: { s: State; a: SideActions }) {
@@ -31,7 +32,7 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
           <button className="icon-b" title={keys("Open a folder as a project  ⌘O")} onClick={() => lathe.openProject()}><Icon.folder /></button>
           <button className="icon-b" title={keys("New project  ⌘⇧N")} onClick={a.newProject}><Icon.plus /></button>
         </span>)}
-        {!fold.projects && <Projects s={s} />}
+        {!fold.projects && <Projects s={s} a={a} />}
 
         {sec("data", "Data", <button className="icon-b" title="Add data files or a database file" onClick={async () => {
           const r = await lathe.addFiles();
@@ -116,7 +117,7 @@ function Saved({ s }: { s: State }) {
 }
 
 /** Every project you have opened, in a fixed order, each with its threads. Only the open project runs anything. */
-function Projects({ s }: { s: State }) {
+function Projects({ s, a }: { s: State; a: SideActions }) {
   const ws = s.workspace;
   const [open, setOpen] = useLocal<Record<string, boolean>>("lathe.projects.open", {});
   const [threads, setThreads] = useState<Record<string, ThreadMeta[]>>({});
@@ -142,7 +143,7 @@ function Projects({ s }: { s: State }) {
               <button className="row-x" title={`New thread in ${p.name}`} onClick={(e) => { e.stopPropagation(); setOpen({ ...open, [p.dir]: true }); void (here ? lathe.newThread() : lathe.openProject(p.dir, "new")); }}><Icon.plus /></button>
               {!here && <button className="row-x" title="Remove from this list (the folder stays)" onClick={(e) => { e.stopPropagation(); void lathe.forgetProject(p.dir); }}><Icon.x /></button>}
             </div>
-            {isOpen(p.dir) && (here ? <Threads s={s} /> : <OtherThreads dir={p.dir} list={threads[p.dir]} />)}
+            {isOpen(p.dir) && (here ? <Threads s={s} a={a} /> : <OtherThreads dir={p.dir} list={threads[p.dir]} />)}
           </div>
         );
       })}
@@ -166,7 +167,7 @@ function OtherThreads({ dir, list }: { dir: string; list?: ThreadMeta[] }) {
   );
 }
 
-function Threads({ s }: { s: State }) {
+function Threads({ s, a }: { s: State; a: SideActions }) {
   const ws = s.workspace;
   const [editing, setEditing] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -175,8 +176,9 @@ function Threads({ s }: { s: State }) {
   const list = showAll ? shown : shown.slice(0, 8);
   return (
     <>
+      {shown.length > 1 && <button className={`item t-sub overview-i ${a.home ? "on" : ""}`} onClick={() => a.showHome(true)}><Icon.grid />Overview</button>}
       {list.map((t) => (
-        <div key={t.id} className={`item t-sub thread-i ${t.id === ws.active ? "on" : ""}`} onClick={() => t.id !== ws.active && lathe.openThread(t.id)} onDoubleClick={() => setEditing(t.id)} title={t.title}>
+        <div key={t.id} className={`item t-sub thread-i ${t.id === ws.active && !a.home ? "on" : ""}`} onClick={() => { a.showHome(false); if (t.id !== ws.active) void lathe.openThread(t.id); }} onDoubleClick={() => setEditing(t.id)} title={t.title}>
           {t.status === "working" || t.status === "waiting" ? <Dot status={t.status} /> : <span className={`tdot ${t.live ? "live" : ""}`} />}
           {editing === t.id
             ? <input className="rename" autoFocus defaultValue={t.title} onClick={(e) => e.stopPropagation()}
