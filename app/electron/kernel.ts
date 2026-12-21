@@ -12,7 +12,7 @@ export type TableInfo = {
   rows: number;
   cols: number;
   columns: { name: string; type: string }[];
-  diff?: { rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
+  diff?: import("../src/types.js").Diff;
 };
 
 export type RunReply = { ok: boolean; stdout: string; error: string | null; plots: string[]; tables: TableInfo[]; ms: number; models?: import("../src/types.js").Model[] };

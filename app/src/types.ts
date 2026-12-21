@@ -41,7 +41,7 @@ export type Model = {
   coefs?: Coef[] | null; resid?: Residuals | null; k?: number | null; // k: parameters estimated
 };
 
-export type Diff = { rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
+export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
 export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "step"; id: string } | { kind: "error"; text: string };
 

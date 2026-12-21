@@ -127,11 +127,7 @@ function Card({ step, open, a, stale }: { step: Step; open: boolean; a: ThreadAc
       {step.status === "error" && <InstallMissing step={step} />}
       {(step.made.length > 0 || step.plots.length > 0) && (
         <div className="result">
-          {step.made.map((t) => (
-            <button key={t.name} className="made" onClick={() => a.showTable(t.name)}>
-              <Icon.table /><code>{t.name}</code><span>{t.diff ? diffText(t) : `${num(t.rows)} × ${t.cols}`}</span>
-            </button>
-          ))}
+          {step.made.map((t) => <TableResult key={t.name} table={t} show={a.showTable} />)}
           <span className="grow" />
           {step.plots.map((p, i) => <button key={p} className="made plotb" onClick={() => a.showPlot(p)}><Icon.plot />Plot{step.plots.length > 1 ? ` ${i + 1}` : ""}</button>)}
         </div>
@@ -160,13 +156,35 @@ function InstallMissing({ step }: { step: Step }) {
   );
 }
 
-function diffText(t: Step["made"][number]) {
-  const d = t.diff!;
-  const parts = [];
-  if (d.rows_before !== d.rows_after) parts.push(`${num(d.rows_before)} → ${num(d.rows_after)} rows`);
-  if (d.added_columns.length) parts.push(`+${d.added_columns.join(", +")}`);
-  if (d.removed_columns.length) parts.push(`−${d.removed_columns.join(", −")}`);
-  return parts.join(" · ") || "values changed";
+function TableResult({ table, show }: { table: Step["made"][number]; show: ThreadActions["showTable"] }) {
+  const { name, rows, cols, diff: d } = table;
+  const before = d && (d.cols_before ?? cols - d.added_columns.length + d.removed_columns.length);
+  const names = d ? [...d.added_columns.map(c => "+" + c), ...d.removed_columns.map(c => "−" + c)] : [];
+  const delta = (n: number) => n ? (n > 0 ? "+" : "−") + num(Math.abs(n)) : "—";
+  return (
+    <div className="table-result">
+      <button className="made" title="Open current table" onClick={() => show(name)}>
+        <Icon.table /><code>{name}</code><span>{num(rows)} × {num(cols)}</span>
+      </button>
+      {d && before !== null && (
+        <details className="comparison" onToggle={(e) => { if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: "nearest" }); }}>
+          <summary>Compare{rows !== d.rows_before && ` · ${delta(rows - d.rows_before)} rows`}
+            {names.length > 0 && ` · ${names.slice(0, 2).join(", ")}${names.length > 2 ? " …" : ""}`}
+          </summary>
+          <table aria-label={`Changes to ${name}`}>
+            <thead><tr><th></th><th>Before</th><th>After</th><th>Change</th></tr></thead>
+            <tbody>
+              <tr><th>Rows</th><td>{num(d.rows_before)}</td><td>{num(rows)}</td><td>{delta(rows - d.rows_before)}</td></tr>
+              <tr><th>Columns</th><td>{num(before)}</td><td>{num(cols)}</td><td>{delta(cols - before)}</td></tr>
+            </tbody>
+          </table>
+          {d.added_columns.length > 0 && <div><b>Added</b> <code>{d.added_columns.join(", ")}</code></div>}
+          {d.removed_columns.length > 0 && <div><b>Removed</b> <code>{d.removed_columns.join(", ")}</code></div>}
+          {!d.added_columns.length && !d.removed_columns.length && <div>Same column names</div>}
+        </details>
+      )}
+    </div>
+  );
 }
 
 function Proposal({ step }: { step: Step }) {

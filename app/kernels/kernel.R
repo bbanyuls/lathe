@@ -43,7 +43,7 @@ changed_tables <- function() {
     old <- if (exists(name, envir = seen, inherits = FALSE)) get(name, envir = seen) else NULL
     if (!is.null(old) && identical(old, df)) next
     diff <- NULL
-    if (!is.null(old)) diff <- list(rows_before = nrow(old), rows_after = nrow(df),
+    if (!is.null(old)) diff <- list(cols_before = ncol(old), rows_before = nrow(old), rows_after = nrow(df),
       added_columns = I(setdiff(names(df), names(old))), removed_columns = I(setdiff(names(old), names(df))))
     assign(name, df, envir = seen)
     out[[length(out) + 1]] <- c(describe(name, df), list(diff = diff))

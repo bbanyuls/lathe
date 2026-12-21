@@ -61,5 +61,12 @@ ok("a balanced panel is named as one: " + (await w.locator(".col-p .uniq").first
 ok("whole-number years get one bar per year", (await w.locator(".col-p", { hasText: "year" }).locator("rect.hbar").count()) === 33);
 await shot("4-panel-columns");
 
+await run("Python", "# Keep a small sample\npanel = panel.head(5).rename(columns={'gdp':'income'})");
+const comparison = w.locator(".card").last().locator(".comparison");
+await comparison.locator("summary").click({ timeout: 5000 });
+ok("compares row totals", (await comparison.locator("tbody tr").first().locator("td").nth(1).innerText()) === "5");
+ok("shows both sides of a rename", /Added\s+income\s+Removed\s+gdp/.test(await comparison.innerText()));
+await comparison.scrollIntoViewIfNeeded();
+await shot("5-compare");
 await app.close();
 if (bad) { console.log(`${bad} failed`); process.exit(1); }
