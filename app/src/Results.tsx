@@ -244,6 +244,7 @@ export function PaperView({ s }: { s: State }) {
     return () => { current = false; };
   }, [source, p.pdf, s.project.dir, s.workspace.active, s.items.length, keptCount, s.restored?.saved]);
   const building = p.status === "building";
+  useEffect(() => { if (building) setSource(false); }, [building]);
   const stale = !!p.pdf && p.key !== paperKey(s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : [])).filter((x) => x.kept && x.status === "done"), s.items);
   if (!keptCount && !p.pdf) return <Empty icon={<Icon.doc />} title="Your paper will appear here"
     text="Ask Lathe to analyse your data. Once a step runs, you can build a paper from the results, figures and code." />;

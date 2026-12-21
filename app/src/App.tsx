@@ -84,6 +84,7 @@ export function App() {
   };
   const openEnv = (l: "python" | "r") => { setEnvLang(l); setDialog("env"); };
   const openSettings = (x?: string) => { if (x) setSection(x as SettingsSection); setDialog("settings"); };
+  const openPaper = () => { setTab("paper"); setRes(r => ({ ...r, show: true })); };
   const openTable = (name: string) => { setHome(false); setView({ kind: "table", name }); setTab("table"); setRes((r) => ({ ...r, show: true })); };
   const openDb = (conn: string, schema: string, table: string) => { setHome(false); setView({ kind: "db", conn, schema, table }); setTab("table"); setRes((r) => ({ ...r, show: true })); };
   const edit = (lang: StepLang, code: string) => { setMode(lang); setDraft(code); setTimeout(() => composer.current?.focus()); };
@@ -133,6 +134,11 @@ export function App() {
       setTab(t => t === "paper" ? t : "plot");
     }
   }, [lastPlot, activeThread, plots]);
+
+  const building = s?.paper.status === "building";
+  useEffect(() => {
+    if (building) { setTab("paper"); setRes(r => ({ ...r, show: true })); }
+  }, [building, threadKey]);
 
   if (!s) return <div className="app" />;
   const thread = s.workspace.threads.find((t) => t.id === s.workspace.active);
@@ -198,10 +204,10 @@ export function App() {
           <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} /></main>
         ) : <main className="thread">
           <Thread key={threadKey} s={s} a={{
-            suggest, showPlot: p => { setPlot(p); setTab("plot"); setRes(r => ({ ...r, show: true })); },
+            suggest, paper: openPaper, showPlot: p => { setPlot(p); setTab("plot"); setRes(r => ({ ...r, show: true })); },
             showTable: openTable, edit, addDb: () => setDialog("db"),
           }} />
-          <Composer paper={() => { setTab("paper"); setRes(r => ({ ...r, show: true })); }} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
+          <Composer paper={openPaper} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
         </main>}
         {res.show && !homeOn && (
           <section className="results pane-wrap">

@@ -71,7 +71,11 @@ const handle = (name: string, fn: (...args: any[]) => unknown) => ipcMain.handle
 handle("titleBar", (o: { color: string; symbolColor: string }) => { if (!IS_MAC) win?.setTitleBarOverlay({ ...o, height: 44 }); });
 
 handle("state", () => ({ ...thread().state, workspace: need().workspace() }));
-handle("ask", (text: string) => thread().ask(text));
+handle("ask", (text: string) => {
+  const owner = need();
+  const id = owner.workspace().active;
+  return owner.active.ask(text, () => owner.workspace().threads.find(t => t.id === id)?.title || "Analysis");
+});
 handle("stop", () => thread().stop());
 handle("decide", (id: string, choice: "run" | "skip", code?: string) => thread().decide(id, choice, code));
 handle("runCode", (lang, code: string, saveAs?: string, title?: string) => thread().runCode(lang, code, saveAs, title));

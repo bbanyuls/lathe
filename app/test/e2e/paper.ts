@@ -81,5 +81,20 @@ ok("returns from source to the typeset paper", true);
 await w.click('.tabs button:has-text("Models")');
 await w.waitForTimeout(350);
 await shot("paper-3-models");
+// The local shortcut builds a separate snapshot without asking a model or replaying code.
+const before = await w.evaluate(() => (window as any).lathe.state());
+await w.fill(".composer textarea", "/pa");
+await w.click(".slash-paper", { timeout: 5000 });
+await w.keyboard.press("Enter");
+await w.waitForSelector(".pdf-pages canvas", { timeout: 30000 });
+const after = await w.evaluate(() => (window as any).lathe.state());
+ok("chat opens a new PDF and preserves the earlier build", after.paper.pdf !== before.paper.pdf &&
+  existsSync(after.paper.pdf) && readFileSync(before.paper.tex, "utf8") === tex);
+ok("shortcut skips AI and step execution", after.agent.turns === before.agent.turns &&
+  JSON.stringify(after.steps) === JSON.stringify(before.steps) && after.items.length === before.items.length);
+await w.click('.tabs >> text="Data"');
+await w.click(".thread-paper");
+await w.waitForSelector(".pdf-pages canvas", { timeout: 10000 });
+ok("thread links back to the built paper", true);
 await app.close();
 if (bad) { console.log(`${bad} failed`); process.exit(1); }

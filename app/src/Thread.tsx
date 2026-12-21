@@ -8,7 +8,7 @@ import { LANG, MODELS, Tag, Menu, fileUrl, keys, lathe, modKey, num, toast } fro
 import { staleSteps } from "./stale";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { suggest: (text: string) => void; showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
+export type ThreadActions = { paper: () => void; suggest: (text: string) => void; showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -22,7 +22,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const statuses = s.items.map((i) => (i.kind === "step" ? s.steps[i.id].status : "")).join();
   useEffect(() => {
     if (following.current || s.items.at(-1)?.kind === "you") latest();
-  }, [s.items.length, s.agent.status, statuses]);
+  }, [s.items.length, s.agent.status, statuses, s.paper.status]);
   if (s.items.length === 0) return <Welcome s={s} a={a} />;
   const saved = s.restored && new Date(s.restored.saved).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const lastSteps = new Set(s.items.filter((i) => i.kind === "step").slice(-3).map((i) => (i as { id: string }).id));
@@ -57,6 +57,12 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
         {s.agent.status === "working" && !waiting && (
           <div className="working"><span className="pulse" /><span className="shimmer">Working</span><button className="ghost-b" onClick={() => lathe.stop()}>Stop <kbd>esc</kbd></button></div>
         )}
+        {s.paper.status !== "idle" && <button className="thread-paper" onClick={a.paper}>
+          {s.paper.status === "building" ? <span className="spin" /> : <Icon.doc />}
+          <span className="ell">{s.paper.status === "building" ? "Preparing your paper…" :
+            s.paper.status === "failed" ? "Paper build failed" : s.paper.pdf?.split(/[\\/]/).pop()}</span>
+          <b>{s.paper.status === "failed" ? "View details" : "View paper"} ↗</b>
+        </button>}
         {stale.size > 0 && !busy && (
           <div className="stale-bar" role="status">
             <span><b>{stale.size} {stale.size === 1 ? "step is" : "steps are"} out of date.</b> Something above {stale.size === 1 ? "it" : "them"} changed after {stale.size === 1 ? "it" : "they"} ran.</span>
@@ -270,6 +276,13 @@ export function Composer({ s, paper, mode, setMode, draft, setDraft, inputRef }:
   const send = () => {
     const t = draft.trim();
     if (!t) return;
+    if (mode === "ai" && t === "/paper") {
+      if (s.paper.status === "building") { paper(); return; }
+      if (!Object.values(s.steps).some(step => step.kept && step.status === "done")) {
+        toast("Run and keep an analysis step before building a paper");
+        return;
+      }
+    }
     if (mode === "ai") { if (working) return; void lathe.ask(t); } else { void lathe.runCode(mode, t); setMode("ai"); }
     setDraft("");
   };
@@ -280,6 +293,10 @@ export function Composer({ s, paper, mode, setMode, draft, setDraft, inputRef }:
   return (
     <div className="composer-wrap">
       <div className={`composer ${mode !== "ai" ? "code-mode" : ""}`}>
+        {mode === "ai" && draft.startsWith("/") && "/paper".startsWith(draft) &&
+          <button className="slash-paper" onClick={() => { setDraft("/paper"); inputRef.current?.focus(); }}>
+            <Icon.doc /><b>/paper</b> Build a PDF from the current results
+          </button>}
         <textarea ref={inputRef} value={draft} placeholder={placeholder} spellCheck={mode === "ai"} rows={mode === "ai" ? 1 : 3}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {

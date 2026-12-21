@@ -904,3 +904,9 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .pdf-controls button[title="Fit width"] { font-size: 12px; }
 .pdf-controls button:disabled { opacity: .35; }
 .pdf-controls button:hover { background: var(--raised2); }
+.slash-paper { display:flex; align-items:center; gap:9px; color:var(--text2); padding:9px; margin-bottom:10px; background:var(--raised2); width:100%; border-radius:8px; font-size:12px; }
+.slash-paper b { color:var(--text); font-family:var(--mono); }
+.thread-paper { display:flex; align-items:center; gap:9px; padding:12px 14px; background:var(--raised); border:1px solid var(--line2); border-radius:12px; font-size:12.5px; }
+.thread-paper:hover { border-color:var(--accent); }
+.thread-paper b { margin-left:auto; color:var(--accent); white-space:nowrap; font-size:12px; font-weight:500; }
+.thread-paper svg { flex:none; color:var(--text2); }

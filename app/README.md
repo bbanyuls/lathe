@@ -62,3 +62,5 @@ In the LaTeX tab, choose **Save LaTeX** to create a fresh folder under `paper/` 
 Figures appear with their analysis steps. **Ask about this** drafts a question about a specific figure. **Quote** adds selected text or an entire answer to your draft.
 
 Choose **Paper** in the composer or press ⌘6 (Ctrl+6 on Windows). Choose **Build PDF** once to compile the kept steps. The viewer opens the full paper with page navigation, zoom and a fit-width control. **Source** shows the generated LaTeX. New chat messages and changed steps can make the PDF stale. Rebuild when you want to include them.
+
+You can also ask “Write up these results as a PDF.” Lathe can queue the paper after the final answer so the findings appear in the document. For a direct local build, send `/paper` in chat. This shortcut uses no AI call. Both chat paths compile the current results and existing figures in a fresh `paper/draft-…/` folder without rerunning analysis steps. After reopening a saved thread, rerun the kept steps first if you need small tables in the report. Select **View paper** in the thread to return to the latest build.
