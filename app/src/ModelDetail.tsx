@@ -2,6 +2,7 @@
 // we of each coefficient? The checks come first because they decide whether the numbers below can be trusted.
 import type { Model } from "./types";
 import { checks, points, qq } from "./modelChecks";
+import { fixAsk } from "./nextAsks";
 
 const fmt = (v: number | null | undefined) => {
   if (v == null || !Number.isFinite(v)) return "–";
@@ -80,7 +81,7 @@ function Scatter({ pts, title, xl, yl, ref }: { pts: [number, number][]; title: 
   );
 }
 
-export function ModelDetail({ m, onStep }: { m: Model & { n0?: number; stepTitle?: string }; onStep: () => void }) {
+export function ModelDetail({ m, onStep, onAsk }: { m: Model & { n0?: number; stepTitle?: string }; onStep: () => void; onAsk: (text: string) => void }) {
   const cs = checks(m), pts = points(m), q = qq(m);
   const nothing = !cs.length && !m.coefs?.length && !pts.length;
   return (
@@ -88,6 +89,7 @@ export function ModelDetail({ m, onStep }: { m: Model & { n0?: number; stepTitle
       <header className="md-h">
         <b>{m.name}</b>
         <span className="dim">{m.params.model ?? m.task}{m.params.formula ? <> · <code>{String(m.params.formula)}</code></> : null}</span>
+        {m.robust && <span className="md-robust" title="Standard errors, intervals and p-values that allow for uneven spread">{m.robust} errors</span>}
         {m.n0 != null && <button className="link" onClick={onStep}>Step {m.n0}</button>}
       </header>
       {nothing && <p className="dim md-none">Nothing to check for this kind of model yet. Linear models from statsmodels or R (lm, glm), and scikit-learn regressors with a test set, show their residuals and coefficients here.</p>}
@@ -97,6 +99,7 @@ export function ModelDetail({ m, onStep }: { m: Model & { n0?: number; stepTitle
             <li key={c.title} className={c.ok ? "ok" : "warn"}>
               <span className="md-mark" aria-label={c.ok ? "fine" : "problem"}>{c.ok ? "✓" : "!"}</span>
               <div><b>{c.title}</b><p>{c.detail}</p></div>
+              {!c.ok && <button className="btn sm" title="Put this in the composer, ready to send" onClick={() => onAsk(fixAsk(m, c, m.n0))}>Ask to fix</button>}
             </li>
           ))}
         </ul>

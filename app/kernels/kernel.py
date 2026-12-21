@@ -176,10 +176,12 @@ def log_model(name, model=None, *, X_test=None, y_test=None, metrics=None, param
         p["model"] = type(getattr(model, "model", model)).__name__
     m.update(metrics or {}); p.update(params or {})
     n = len(y_test) if y_test is not None else _number(getattr(model, "nobs", None))
+    robust = getattr(model, "cov_type", None)  # statsmodels: "nonrobust", "HC3", "HAC", "cluster", …
+    robust = str(robust) if robust and robust != "nonrobust" else None
     MODELS.append({"name": str(name), "lang": "python", "task": task or "", "target": str(target or ""),
                    "metrics": {k: v for k, v in ((k, _number(v)) for k, v in m.items()) if v is not None},
                    "params": {k: (v if isinstance(v, (int, float, bool)) or v is None else str(v)) for k, v in p.items()},
-                   "n": int(n) if n is not None else None, "coefs": coefs, "resid": resid,
+                   "n": int(n) if n is not None else None, "coefs": coefs, "resid": resid, "robust": robust if coefs else None,
                    "k": len(coefs) if coefs else (int(np.size(getattr(model, "coef_", []))) + 1 if hasattr(model, "coef_") else None)})
 
 

@@ -47,6 +47,35 @@ export function qq(m: Model): [number, number][] {
   return z.map((v, i) => [qnorm((i + 0.5) / z.length), v]);
 }
 
+/** Residuals in standard deviations. When the spread is uneven, the SD at each point comes from a line through |residual| against fitted. */
+function standardized(f: number[], e: number[], sd: number, uneven: boolean) {
+  if (!uneven) return e.map((v) => v / sd);
+  const a = e.map(Math.abs), mf = mean(f), ma = mean(a);
+  const slope = f.reduce((s, v, i) => s + (v - mf) * (a[i] - ma), 0) / f.reduce((s, v) => s + (v - mf) ** 2, 0);
+  const w = e.map((v, i) => v / Math.max(ma + slope * (f[i] - mf), 0.1 * ma)); // floored: the line can cross zero
+  const m = mean(w), s = Math.sqrt(mean(w.map((v) => (v - m) ** 2))) || 1;
+  return w.map((v) => (v - m) / s);
+}
+
+const LOWER_BETTER = new Set(["rmse", "mae", "mse", "aic", "bic", "loss", "logloss", "deviance", "mape"]);
+
+/** The best value of each metric, or why the models can't be ranked against each other. */
+export function ranking(models: Model[]): { best: Record<string, number>; why?: string } {
+  const differ = (get: (m: Model) => unknown) => new Set(models.map(get)).size > 1;
+  if (models.length < 2) return { best: {} };
+  const why = differ((m) => m.target) ? "they predict different outcomes"
+    : differ((m) => m.n) ? "they use different numbers of rows"
+    : differ((m) => m.resid?.test ?? null) ? "only some are measured on held-out data" : undefined;
+  if (why) return { best: {}, why };
+  const best: Record<string, number> = {};
+  for (const k of new Set(models.flatMap((m) => Object.keys(m.metrics)))) {
+    if (/^(aic|bic)$/.test(k) && differ((m) => m.lang)) continue; // R counts the error variance as a parameter, statsmodels doesn't
+    const v = models.map((m) => m.metrics[k]).filter((x) => x != null);
+    if (new Set(v).size > 1) best[k] = LOWER_BETTER.has(k) ? Math.min(...v) : Math.max(...v);
+  }
+  return { best };
+}
+
 /** Plain checks of a regression's residuals. Empty when there is nothing to check (classification, no residuals). */
 export function checks(m: Model): Check[] {
   const out: Check[] = [];
@@ -57,19 +86,24 @@ export function checks(m: Model): Check[] {
   const f = pts.map(([x]) => x), e = pts.map(([, y]) => y);
   const mu = mean(e), sd = Math.sqrt(mean(e.map((v) => (v - mu) ** 2)));
   if (!sd) return out;
-  const z = e.map((v) => (v - mu) / sd);
-  const skew = mean(z.map((v) => v ** 3)), kurt = mean(z.map((v) => v ** 4)) - 3;
   const where = m.resid?.test ? "on the test set" : "in the fit";
 
   const spread = corr(f, e.map((v) => Math.abs(v - mu)));
-  if (spread > 0.3) out.push({ ok: false, title: "Spread grows with the fitted values", detail: `The size of the residuals rises with the prediction (r = ${f2(spread)}). Standard errors that assume equal spread are too small: use robust (HC3) errors, or model the log of ${m.target || "the outcome"}.` });
+  const outcome = m.target || "the outcome", logged = /\blog(10|2|1p)?\b|^(log|ln)_/i.test(m.target);
+  const robust = /^(HC|HAC|cluster)/i.test(m.robust ?? "");
+  if (robust && Math.abs(spread) > 0.3) out.push({ ok: true, title: "Uneven spread, allowed for", detail: `The size of the residuals changes with the prediction (r = ${f2(spread)}). The ${m.robust} standard errors allow for that, so the intervals and p-values hold up.` });
+  else if (spread > 0.3) out.push({ ok: false, title: "Spread grows with the fitted values", detail: `The size of the residuals rises with the prediction (r = ${f2(spread)}). Standard errors that assume equal spread are too small: use robust (HC3) errors${logged ? "" : `, or model the log of ${outcome}`}.` });
   else if (spread < -0.3) out.push({ ok: false, title: "Spread shrinks with the fitted values", detail: `The size of the residuals falls as the prediction rises (r = ${f2(spread)}). Use robust (HC3) standard errors.` });
+
+  // Shape and outliers are judged against the spread around each point; otherwise uneven spread gets reported again as outliers.
+  const z = standardized(f, e.map((v) => v - mu), sd, Math.abs(spread) > 0.3);
+  const skew = mean(z.map((v) => v ** 3)), kurt = mean(z.map((v) => v ** 4)) - 3;
 
   const fm = mean(f);
   const bend = corr(f.map((v) => (v - fm) ** 2), e);
   if (Math.abs(bend) > 0.3) out.push({ ok: false, title: "Residuals curve", detail: `The residuals ${bend > 0 ? "rise at both ends" : "dip at both ends"} of the fitted values (r = ${f2(bend)}): a straight line misses a pattern. Try a squared term, a log, or a spline.` });
 
-  if (Math.abs(skew) > 1) out.push({ ok: false, title: `Residuals are skewed ${skew > 0 ? "right" : "left"}`, detail: `Skewness ${f2(skew)} ${where}. Intervals and p-values assume roughly symmetric errors; ${skew > 0 ? `a log of ${m.target || "the outcome"} often helps` : "check for a ceiling in the outcome"}.` });
+  if (Math.abs(skew) > 1) out.push({ ok: false, title: `Residuals are skewed ${skew > 0 ? "right" : "left"}`, detail: `Skewness ${f2(skew)} ${where}. Intervals and p-values assume roughly symmetric errors; ${skew > 0 ? (logged ? "look at the largest values" : `a log of ${outcome} often helps`) : "check for a ceiling in the outcome"}.` });
   else if (kurt > 3) out.push({ ok: false, title: "A few residuals are very large", detail: `Heavy tails ${where} (excess kurtosis ${f2(kurt)}). Look at the largest residuals before trusting the estimates.` });
 
   const far = z.filter((v) => Math.abs(v) > 3).length;
