@@ -81,6 +81,7 @@ handle("ask", (text: string) => {
 handle("stop", () => thread().stop());
 handle("decide", (id: string, choice: "run" | "skip", code?: string) => thread().decide(id, choice, code));
 handle("runCode", (lang, code: string, saveAs?: string, title?: string) => thread().runCode(lang, code, saveAs, title));
+handle("tryCode", (lang, code: string) => thread().tryCode(lang, code));
 handle("rerun", (id: string, code?: string) => thread().rerun(id, code));
 handle("settings", (patch: Partial<Settings>) => {
   settings = { ...settings, ...patch };
@@ -174,7 +175,7 @@ handle("openProject", async (dir?: string, startAt?: string) => {
   if (dir === project?.dir) { if (startAt === "new") need().newThread(); else if (startAt) need().open(startAt); return; }
   if (canLeaveProject()) open(dir, startAt || undefined);
 });
-handle("projectThreads", (dir: string) => Project.threadsIn(dir));
+handle("projectOutline", (dir: string) => Project.outline(dir));
 handle("forgetProject", (dir: string) => { recent = recent.filter((r) => r.dir !== dir); saveRecent(); need().push(); });
 handle("newProject", (name: string) => {
   const clean = name.trim().replace(/[/\\:]/g, "-");

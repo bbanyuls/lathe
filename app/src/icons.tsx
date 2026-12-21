@@ -30,6 +30,7 @@ export const Icon = {
   x: I(<path d="M4 4l8 8M12 4l-8 8" />, 13),
   thread: I(<path d="M3 4.5h10M3 8h7M3 11.5h5" />),
   plot: I(<><path d="M2.5 13.5h11" /><path d="M3.5 11l3-3.5 2.5 2 4-5" /></>),
+  map: I(<><circle cx="4" cy="3.5" r="1.5" /><circle cx="4" cy="12.5" r="1.5" /><circle cx="12" cy="8" r="1.5" /><path d="M4 5v6M4 5.5c0 2 1.5 2.5 3 2.5h3.5" /></>),
   grid: I(<><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" /><path d="M2.5 6.2h11M2.5 9.8h11M6.2 2.5v11M9.8 2.5v11" /></>),
   layers: I(<><path d="M8 2.5l5.5 3L8 8.5l-5.5-3z" /><path d="M2.5 8.5L8 11.5l5.5-3" /></>),
   doc: I(<><path d="M4 2.5h8v11H4z" /><path d="M6 5.5h4M6 8h4M6 10.5h2.5" /></>),

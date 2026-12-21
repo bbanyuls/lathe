@@ -3,16 +3,17 @@ import type { Item, State, Step, StepLang } from "./types";
 import { Answer } from "./MathView";
 import { paint } from "./paint";
 import { Icon } from "./icons";
-import { missingPackage } from "./Environment";
+import { InstallMissing } from "./Environment";
 import { LANG, MODELS, Tag, Menu, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
 import { staleSteps } from "./stale";
 import { nextAsks } from "./nextAsks";
 import { evidence, facts, type Source } from "./trace";
 import { Note } from "./Note";
+import { StepOutput } from "./StepOutput";
 import type { Names } from "./links";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; showTable: (n: string) => void; addDb: () => void };
+export type ThreadActions = { names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; showTable: (n: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -95,9 +96,10 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
           </div>
         )}
         {stale.size > 0 && !busy && !ready && (
-          <div className="stale-bar" role="status">
-            <span><b>{stale.size} {stale.size === 1 ? "step is" : "steps are"} out of date.</b> Something above {stale.size === 1 ? "it" : "them"} changed after {stale.size === 1 ? "it" : "they"} ran.</span>
+          <div className="stale-bar" role="status" title="Something above them changed after they ran">
+            <span><b>{stale.size} {stale.size === 1 ? "step is" : "steps are"} out of date.</b></span>
             <span className="grow" />
+            <button className="btn sm ghost" onClick={a.showMap}>See which</button>
             <button className="btn sm pri" onClick={() => lathe.rerunStale()}>Rerun in order</button>
           </div>
         )}
@@ -180,7 +182,6 @@ function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: numbe
   const [shown, setShown] = useState<boolean | null>(null);
   // The AI's code stays folded, its results never do. Your own recent code, failures and code that hasn't run are in view.
   const isOpen = shown ?? (step.status === "error" || step.status === "ready" || (open && step.by === "you"));
-  const out = step.stdout.trim();
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!spot) return;
@@ -213,9 +214,9 @@ function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: numbe
         </div>
       )}
       {isOpen && step.status !== "skipped" && <Code code={step.code} lang={step.lang} whole={shown === true} />}
-      {out && <Output key={spot?.k} out={out} raws={spot?.raws} />}
+      <StepOutput key={spot?.k} step={step} raws={spot?.raws} open={a.showTable} />
       {step.error && <pre className="out error">{step.error}</pre>}
-      {step.status === "error" && <InstallMissing step={step} />}
+      {step.status === "error" && <InstallMissing error={step.error} again={() => lathe.rerun(step.id)} />}
       {step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} open={() => a.openStep(step.id)}
         ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}
       {step.made.length > 0 && (
@@ -234,38 +235,6 @@ function Code({ code, lang, whole }: { code: string; lang: StepLang; whole: bool
     <pre className="code" dangerouslySetInnerHTML={{ __html: paint(cut ? rows.slice(0, 12).join("\n") : code, lang) }} />
     {cut && <button className="more" onClick={() => setAll(true)}>Show all {rows.length} lines</button>}
   </div>;
-}
-
-/** A step's printed output, cut when it's long, unless it holds the numbers being pointed at. */
-function Output({ out, raws = [] }: { out: string; raws?: string[] }) {
-  const [all, setAll] = useState(false);
-  const parts = raws.length ? out.split(new RegExp(`(?<![\\w.])(${raws.map((r) => r.replace(/[.+]/g, "\\$&")).join("|")})(?![\\w]|\\.\\d)`)) : [out];
-  if (parts.length > 1) return <pre className="out">{parts.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))}</pre>;
-  const rows = lines(out), cut = !all && rows.length > 14;
-  return <>
-    <pre className={`out ${all ? "all" : ""}`}>{cut ? rows.slice(0, 10).join("\n") : out}</pre>
-    {cut && <button className="more" onClick={() => setAll(true)}>Show all {num(rows.length)} lines</button>}
-  </>;
-}
-
-/** A step failed because a package isn't installed: offer to install it into this project's environment and run the step again. */
-function InstallMissing({ step }: { step: Step }) {
-  const m = missingPackage(step.error);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (!m) return null;
-  return (
-    <div className="fix">
-      <Icon.bolt />
-      <span>{error ?? <><code>{m.name}</code> isn't installed in this project's {m.lang === "r" ? "R" : "Python"}.</>}</span>
-      <button className="btn sm pri" disabled={busy} onClick={async () => {
-        setBusy(true); setError(null);
-        const r = await lathe.install(m.lang, [m.name]);
-        if (r.ok) await lathe.rerun(step.id); else setError(r.error ?? "The install failed.");
-        setBusy(false);
-      }}>{busy ? <><span className="spin" />Installing {m.name}</> : `Install ${m.name} and run again`}</button>
-    </div>
-  );
 }
 
 function TableResult({ table, show }: { table: Step["made"][number]; show: ThreadActions["showTable"] }) {

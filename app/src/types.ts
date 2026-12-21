@@ -29,6 +29,7 @@ export type Step = {
   kept: boolean;
   edited?: boolean; // you changed its code after it first ran
   models?: Model[]; // logged with log_model() during the step
+  view?: { header: string[]; rows: string[][]; total: number; cols: number; before: string }; // the table on its last line: the first rows, and what was printed before it
   read?: Record<string, number>; // version of each table the step read when it last ran
 };
 
@@ -103,6 +104,9 @@ export type Connection = {
 };
 export type NewConnection = { name: string; kind: DbKind; path?: string; host?: string; port?: string; database?: string; user?: string; password?: string };
 
+/** What a project that isn't open holds, read from disk. */
+export type Outline = { threads: ThreadMeta[]; data: { name: string; kind: "file" | "database"; size?: number }[] };
+
 /** A thread's table kept as project data, in data/derived/, with where it came from. */
 export type SavedTable = { name: string; file: string; thread: string; step: string; stepId: string; rows: number; cols: number; columns: string[]; saved: number };
 
@@ -174,6 +178,9 @@ export type Profile = { rows: number; columns: ColumnProfile[] } | { error: stri
 
 export type Grid = { header: string[]; types?: string[]; rows: string[][]; total?: number | null } | { error: string };
 
+/** What code tried in the scratchpad gave. */
+export type Trial = { ok: boolean; stdout: string; error: string | null; plots: string[]; ms: number; grid?: Grid };
+
 export type Api = {
   state(): Promise<State>;
   onState(cb: (s: State) => void): () => void;
@@ -181,6 +188,7 @@ export type Api = {
   stop(): Promise<void>;
   decide(id: string, choice: "run" | "skip", code?: string): Promise<void>;
   runCode(lang: StepLang, code: string, saveAs?: string, title?: string): Promise<void>;
+  tryCode(lang: StepLang, code: string): Promise<Trial>; // run it and put everything back: no step, no changed tables
   rerun(id: string, code?: string): Promise<void>; // code: run this instead, and keep it
   holds(step: string, index: number, term: string): Promise<Holds | { error: string; gone?: boolean }>; // gone: the model isn't in memory, run its step again
   exportFigure(file: string, title: string, print?: PlotTheme): Promise<string>; // exports go to the project's exports/ folder and return the file
@@ -219,7 +227,7 @@ export type Api = {
   deleteThread(id: string): Promise<void>;
   // projects
   openProject(dir?: string, startAt?: string): Promise<void>; // startAt: a thread id, or "new"
-  projectThreads(dir: string): Promise<ThreadMeta[]>;
+  projectOutline(dir: string): Promise<Outline>;
   forgetProject(dir: string): Promise<void>;
   newProject(name: string): Promise<{ error?: string }>;
   saveTable(name: string): Promise<{ file?: string; error?: string; updated?: boolean }>;

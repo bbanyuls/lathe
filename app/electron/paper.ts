@@ -4,6 +4,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import type { Grid, Item, Model, State, Step } from "../src/types.js";
 import { checks, ranking } from "../src/modelChecks.js";
+import { whole } from "../src/cells.js";
 import { estimates, type Below } from "../src/estimates.js";
 import { relink, type Names } from "../src/links.js";
 
@@ -269,8 +270,9 @@ export function toLatex(p: PaperInput): string {
     ].join("");
     out.push(say, "");
     for (const t of small) out.push(table(t.name, samples[t.name], t.rows, `${esc(s.title)} (\\texttt{${esc(t.name)}})`), "");
-    const plain = s.stdout.trim();
-    if (!s.made.length && !s.plots.length && plain && plain.split("\n").length <= 25) out.push("\\begin{Verbatim}", plain, "\\end{Verbatim}", "");
+    const plain = s.stdout.trim(), result = whole(s);
+    if (result && !s.made.length) out.push(table(`step-${s.n}`, result, result.rows.length, esc(s.title)), "");
+    else if (!s.made.length && !s.plots.length && plain && plain.split("\n").length <= 25) out.push("\\begin{Verbatim}", plain, "\\end{Verbatim}", "");
     for (const plot of s.plots) {
       const f = figures[plot];
       if (!f) continue;

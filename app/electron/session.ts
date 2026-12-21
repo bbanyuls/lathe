@@ -6,7 +6,7 @@ import { z } from "zod";
 import { query, tool, createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
 import type { Runtime } from "./env.js";
 import { Kernel, type Lang, type RunReply } from "./kernel.js";
-import type { State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds } from "../src/types.js";
+import type { Trial, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds } from "../src/types.js";
 import { toQuarto } from "./script.js";
 import { toLatex, compile, SMALL, table, modelsTable, estimatesTable } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
@@ -33,6 +33,18 @@ const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + `\n… ($
 
 const fileName = (title: string) => title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "analysis";
 const NEEDS = "% Needs \\usepackage{booktabs} in the preamble\n";
+
+/** The data in a project's folder or in data/; tables saved from threads are in data/derived/. */
+export function dataFiles(root: string) {
+  return ["", "data", "data/derived"].flatMap((sub) => {
+    const dir = path.join(root, sub);
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir).filter((f) => DATA_FILE.test(f) && !NOT_DATA.has(f)).map((f) => {
+      const name = sub ? `${sub}/${f}` : f;
+      return { name, size: statSync(path.join(root, name)).size };
+    });
+  });
+}
 
 export type ThreadState = Omit<State, "workspace">;
 export type AttachSpec = { id: string; name: string; kind: DbKind; target: string };
@@ -67,7 +79,7 @@ export class Session {
     this.work = scratch ? path.join(os.tmpdir(), "lathe", path.basename(dir) + "-" + Date.now()) : opts.work;
     mkdirSync(this.work, { recursive: true });
     this.state = {
-      project: { name: path.basename(dir), dir, files: this.files() },
+      project: { name: path.basename(dir), dir, files: dataFiles(dir) },
       items: [], steps: {}, tables: {},
       kernels: { r: { status: "starting", version: "", packages: [] }, python: { status: "starting", version: "", packages: [] } },
       agent: { status: "idle", account: "", error: null, turns: 0 },
@@ -166,19 +178,7 @@ export class Session {
 
   get busy() { return this.state.paper.status === "building" || this.state.agent.status === "working" || Object.values(this.state.steps).some((s) => s.status === "running" || s.status === "proposed"); }
 
-  refreshFiles() { this.state.project.files = this.files(); this.changed(); }
-
-  private files() {
-    // Data sits in the project folder or in data/; tables saved from threads in data/derived/.
-    return ["", "data", "data/derived"].flatMap((sub) => {
-      const dir = path.join(this.dir, sub);
-      if (!existsSync(dir)) return [];
-      return readdirSync(dir).filter((f) => DATA_FILE.test(f) && !NOT_DATA.has(f)).map((f) => {
-        const name = sub ? `${sub}/${f}` : f;
-        return { name, size: statSync(path.join(this.dir, name)).size };
-      });
-    });
-  }
+  refreshFiles() { this.state.project.files = dataFiles(this.dir); this.changed(); }
 
   private syncKernels() {
     for (const lang of ["r", "python"] as Lang[]) {
@@ -294,6 +294,9 @@ export class Session {
     for (const p of old) if (!(reply.plots ?? []).includes(p)) rmSync(p, { force: true });
     step.status = reply.ok ? "done" : "error";
     step.stdout = reply.stdout ?? ""; step.error = reply.error; step.plots = reply.plots ?? []; step.ms = reply.ms ?? 0;
+    const cut = (row: string[]) => row.slice(0, 30).map((c) => (c.length > 160 ? c.slice(0, 159) + "…" : c));
+    const [header = [], ...rows] = reply.table ? parseCsv(reply.table.sample) : [];
+    step.view = reply.table && header.length ? { header: cut(header), rows: rows.map(cut), total: reply.table.rows, cols: header.length, before: reply.table.before } : undefined;
     step.models = (reply.models ?? []).map((m) => ({ ...m, step: step.id }));
     step.made = (reply.tables ?? []).map((t) => ({ name: t.name, rows: t.rows, cols: t.cols, diff: t.diff ?? null }));
     for (const t of reply.tables ?? []) {
@@ -301,7 +304,7 @@ export class Session {
       this.state.tables[t.name] = { name: t.name, rows: t.rows, cols: t.cols, columns: t.columns, owner: lang, version, madeBy: step.id };
       this.loaded[lang][t.name] = version;
     }
-    this.state.project.files = this.files();
+    this.state.project.files = dataFiles(this.dir);
     this.state.kernels[lang].parquet = this.kernels[lang].parquet;
     this.changed();
     return reply;
@@ -320,6 +323,19 @@ export class Session {
 
   async runCode(lang: StepLang, code: string, saveAs?: string, title?: string) {
     await this.runStep(this.newStep(lang, title ?? stepTitle(code), code, "you", saveAs));
+  }
+
+  private tried: Partial<Record<StepLang, string[]>> = {}; // figures from the last try in each language, deleted by the next
+  /** Run code on this thread's tables without keeping anything: no step, and the kernel puts its state back. */
+  async tryCode(lang: StepLang, code: string): Promise<Trial> {
+    const k = kernelFor(lang);
+    await this.shareTables(k, code);
+    const r = await this.kernels[k].run(`try-${Date.now().toString(36)}`, code, { lang, trial: true });
+    for (const p of this.tried[lang] ?? []) rmSync(p, { force: true });
+    this.tried[lang] = r.plots ?? [];
+    const lines = r.table ? parseCsv(r.table.sample) : [];
+    return { ok: r.ok, stdout: r.stdout ?? "", error: r.error, plots: r.plots ?? [], ms: r.ms ?? 0,
+      grid: r.table ? { header: lines[0] ?? [], types: r.table.columns.map((c) => c.type), rows: lines.slice(1), total: r.table.rows } : undefined };
   }
 
   /** Run a step again where it is, in the same sessions (after you changed something it reads). */
@@ -604,7 +620,7 @@ ${tables || "(none yet)"}`;
     for (let i = 2; !free(file); i++) file = path.join(this.dir, `${name}-${i}.qmd`);
     writeFileSync(file, text);
     this.saved = { file, text };
-    this.state.project.files = this.files();
+    this.state.project.files = dataFiles(this.dir);
     this.changed();
     return file;
   }
@@ -702,7 +718,7 @@ ${tables || "(none yet)"}`;
       this.state.paper = { status: "failed", detail: String((e as Error).message ?? e) };
     }
     if (this.disposed) return;
-    this.state.project.files = this.files();
+    this.state.project.files = dataFiles(this.dir);
     this.save();
     this.changed();
   }

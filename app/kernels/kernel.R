@@ -1,5 +1,5 @@
 # Lathe's R kernel: one JSON command per line on stdin, one JSON reply per line on stdout.
-# ops: run {code}, load {name, path, types}, export {name, format}, sample {name, n}, profile {name}, style {bg, fg, fg2, line, grid, cycle, format},
+# ops: run {code, trial} (trial: leave tables, variables, packages and random numbers as they were), load {name, path, types}, export {name, format}, sample {name, n}, profile {name}, style {bg, fg, fg2, line, grid, cycle, format},
 # design {step, index} (what a logged model is made of), refit {step, index, column, versions} (fit it again with columns or rows left out)
 if (!requireNamespace("jsonlite", quietly = TRUE)) {  # say what's missing instead of failing; Lathe offers to install it
   cat(sprintf('{"ready": false, "missing": ["jsonlite"], "version": "%s.%s"}\n', R.version$major, R.version$minor)); quit(save = "no")
@@ -210,7 +210,29 @@ vector_device <- function(pattern) {
   if (identical(grDevices::dev.cur(), before)) grDevices::pdf(pattern, width = 1100 / 144, height = 760 / 144, onefile = FALSE, bg = style$bg, useDingbats = FALSE)
 }
 
+# Remember the session, and return a function that puts it back. R copies a value only when it changes, so this is cheap.
+remember <- function() {
+  g <- globalenv(); before <- mget(ls(g, all.names = TRUE), envir = g); packages <- search(); folder <- getwd()
+  opts <- options(); colours <- grDevices::palette(); theme <- if ("ggplot2" %in% loadedNamespaces()) ggplot2::theme_get()
+  function() {
+    rm(list = setdiff(ls(g, all.names = TRUE), names(before)), envir = g)
+    list2env(before, envir = g)
+    for (p in setdiff(search(), packages)) try(detach(p, character.only = TRUE), silent = TRUE)
+    setwd(folder); options(opts); grDevices::palette(colours)
+    if (!is.null(theme)) ggplot2::theme_set(theme)
+  }
+}
+
+# A table to look at: its size, column types and first rows. Row names that say something become a column.
+shown <- function(df, most = 200) {
+  df <- as.data.frame(df)
+  if (is.character(attr(df, "row.names"))) df <- cbind(row = rownames(df), df)
+  c(describe("trial", df), list(sample = paste(utils::capture.output(utils::write.csv(utils::head(df, most), row.names = FALSE)), collapse = "\n")))
+}
+
 run <- function(msg) {
+  trial <- isTRUE(msg$trial); table <- NULL; where <- globalenv()
+  if (trial) { put_back <- remember(); on.exit(put_back()); where <- new.env(parent = globalenv()) }
   models <<- list()
   step_id <<- if (is.null(msg$step)) "" else msg$step
   if (nzchar(step_id)) assign(step_id, NULL, envir = fits)
@@ -225,10 +247,12 @@ run <- function(msg) {
   add <- function(x) { force(x); lines <<- c(lines, x) }  # force first: x's own messages also add lines
   tryCatch({
     exprs <- parse(text = msg$code, keep.source = FALSE)
-    for (e in exprs) {
+    for (i in seq_along(exprs)) {
+      e <- exprs[[i]]
       add(utils::capture.output(withCallingHandlers({
-        v <- withVisible(eval(e, globalenv()))
-        if (v$visible) print(v$value)
+        v <- withVisible(eval(e, where))
+        if (v$visible && i == length(exprs) && is.data.frame(v$value)) table <- tryCatch(c(shown(v$value, if (trial) 200 else 10), list(before = paste(lines, collapse = "\n"))), error = function(e) NULL)
+        if (v$visible && !(trial && !is.null(table))) print(v$value)
       }, message = function(m) { add(sub("\n$", "", conditionMessage(m))); invokeRestart("muffleMessage") },
          warning = function(w) { add(paste("Warning:", conditionMessage(w))); invokeRestart("muffleWarning") })))
     }
@@ -237,7 +261,7 @@ run <- function(msg) {
   files <- Sys.glob(file.path(plots_dir, paste0(msg$id, "-*.", ext)))
   if (pages == 0) { unlink(files); files <- character() }
   list(id = msg$id, ok = is.null(error), stdout = paste(lines, collapse = "\n"), error = error,
-       plots = I(files), tables = changed_tables(), ms = round((proc.time()[["elapsed"]] - t) * 1000), parquet = parquet(), models = I(models))
+       plots = I(files), table = table, tables = if (trial) list() else changed_tables(), ms = round((proc.time()[["elapsed"]] - t) * 1000), parquet = parquet(), models = I(models))
 }
 
 reply(list(ready = TRUE, version = paste(R.version$major, R.version$minor, sep = "."), parquet = parquet()))

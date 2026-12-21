@@ -6,11 +6,11 @@ try {
   await w.waitForSelector(".restored", { timeout: 15000 });
   ok("banner: " + await w.locator(".restored").innerText(), true);
   ok("old steps shown: " + await w.locator(".card").count(), await w.locator(".card").count() >= 4);
-  ok("no tables before rebuild", (await w.locator(".side").innerText()).includes("No tables yet"));
+  ok("no tables before rebuild", await w.locator(".tbl-i").count() === 0);
   await w.screenshot({ path: SHOTS + "/r0.png" });
   await w.click("text=Rerun the kept steps");
-  await w.waitForFunction(() => /IN THIS THREAD\s*3/i.test(document.querySelector(".side")?.textContent ?? "") || document.querySelectorAll(".side .sec + button.item, .side button.item .mono").length >= 3, null, { timeout: 60000 });
-  ok("tables back: " + (await w.locator(".side button.item").allInnerTexts()).join(", ").replace(/\n/g, " "), true);
+  await w.waitForFunction(() => document.querySelectorAll(".tbl-i").length >= 3, null, { timeout: 60000 });
+  ok("tables back: " + (await w.locator(".tbl-i").allInnerTexts()).join(", ").replace(/\n/g, " "), true);
   ok("banner gone", await w.locator(".restored").count() === 0);
   await w.screenshot({ path: SHOTS + "/r1.png" });
 } finally { console.log(bad, "failures"); await app.close(); }

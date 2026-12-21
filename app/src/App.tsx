@@ -9,6 +9,8 @@ import { EnvDialog } from "./Environment";
 import { Composer, Thread, type Mode } from "./Thread";
 import { Forms, ModelsView, PaperView, ScriptView, TableView, printTheme } from "./Results";
 import { CLOSED, Launcher, PanelTabs, StepPane, openIn, paneKey, type Form, type Pane, type PanelState } from "./Panel";
+import { Scratchpad } from "./Scratch";
+import { MapView } from "./MapView";
 import { ReportView } from "./Report";
 import { NOTEBOOK } from "./notebook";
 import { target, type Names } from "./links";
@@ -80,7 +82,7 @@ export function App() {
   const setPanel = (f: (p: PanelState) => PanelState) => setPanels((all) => ({ ...all, [threadKey]: f(all[threadKey] ?? CLOSED) }));
   const openPane = (pane: Pane) => { setHome(false); setPanel((p) => openIn(p, pane)); };
   const openForm = (form: Form) => openPane({ kind: "report", form });
-  const togglePanel = () => { setHome(false); setPanel((p) => ({ ...p, open: homeOn || !p.open })); };
+  const togglePanel = () => { if (panel.open && !homeOn) composer.current?.focus(); setHome(false); setPanel((p) => ({ ...p, open: homeOn || !p.open })); };
 
   const suggest = (text: string) => {
     if (draft && mode !== "ai") { toast("Finish your code draft before adding a question"); return; }
@@ -109,6 +111,7 @@ export function App() {
       else if (m && k === "o") { e.preventDefault(); void lathe.openProject(); }
       else if (m && k === ",") { e.preventDefault(); openSettings(); }
       else if (m && k === "b") { e.preventDefault(); setSide((x) => ({ ...x, show: !x.show })); }
+      else if (m && e.shiftKey && k === "j") { e.preventDefault(); openPane({ kind: "scratch" }); }
       else if (m && k === "j") { e.preventDefault(); togglePanel(); }
       else if (m && k === "l") { e.preventDefault(); setMode("ai"); composer.current?.focus(); }
       else if (m && !homeOn && /^[1-9]$/.test(k) && panel.panes[+k - 1]) { e.preventDefault(); openPane(panel.panes[+k - 1]); }
@@ -170,6 +173,8 @@ export function App() {
     const pane = panel.panes.find((p) => paneKey(p) === panel.at);
     if (!pane) return <Launcher s={s} open={openPane} onSql={(code) => edit("sql", code)} />;
     if (pane.kind === "step") return s.steps[pane.id] && <StepPane step={s.steps[pane.id]} print={printTheme(s)} zoom={setZoom} onAsk={suggest} openTable={openTable} />;
+    if (pane.kind === "scratch") return <Scratchpad s={s} id={threadKey} zoom={setZoom} />;
+    if (pane.kind === "map") return <MapView s={s} openStep={(id) => openPane({ kind: "step", id })} />;
     if (pane.kind === "models") return <ModelsView key={pane.start} s={s} start={pane.start} onAsk={suggest} />;
     if (pane.kind === "table") return <TableView s={s} view={pane.view} pick={(view) => openPane({ kind: "table", view })} onSql={(sql) => edit("sql", sql)}
       onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`${title}: a new step makes ${name}`); }} onAsk={suggest} />;
@@ -224,7 +229,7 @@ export function App() {
         ) : <main className="thread">
           <Thread key={threadKey} s={s} a={{
             names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
-            openStep: (id) => openPane({ kind: "step", id }), showTable: openTable, addDb: () => setDialog("db"),
+            showMap: () => openPane({ kind: "map" }), openStep: (id) => openPane({ kind: "step", id }), showTable: openTable, addDb: () => setDialog("db"),
           }} />
           <Composer openNotebook={() => void openNotebook()} report={() => openForm("report")} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
         </main>}

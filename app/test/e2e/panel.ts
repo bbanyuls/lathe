@@ -73,7 +73,7 @@ ok("PDF without LaTeX", existsSync(pdf) && readFileSync(pdf).subarray(0, 5).toSt
 const n = await w.locator(".tab").count();
 for (let i = 0; i < n; i++) await w.locator(".tab.on .tab-x").click();
 ok("closing the last tab closes the panel", n === 3 && await w.locator(".results").count() === 0);
-await w.keyboard.press(`${MOD}+j`); ok("⌘J shows what can be opened", await w.locator(".to-report").isVisible());
+await w.keyboard.press(`${MOD}+j`); ok("⌘J shows what can be opened", await w.locator(".tools").isVisible());
 await w.keyboard.press(`${MOD}+j`); ok("and hides it", await w.locator(".results").count() === 0);
 await app.close();
 console.log(bad ? `${bad} FAILED` : "all good");

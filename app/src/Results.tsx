@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import type { Grid, Model, State, Step, Table } from "./types";
 import { paint } from "./paint";
+import { cells } from "./cells";
 import { plotTheme } from "./theme";
 const PdfPages = lazy(() => import("./PdfPages").then((m) => ({ default: m.PdfPages })));
 import { paperKey } from "./paperKey";
@@ -25,8 +26,9 @@ export type View = { kind: "table"; name: string } | { kind: "db"; conn: string;
 const modelsOf = (s: State) => s.items.flatMap((i) => (i.kind === "step" ? (s.steps[i.id].models ?? []).map((m, at) => ({ ...m, at, stepTitle: s.steps[i.id].title, n0: s.steps[i.id].n })) : []));
 
 /** The thread's figures, newest first, and its models. */
-export function ResultsList({ s, openStep, openModel }: { s: State; openStep: (id: string) => void; openModel: (i: number) => void }) {
-  const models = modelsOf(s), plots = s.items.flatMap((i) => (i.kind === "step" ? s.steps[i.id].plots.map((p) => ({ p, step: s.steps[i.id] })) : []));
+export function ResultsList({ s, has, openStep, openModel }: { s: State; has: (...text: string[]) => boolean; openStep: (id: string) => void; openModel: (i: number) => void }) {
+  const models = modelsOf(s).map((m, i) => ({ m, i })).filter(({ m }) => has(m.name, m.target, "model"));
+  const plots = s.items.flatMap((i) => (i.kind === "step" ? s.steps[i.id].plots.map((p) => ({ p, step: s.steps[i.id] })) : [])).filter((x) => has(x.step.title, "figure"));
   return <>
     {plots.length > 0 && <section>
       <h4>Figures</h4>
@@ -36,7 +38,7 @@ export function ResultsList({ s, openStep, openModel }: { s: State; openStep: (i
     </section>}
     {models.length > 0 && <section>
       <h4>Models</h4>
-      <div className="vars">{models.map((m, i) => {
+      <div className="vars">{models.map(({ m, i }) => {
         const k = ORDER.find((x) => m.metrics[x] != null), bad = checks(m).filter((x) => !x.ok).length;
         return <button className="var" key={i} onClick={() => openModel(i)}>
           <b>{m.name}</b>{m.target && <span className="dim ell">{m.target}</span>}<span className="grow" />
@@ -125,10 +127,11 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
   );
 }
 
-function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: string[][] }>; total: number | null; keep: (where: string, order: string) => void }) {
+/** Rows to sort, filter and copy. `keep` offers to turn a filter or sort into a step. */
+export function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: string[][] }>; total: number | null; keep?: (where: string, order: string) => void }) {
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
   const [q, setQ] = useState("");
-  const numeric = useMemo(() => grid.header.map((_, j) => grid.rows.every((r) => r[j] === "" || r[j] === "NA" || /^-?[\d.]+(e[+-]?\d+)?$/i.test(r[j]))), [grid]);
+  const { numeric, text } = useMemo(() => cells(grid.header, grid.rows), [grid]);
   const rows = useMemo(() => {
     let r = grid.rows;
     if (q.trim()) { const needle = q.trim().toLowerCase(); r = r.filter((row) => row.filter((c) => c !== "" && c !== "NA").join(" ").toLowerCase().includes(needle)); }
@@ -138,13 +141,6 @@ function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: string[][
     }
     return r;
   }, [grid, q, sort, numeric]);
-  // One number of decimals per column, so the digits line up: the most any value needs, at most 4.
-  const dec = useMemo(() => grid.header.map((_, j) => numeric[j] ? Math.min(4, Math.max(0, ...grid.rows.map((r) => (/\.(\d+)$/.exec(r[j] ?? "")?.[1].length ?? 0)))) : 0), [grid, numeric]);
-  const fmt = (c: string, j: number) => {
-    if (c === "" || c === "NA") return <span className="na">NA</span>;
-    if (numeric[j] && dec[j] > 0 && !Number.isNaN(Number(c))) return Number(c).toFixed(dec[j]);
-    return c;
-  };
   const copy = () => {
     const tsv = [grid.header, ...rows].map((r) => r.join("\t")).join("\n");
     void navigator.clipboard.writeText(tsv);
@@ -154,9 +150,9 @@ function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: string[][
     <>
       <div className="g-tools">
         <label className="filter"><Icon.search /><input value={q} placeholder="Filter rows" onChange={(e) => setQ(e.target.value)} /></label>
-        <span className="dim">{q ? `${num(rows.length)} match · ` : ""}first {num(grid.rows.length)}{total != null && total > grid.rows.length ? ` of ${num(total)}` : ""} rows</span>
+        <span className="dim">{q ? `${num(rows.length)} match · ` : ""}{total != null && total > grid.rows.length ? `first ${num(grid.rows.length)} of ${num(total)}` : num(grid.rows.length)} rows</span>
         <span className="grow" />
-        {(q.trim() || sort) && <button className="btn sm" title="Run this on every row and keep the result as a table" onClick={() => {
+        {keep && (q.trim() || sort) && <button className="btn sm" title="Run this on every row and keep the result as a table" onClick={() => {
           const id = (c: string) => `"${c.replace(/"/g, '""')}"`;
           keep(q.trim() ? `where contains(lower(concat_ws(' ', ${grid.header.map(id).join(", ")})), '${q.trim().toLowerCase().replace(/'/g, "''")}')` : "", sort ? `order by ${id(grid.header[sort.col])}${sort.dir < 0 ? " desc nulls last" : ""}` : "");
         }}>Keep as a step</button>}
@@ -173,7 +169,7 @@ function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: string[][
             ))}
             <th className="fill" />
           </tr></thead>
-          <tbody>{rows.map((r, i) => <tr key={i}><td className="ix">{i + 1}</td>{r.map((c, j) => <td key={j} className={numeric[j] ? "n" : ""}>{fmt(c, j)}</td>)}<td className="fill" /></tr>)}</tbody>
+          <tbody>{rows.map((r, i) => <tr key={i}><td className="ix">{i + 1}</td>{r.map((c, j) => <td key={j} className={numeric[j] ? "n" : ""}>{text(c, j) ?? <span className="na">NA</span>}</td>)}<td className="fill" /></tr>)}</tbody>
         </table>
       </div>
     </>
@@ -181,9 +177,10 @@ function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: string[][
 }
 
 /** Tables in memory, databases and files: whatever can be looked into. */
-export function DataList({ s, open, onSql }: { s: State; open: (v: View) => void; onSql: (code: string) => void }) {
-  const tables = Object.values(s.tables);
-  const files = s.project.files.filter((f) => /\.(csv|tsv|parquet|json|xlsx?)$/i.test(f.name));
+export function DataList({ s, has, open, onSql }: { s: State; has: (...text: string[]) => boolean; open: (v: View) => void; onSql: (code: string) => void }) {
+  const tables = Object.values(s.tables).filter((t) => has(t.name, "table"));
+  const files = s.project.files.filter((f) => /\.(csv|tsv|parquet|json|xlsx?)$/i.test(f.name) && has(f.name, "file"));
+  const databases = s.workspace.connections.map((c) => ({ ...c, tables: c.tables.filter((t) => has(c.name, t.name, "database")) })).filter((c) => c.tables.length || has(c.name, "database"));
   return <>
     {tables.length > 0 && <section>
       <h4>Tables</h4>
@@ -194,7 +191,7 @@ export function DataList({ s, open, onSql }: { s: State; open: (v: View) => void
         </button>;
       })}</div>
     </section>}
-    {s.workspace.connections.map((c) => <section key={c.id}>
+    {databases.map((c) => <section key={c.id}>
       <h4>{c.name} · {c.kind}</h4>
       {c.status === "error" && <p className="say err">{c.error}</p>}
       {c.tables.length > 0 && <div className="vars">{c.tables.map((t) => (

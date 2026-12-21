@@ -42,7 +42,7 @@ try {
   await w.locator(".composer textarea").fill("select country, avg_growth_pct\nfrom growth.countries\norder by avg_growth_pct desc\nlimit 8");
   await w.keyboard.press(`${MOD}+Enter`);
   await w.waitForSelector(".card.done", { timeout: 30000 });
-  ok("SQL on attached db: " + (await w.locator(".card .out").first().innerText()).split("\n")[1], (await w.locator(".card .out").first().innerText()).includes("China"));
+  ok("SQL on attached db: " + (await w.locator(".card .rt-t tbody tr").first().innerText()), (await w.locator(".card .rt-t").first().innerText()).includes("China"));
   await w.click(".compose-tools");
   await w.click('.compose-menu >> text="Python"');
   await w.locator(".composer textarea").fill("import matplotlib.pyplot as plt\ng = pd.read_csv('gdp.csv')\nmid = g.groupby('year').gdp.median()\nfig, ax = plt.subplots()\nax.plot(mid.index, mid.values, color='#6160ad', lw=2)\nax.set_title('Median GDP per capita, 152 countries')");

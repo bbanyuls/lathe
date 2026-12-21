@@ -15,7 +15,7 @@ export type TableInfo = {
   diff?: import("../src/types.js").Diff;
 };
 
-export type RunReply = { ok: boolean; stdout: string; error: string | null; plots: string[]; tables: TableInfo[]; ms: number; models?: import("../src/types.js").Model[] };
+export type RunReply = { ok: boolean; stdout: string; error: string | null; plots: string[]; tables: TableInfo[]; ms: number; models?: import("../src/types.js").Model[]; table?: (TableInfo & { sample: string; before: string }) | null };
 
 /** An app opened from the Dock or a launcher gets no locale, and R then can't read or draw "é" or "–". Windows R is UTF-8 already. */
 const utf8 = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>

@@ -2,6 +2,7 @@
 
 ops:
   run   {code, lang: "python" | "sql", save_as?}  run code, keep state between runs
+  run   {…, trial: true}                          the same, but leave tables, variables, packages and random numbers as they were
   load  {name, path}                              read a table another language made (Parquet or CSV)
   export {name, format}                           write a table for the other language, only when it needs it
   save  {name, path}                              write a table into the project as Parquet
@@ -11,7 +12,7 @@ ops:
   refit {step, index, column, versions}           fit that model again with columns or rows left out
   peek  {sql, n}                                  run a query only to look at it; nothing is kept
 """
-import ast, contextlib, importlib, importlib.util, io, json, math, os, re, sys, time, traceback
+import ast, contextlib, copy, importlib, importlib.util, io, json, math, os, random, re, sys, time, traceback
 
 # A Python without what the kernel needs says so, instead of failing on import; Lathe offers to install it.
 _missing = [m for m in ("pandas", "duckdb", "matplotlib") if importlib.util.find_spec(m) is None]
@@ -281,14 +282,17 @@ def refit(step, index, column, versions, seconds=20):
     return {"ok": True, "results": results}
 
 
-def run_python(code, buf):
+def run_python(code, buf, space):
+    """Run the code in a namespace. A table on the last line is returned instead of printed."""
     tree = ast.parse(code)
     last = tree.body.pop() if tree.body and isinstance(tree.body[-1], ast.Expr) else None
-    exec(compile(tree, "<step>", "exec"), ns)
+    exec(compile(tree, "<step>", "exec"), space)
     if last is not None:
-        value = eval(compile(ast.Expression(last.value), "<step>", "eval"), ns)
+        value = eval(compile(ast.Expression(last.value), "<step>", "eval"), space)
+        if isinstance(value, (pd.DataFrame, pd.Series)):
+            return value
         if value is not None and not quiet(value):
-            print(value.to_string(max_rows=12) if isinstance(value, pd.DataFrame) else repr(value), file=buf)
+            print(repr(value), file=buf)
 
 
 ns["log_model"] = log_model
@@ -325,7 +329,49 @@ def run_sql(code, save_as, buf):
     result = rel.df()
     if save_as:
         ns[save_as] = result
-    print(result.to_string(max_rows=12), file=buf)
+    return result
+
+
+def own_copy(value):
+    """A copy of a list, dict, array or column, so changing it in place can't reach the original. Tables are put back instead."""
+    if isinstance(value, (list, dict, set, np.ndarray, pd.Series)):
+        with contextlib.suppress(Exception):  # it may hold something that can't be copied, such as an open file
+            return copy.deepcopy(value)
+    return value
+
+
+def attempt(code, lang, buf):
+    """Run code on the session's tables and variables, then put everything back. Returns the last line's table, if it is one."""
+    words = set(re.findall(r"\w+", code))
+    space = {k: own_copy(v) if k in words else v for k, v in ns.items()}
+    chance, chance_np, folder = random.getstate(), np.random.get_state(), os.getcwd()
+    try:
+        with plt.rc_context():
+            if lang != "sql":
+                return run_python(code, buf, space)
+            sync_frames()
+            CON.begin()
+            try:
+                return run_sql(code, None, buf)
+            finally:
+                with contextlib.suppress(Exception):
+                    CON.rollback()
+    finally:
+        random.setstate(chance); np.random.set_state(chance_np); os.chdir(folder)
+        FITS.pop("", None)
+        for name, df in frames().items():
+            old = seen.get(name)
+            if old is not None and not (old.shape == df.shape and old.equals(df)):
+                ns[name] = old.copy()
+
+
+def shown(value, most=200):
+    """A table to look at: its size, column types and first rows. A meaningful index becomes columns."""
+    df = value.to_frame("value" if value.name is None else value.name) if isinstance(value, pd.Series) else value
+    if not isinstance(df.index, pd.RangeIndex) and (df.index.name or df.index.dtype == object or df.index.nlevels > 1 or isinstance(value, pd.Series)):
+        with contextlib.suppress(Exception):
+            df = df.reset_index()
+    return {**describe("trial", df), "sample": df.head(most).to_csv(index=False)}
 
 
 def sql(statement, params=None):
@@ -417,17 +463,19 @@ def handle(msg):
         return {"ok": True}
     if op == "run":
         buf, t = io.StringIO(), time.time()
-        error = None
+        error = value = None
         MODELS.clear()
         STEP = msg.get("step", "")
         FITS.pop(STEP, None)
         importlib.invalidate_caches()  # packages installed since the last step can be imported now
         try:
             with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-                if msg.get("lang") == "sql":
-                    run_sql(msg["code"], msg.get("save_as"), buf)
+                if msg.get("trial"):
+                    value = attempt(msg["code"], msg.get("lang"), buf)
+                elif msg.get("lang") == "sql":
+                    value = run_sql(msg["code"], msg.get("save_as"), buf)
                 else:
-                    run_python(msg["code"], buf)
+                    value = run_python(msg["code"], buf, ns)
         except Exception as e:
             error = user_error(e)
         plots = []
@@ -436,8 +484,16 @@ def handle(msg):
             plt.figure(num).savefig(path, dpi=144, bbox_inches="tight")
             plots.append(path)
         plt.close("all")
+        table = None
+        if value is not None:
+            table = {**shown(value, 200 if msg.get("trial") else 10), "before": buf.getvalue()}
+            if not msg.get("trial"):  # the text is what the AI reads, and what numbers in answers are traced to
+                print(value.to_string(max_rows=12) if isinstance(value, pd.DataFrame) else repr(value), file=buf)
+        if msg.get("trial"):
+            return {"ok": error is None, "stdout": buf.getvalue(), "error": error, "plots": plots, "ms": int((time.time() - t) * 1000),
+                    "tables": [], "table": table}
         return {"ok": error is None, "stdout": buf.getvalue(), "error": error, "plots": plots,
-                "tables": changed_tables(sid), "ms": int((time.time() - t) * 1000), "models": list(MODELS)}
+                "table": table, "tables": changed_tables(sid), "ms": int((time.time() - t) * 1000), "models": list(MODELS)}
     if op == "style":
         from cycler import cycler
         FIGURES = msg.get("format", "png")

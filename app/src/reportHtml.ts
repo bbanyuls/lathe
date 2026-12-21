@@ -3,6 +3,7 @@
 import { response } from "./MathView";
 import { target, type Names } from "./links";
 import { paint } from "./paint";
+import { whole } from "./cells";
 import { STARS, estimates } from "./estimates";
 import { checks, ranking } from "./modelChecks";
 import type { Grid, Model, PlotTheme, State, Step } from "./types";
@@ -66,7 +67,7 @@ export function reportHtml(s: State, o: ReportOptions): string {
     for (const p of x.plots) out.push(`<figure><img src="${esc(o.image(p))}" alt="${esc(x.title)}"><figcaption><b>Figure ${++fig}.</b> ${esc(x.title)}${x.plots.length > 1 ? ` (${x.plots.indexOf(p) + 1} of ${x.plots.length})` : ""}</figcaption></figure>`);
     for (const t of x.made) { const g = o.samples[t.name]; if (g && "rows" in g && t.rows <= SMALL) out.push(`<figure class="t"><figcaption><b>Table ${++tab}.</b> ${esc(x.title)}</figcaption>${cells(g)}</figure>`); }
     const plain = x.stdout.trim();
-    if (plain && (o.code || (!x.plots.length && !x.made.length && !x.models?.length)) && plain.split("\n").length <= 25) out.push(`${o.code ? "" : `<h4>${esc(x.title)}</h4>`}<pre class="out">${esc(plain)}</pre>`);
+    if (plain && (o.code || (!x.plots.length && !x.made.length && !x.models?.length)) && plain.split("\n").length <= 25) out.push((o.code ? "" : `<h4>${esc(x.title)}</h4>`) + (whole(x) ? cells(whole(x)!) : `<pre class="out">${esc(plain)}</pre>`));
     return `<section id="step-${x.n}" data-step="${x.id}">${out.join("")}</section>`;
   }).join("\n");
   const models = kept.flatMap((x) => x.models ?? []);

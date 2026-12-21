@@ -4,9 +4,9 @@ import { readNotebook, type Notebook } from "../src/notebook.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import { safeStorage, shell } from "electron";
-import { Session, type AttachSpec, type DbHost } from "./session.js";
+import { Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
 import * as env from "./env.js";
-import type { EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Model, NewConnection, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
+import type { EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
 import { checks } from "../src/modelChecks.js";
 
 const MAX_LIVE = 3;
@@ -44,6 +44,13 @@ export class Project {
       const m = JSON.parse(readFileSync(path.join(dir, ".lathe", "project.json"), "utf8"));
       return (m.threads ?? []).filter((t: ThreadMeta) => t.steps > 0 || t.titleSet).sort((a: ThreadMeta, b: ThreadMeta) => b.updated - a.updated);
     } catch { return existsSync(path.join(dir, ".lathe", "thread.json")) ? [{ id: "", title: "Earlier work", created: 0, updated: 0, steps: 1 }] : []; }
+  }
+
+  /** Another project's threads and data, without starting anything. */
+  static outline(dir: string): Outline {
+    let databases: string[] = [];
+    try { databases = (JSON.parse(readFileSync(path.join(dir, ".lathe", "project.json"), "utf8")).connections ?? []).map((c: { name: string }) => c.name); } catch { /* no index yet */ }
+    return { threads: Project.threadsIn(dir), data: [...dataFiles(dir).map((f) => ({ ...f, kind: "file" as const })), ...databases.map((name) => ({ name, kind: "database" as const }))] };
   }
 
   /* ---------------- saved index ---------------- */

@@ -209,3 +209,23 @@ export function missingPackage(error: string | null): { lang: Lang; name: string
 
 /** Shorten a path in the middle, so both the root and the file name stay visible. */
 function middle(p: string, n: number) { return p.length <= n ? p : p.slice(0, Math.ceil(n / 2) - 1) + "…" + p.slice(p.length - Math.floor(n / 2)); }
+
+/** Code failed because a package isn't installed: offer to install it into this project's environment and run the code again. */
+export function InstallMissing({ error: from, again }: { error: string | null; again: () => Promise<void> }) {
+  const m = missingPackage(from);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!m) return null;
+  return (
+    <div className="fix">
+      <Icon.bolt />
+      <span>{error ?? <><code>{m.name}</code> isn't installed in this project's {m.lang === "r" ? "R" : "Python"}.</>}</span>
+      <button className="btn sm pri" disabled={busy} onClick={async () => {
+        setBusy(true); setError(null);
+        const r = await lathe.install(m.lang, [m.name]);
+        if (r.ok) await again(); else setError(r.error ?? "The install failed.");
+        setBusy(false);
+      }}>{busy ? <><span className="spin" />Installing {m.name}</> : `Install ${m.name} and run again`}</button>
+    </div>
+  );
+}
