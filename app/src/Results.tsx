@@ -4,6 +4,7 @@ import { paint } from "./paint";
 import { plotTheme } from "./theme";
 const PdfPages = lazy(() => import("./PdfPages").then((m) => ({ default: m.PdfPages })));
 import { paperKey } from "./paperKey";
+import { ColumnsView } from "./Columns";
 import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
 import { Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
@@ -33,7 +34,9 @@ export function Plots({ plots, current, pick, zoom }: { plots: PlotItem[]; curre
   );
 }
 
-export function TableView({ s, view, pick, onSql, onLoad }: { s: State; view: View | null; pick: (v: View) => void; onSql: (sql: string) => void; onLoad: (sql: string, name: string, title: string) => void }) {
+export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; view: View | null; pick: (v: View) => void; onSql: (sql: string) => void; onLoad: (sql: string, name: string, title: string) => void; onAsk: (text: string) => void }) {
+  const [show, setShow] = useState<"rows" | "columns">(() => (localStorage.getItem("lathe.tableShow") === "columns" ? "columns" : "rows"));
+  const pickShow = (x: "rows" | "columns") => { localStorage.setItem("lathe.tableShow", x); setShow(x); };
   const tables = Object.values(s.tables);
   const v: View | null = view ?? (tables.at(-1) ? { kind: "table", name: tables.at(-1)!.name } : null);
   const t = v?.kind === "table" ? s.tables[v.name] : undefined;
@@ -68,9 +71,15 @@ export function TableView({ s, view, pick, onSql, onLoad }: { s: State; view: Vi
           <Icon.down />
         </label>
         <span className="dim t-meta">
-          {t && <>{t.cols} columns · {t.owner === "r" ? "R" : "Python"}</>}
+          {t && <>{t.cols} columns</>}
           {dbt && <>{dbt.rows != null ? `${num(dbt.rows)} rows × ` : ""}{dbt.columns.length} columns · {conn?.kind}, read-only</>}
         </span>
+        {t && (
+          <div className="seg mini">
+            <button className={show === "rows" ? "on" : ""} onClick={() => pickShow("rows")}>Rows</button>
+            <button className={show === "columns" ? "on" : ""} onClick={() => pickShow("columns")}>Columns</button>
+          </div>
+        )}
         <span className="grow" />
         {v.kind === "table" && t && <button className="btn sm" title="Write it to data/derived/ as Parquet, so every thread in the project can use it" onClick={() => saveTable(t.name)}><Icon.keep />{s.workspace.saved.some((x) => x.name === t.name && x.thread === s.workspace.active) ? "Save again" : "Save to project"}</button>}
         {v.kind === "db" && conn && (
@@ -80,9 +89,11 @@ export function TableView({ s, view, pick, onSql, onLoad }: { s: State; view: Vi
           </>
         )}
       </div>
-      {!data && <div className="loading"><span className="spin" />Loading</div>}
-      {data && "error" in data && <p className="say err">{data.error}</p>}
-      {data && "rows" in data && <DataGrid grid={data} total={data.total ?? t?.rows ?? null} />}
+      {t && show === "columns" ? <ColumnsView name={t.name} version={t.version} onAsk={onAsk} /> : <>
+        {!data && <div className="loading"><span className="spin" />Loading</div>}
+        {data && "error" in data && <p className="say err">{data.error}</p>}
+        {data && "rows" in data && <DataGrid grid={data} total={data.total ?? t?.rows ?? null} />}
+      </>}
     </div>
   );
 }

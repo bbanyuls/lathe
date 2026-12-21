@@ -189,7 +189,7 @@ export function App() {
               {tab === "plot" && <Plots plots={plots} current={plot ?? lastPlot} pick={setPlot} zoom={setZoom} />}
               {tab === "table" && <TableView s={s} view={view} pick={setView}
                 onSql={(sql) => { setMode("sql"); setDraft(sql); setTimeout(() => composer.current?.focus()); }}
-                onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`Loading ${name} into this thread`); }} />}
+                onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`Loading ${name} into this thread`); }}  onAsk={(text) => { setMode("ai"); setDraft(text); setTimeout(() => composer.current?.focus()); }}/>}
               {tab === "data" && <DataView s={s} open={openTable} openDb={openDb} onSql={(code) => edit("sql", code)} />}
               {tab === "models" && <ModelsView s={s} />}
               {tab === "script" && <ScriptView s={s} />}

@@ -4,6 +4,7 @@ import { paint, prose } from "./paint";
 import { Icon } from "./icons";
 import { missingPackage } from "./Environment";
 import { LANG, MODELS, Tag, keys, lathe, modKey, num, toast } from "./ui";
+import { staleSteps } from "./stale";
 
 export type Mode = "ai" | StepLang;
 export type ThreadActions = { showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
@@ -16,6 +17,9 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const saved = s.restored && new Date(s.restored.saved).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const lastSteps = new Set(s.items.filter((i) => i.kind === "step").slice(-3).map((i) => (i as { id: string }).id));
   const waiting = s.items.some((i) => i.kind === "step" && s.steps[i.id].status === "proposed");
+  const order = s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : []));
+  const stale = staleSteps(order, s.tables, s.steps);
+  const busy = s.agent.status === "working" || order.some((x) => x.status === "running");
   return (
     <div className="scroll">
       <div className="col">
@@ -32,10 +36,17 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
           const step = s.steps[it.id];
           return step.status === "proposed"
             ? <Proposal key={it.id} step={step} />
-            : <Card key={it.id} step={step} open={lastSteps.has(step.id)} a={a} />;
+            : <Card key={it.id} step={step} open={lastSteps.has(step.id)} a={a} stale={stale.get(step.id) && { table: stale.get(step.id)!.table, n: s.steps[stale.get(step.id)!.by].n }} />;
         })}
         {s.agent.status === "working" && !waiting && (
           <div className="working"><span className="pulse" /><span className="shimmer">Working</span><button className="ghost-b" onClick={() => lathe.stop()}>Stop <kbd>esc</kbd></button></div>
+        )}
+        {stale.size > 0 && !busy && (
+          <div className="stale-bar" role="status">
+            <span><b>{stale.size} {stale.size === 1 ? "step is" : "steps are"} out of date.</b> Something above {stale.size === 1 ? "it" : "them"} changed after {stale.size === 1 ? "it" : "they"} ran.</span>
+            <span className="grow" />
+            <button className="btn sm pri" onClick={() => lathe.rerunStale()}>Rerun in order</button>
+          </div>
         )}
         <div ref={end} />
       </div>
@@ -81,13 +92,13 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
   );
 }
 
-function Card({ step, open, a }: { step: Step; open: boolean; a: ThreadActions }) {
+function Card({ step, open, a, stale }: { step: Step; open: boolean; a: ThreadActions; stale?: { table: string; n: number } }) {
   const [shown, setShown] = useState<boolean | null>(null);
   const isOpen = shown ?? (open || step.status === "error");
   const out = step.stdout.trim();
   const act = (e: React.MouseEvent, f: () => void) => { e.stopPropagation(); f(); };
   return (
-    <div id={`step-${step.id}`} className={`card ${step.status} ${step.kept ? "" : "left-out"} ${isOpen ? "open" : ""}`}>
+    <div id={`step-${step.id}`} className={`card ${step.status} ${step.kept ? "" : "left-out"} ${isOpen ? "open" : ""} ${stale ? "stale" : ""}`}>
       <div className="card-h" role="button" tabIndex={0} onClick={() => setShown(!isOpen)} onKeyDown={(e) => { if (e.key === "Enter") setShown(!isOpen); }}>
         <span className="n">{step.n}</span>
         <span className="card-t">{step.title}</span>
@@ -104,6 +115,12 @@ function Card({ step, open, a }: { step: Step; open: boolean; a: ThreadActions }
         <span className="time">{step.status === "running" ? "running" : step.status === "skipped" ? "skipped" : step.ms < 1000 ? `${step.ms} ms` : `${(step.ms / 1000).toFixed(1)} s`}</span>
         <span className={`stat ${step.status}`}>{step.status === "done" ? <Icon.check /> : step.status === "error" ? "!" : step.status === "running" ? <span className="spin" /> : "–"}</span>
       </div>
+      {stale && (
+        <div className="stale-l">
+          <span><code>{stale.table}</code> changed in step {stale.n} after this ran, so these results may be out of date.</span>
+          <button className="link-b" onClick={() => lathe.rerun(step.id)}>Rerun</button>
+        </div>
+      )}
       {isOpen && step.status !== "skipped" && <pre className="code" dangerouslySetInnerHTML={{ __html: paint(step.code, step.lang) }} />}
       {isOpen && out && <pre className="out">{out.length > 2400 ? out.slice(0, 2400) + "\n…" : out}</pre>}
       {step.error && <pre className="out error">{step.error}</pre>}

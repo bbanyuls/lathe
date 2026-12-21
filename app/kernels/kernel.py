@@ -25,6 +25,7 @@ plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False, "axes
                      "font.size": 10, "axes.titlesize": 11, "axes.titleweight": "bold", "figure.figsize": (7, 4.6)})
 import duckdb
 import pandas as pd
+import numpy as np
 
 OUT = sys.stdout
 sys.stdout = sys.stderr  # stray prints from libraries must never break the protocol
@@ -44,6 +45,49 @@ def frames():
 def describe(name, df):
     return {"name": name, "rows": int(df.shape[0]), "cols": int(df.shape[1]),
             "columns": [{"name": str(c), "type": str(t)} for c, t in df.dtypes.items()]}
+
+
+def _num(x):
+    x = float(x)
+    return x if math.isfinite(x) else None
+
+
+def profile(df, bins=24, most=200):
+    """Per column: missing, distinct, and either the distribution (numbers, times) or the most common values."""
+    out = []
+    for c in list(df.columns)[:most]:
+        s = df[c]
+        d = {"name": str(c), "type": str(s.dtype), "missing": int(s.isna().sum()), "distinct": None, "kind": "other"}
+        try:
+            d["distinct"] = int(s.nunique(dropna=True))
+        except TypeError:
+            pass
+        v = s.dropna()
+        if pd.api.types.is_bool_dtype(s):
+            d["kind"] = "cat"
+            d["top"] = [[str(k), int(n)] for k, n in v.value_counts().head(5).items()]
+        elif pd.api.types.is_numeric_dtype(s):
+            d["kind"] = "num"
+            v = v.astype(float)
+            v = v[np.isfinite(v)]
+            if len(v):
+                q = np.quantile(v, [0.25, 0.5, 0.75])
+                d.update(min=_num(v.min()), max=_num(v.max()), mean=_num(v.mean()), sd=_num(v.std()) if len(v) > 1 else None,
+                         q1=_num(q[0]), median=_num(q[1]), q3=_num(q[2]))
+                k = int(min(bins, max(1, d["distinct"] or 1)))
+                if np.all(v == np.round(v)) and 1 < v.max() - v.min() + 1 <= 60:
+                    k = int(v.max() - v.min() + 1)  # whole numbers in a small range: one bin per value
+                d["hist"] = [int(x) for x in np.histogram(v, bins=k)[0]]
+        elif pd.api.types.is_datetime64_any_dtype(s):
+            d["kind"] = "time"
+            if len(v):
+                d.update(min=str(v.min()), max=str(v.max()))
+                d["hist"] = [int(x) for x in np.histogram(v.astype("int64"), bins=bins)[0]]
+        else:
+            d["kind"] = "cat"
+            d["top"] = [[str(k), int(n)] for k, n in v.astype(str).value_counts().head(5).items()]
+        out.append(d)
+    return out
 
 
 def changed_tables(step):
@@ -284,6 +328,11 @@ def handle(msg):
         except Exception as e:
             return {"ok": False, "error": str(e).split("\n")[0]}
         return {"ok": True, "table": describe("peek", df), "sample": df.head(msg.get("n", 200)).to_csv(index=False)}
+    if op == "profile":
+        df = frames().get(msg["name"])
+        if df is None:
+            return {"ok": False, "error": f"No table called {msg['name']}"}
+        return {"ok": True, "rows": int(df.shape[0]), "columns": profile(df)}
     if op == "sample":
         df = frames().get(msg["name"])
         if df is None:
