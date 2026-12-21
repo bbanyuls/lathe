@@ -17,12 +17,15 @@ function numbers(text: string, where: string, step?: string): Source[] {
   return [...text.matchAll(OUTPUT)].map((m) => ({ value: Number(m[0].replace(/,/g, "")), raw: m[0], where, step }));
 }
 
+/** The thread without your notes, which can't back up their own numbers. What Lathe wrote in one stays. */
+export const facts = (items: Item[]): Item[] => items.flatMap<Item>((i) => (i.kind !== "note" ? [i] : i.made ? [{ ...i, text: i.made }] : []));
+
 /** What an answer could draw on: the output of the steps above it, tables the AI looked at, and what you wrote. Newest first. */
 export function evidence(items: Item[], steps: Record<string, Step>, looks: Look[] = []): Source[] {
   const groups: Source[][] = looks.filter((l) => l.at <= items.length).map((l) => numbers(l.text, `the summary of ${l.name}`));
   for (const i of items) {
     if (i.kind === "you") groups.push(numbers(i.text, "your question"));
-    if (i.kind === "note") groups.push(numbers(i.text, "your note"));
+    if (i.kind === "note") groups.push(numbers(i.text, i.made ? "a check Lathe ran" : "your note"));
     const s = i.kind === "step" ? steps[i.id] : undefined;
     if (s?.status !== "done") continue;
     const at = `step ${s.n}`, g = numbers(s.stdout, `${at}'s output`, s.id);

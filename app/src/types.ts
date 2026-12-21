@@ -33,7 +33,7 @@ export type Step = {
 };
 
 /** A fitted model a step logged with log_model(), so models can be compared across steps. */
-export type Coef = { term: string; est: number | null; lo: number | null; hi: number | null; p?: number | null };
+export type Coef = { term: string; est: number | null; se?: number | null; lo: number | null; hi: number | null; p?: number | null };
 /** Fitted values and residuals, at most 1500 of each; `test` when they come from held-out data rather than the fit. */
 export type Residuals = { fitted: (number | null)[]; resid: (number | null)[]; test: boolean };
 export type Model = {
@@ -43,12 +43,20 @@ export type Model = {
   robust?: string | null; // the kind of robust standard errors, e.g. "HC3", when it has them
 };
 
+/** What a logged model is made of, from the kernel that fitted it: enough to plan other versions of it. */
+export type Design = { columns: string[]; terms: string[]; formula: boolean; n: number; influential: number; own: string; errors: string[] };
+/** One term's estimate in one version of a model. `without`: controls left out; `calm`: fitted without the most influential rows. */
+export type Version = { without: string[]; calm: boolean; errors: string; est: number; lo: number; hi: number; p: number; n: number };
+/** The same model fitted every other way a careful reader might try. `tied`: terms always kept, because they share a variable with this one. */
+export type Holds = { term: string; tied: string[]; controls: string[]; n: number; influential: number; own: string; errors: string[]; versions: Version[]; failed: number; every: boolean };
+
 /** A table summary the AI read with look_at_table, and how many items the thread had then. */
 export type Look = { name: string; text: string; at: number };
 
 export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
-export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string } | { kind: "step"; id: string } | { kind: "error"; text: string };
+/** A note's `made` is what Lathe itself wrote in it, such as a check's result: numbers from there count as traced. */
+export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "error"; text: string };
 
 export type Appearance = "system" | "light" | "dark";
 export type Settings = {
@@ -67,7 +75,7 @@ export type Settings = {
 };
 
 /** Colours the R and Python plots use, so plots sit in the theme instead of on white paper. */
-export type PlotTheme = { bg: string; fg: string; fg2: string; line: string; grid: string; cycle: string[] };
+export type PlotTheme = { bg: string; fg: string; fg2: string; line: string; grid: string; cycle: string[]; format?: "png" | "pdf" };
 
 /* ---------- the project around the thread ---------- */
 
@@ -174,20 +182,21 @@ export type Api = {
   decide(id: string, choice: "run" | "skip", code?: string): Promise<void>;
   runCode(lang: StepLang, code: string, saveAs?: string, title?: string): Promise<void>;
   rerun(id: string, code?: string): Promise<void>; // code: run this instead, and keep it
-  exportFigure(file: string, title: string): Promise<string>; // exports go to the project's exports/ folder and return the file
+  holds(step: string, index: number, term: string): Promise<Holds | { error: string; gone?: boolean }>; // gone: the model isn't in memory, run its step again
+  exportFigure(file: string, title: string, print?: PlotTheme): Promise<string>; // exports go to the project's exports/ folder and return the file
   exportTable(name: string): Promise<{ file?: string; error?: string }>;
   tableTex(name: string): Promise<string>;
-  modelsTex(): Promise<string>;
+  modelsTex(show?: "fit" | "se" | "ci"): Promise<string>;
   printFigures(print: PlotTheme): Promise<Record<string, string>>; // each kept figure drawn again for print
   exportReport(html: string, kind: "html" | "pdf", title: string): Promise<string>;
   settings(patch: Partial<Settings>): Promise<void>;
   sample(name: string): Promise<Grid>;
   script(): Promise<string>;
   paper(): Promise<string>;
-  saveLatex(): Promise<string>;
+  saveLatex(print?: PlotTheme): Promise<string>;
   rerunStale(): Promise<void>;
   runReady(): Promise<void>; // the steps of an opened notebook that haven't run, in order, until one fails
-  addNote(at?: number): Promise<string>; // an empty note, at a place in the thread or at its end; returns its id
+  addNote(at?: number, made?: string): Promise<string>; // a note, empty unless Lathe wrote it, at a place in the thread or at its end; returns its id
   editNote(id: string, text: string): Promise<void>; // an emptied note is removed
   openNotebook(file?: string): Promise<{ title?: string; steps?: number; left?: string[]; error?: string }>;
   profile(name: string): Promise<Profile>;

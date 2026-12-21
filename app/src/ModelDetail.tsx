@@ -1,7 +1,9 @@
 // One model, looked at the way a statistician would: are its residuals well behaved, and how sure are
 // we of each coefficient? The checks come first because they decide whether the numbers below can be trusted.
-import type { Model } from "./types";
+import type { Model, State } from "./types";
+import { HoldsView } from "./HoldsView";
 import { checks, points, qq } from "./modelChecks";
+import { ticks } from "./ticks";
 import { fixAsk } from "./nextAsks";
 
 const fmt = (v: number | null | undefined) => {
@@ -12,14 +14,6 @@ const fmt = (v: number | null | undefined) => {
 };
 const pval = (p: number | null | undefined) => (p == null ? "" : p < 0.001 ? "p < 0.001" : `p = ${p.toFixed(3)}`);
 
-/** Round axis ticks covering [lo, hi]. */
-function ticks(lo: number, hi: number, n = 4) {
-  const span = hi - lo || 1, step0 = span / n, mag = 10 ** Math.floor(Math.log10(step0));
-  const step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((s) => s >= step0) ?? step0;
-  const out: number[] = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) out.push(Math.abs(v) < step * 1e-9 ? 0 : v);
-  return out;
-}
 const pad = (lo: number, hi: number) => { const d = (hi - lo || Math.abs(hi) || 1) * 0.06; return [lo - d, hi + d] as const; };
 
 /** Estimates with 95% intervals. The intercept is left out when it would squash the other terms. */
@@ -81,7 +75,7 @@ function Scatter({ pts, title, xl, yl, ref }: { pts: [number, number][]; title: 
   );
 }
 
-export function ModelDetail({ m, onStep, onAsk }: { m: Model & { n0?: number; stepTitle?: string }; onStep: () => void; onAsk: (text: string) => void }) {
+export function ModelDetail({ m, s, onStep, onAsk }: { s: State; m: Model & { n0: number; at: number; stepTitle: string }; onStep: () => void; onAsk: (text: string) => void }) {
   const cs = checks(m), pts = points(m), q = qq(m);
   const nothing = !cs.length && !m.coefs?.length && !pts.length;
   return (
@@ -90,7 +84,7 @@ export function ModelDetail({ m, onStep, onAsk }: { m: Model & { n0?: number; st
         <b>{m.name}</b>
         <span className="dim">{m.params.model ?? m.task}{m.params.formula ? <> · <code>{String(m.params.formula)}</code></> : null}</span>
         {m.robust && <span className="md-robust" title="Standard errors, intervals and p-values that allow for uneven spread">{m.robust} errors</span>}
-        {m.n0 != null && <button className="link" onClick={onStep}>Step {m.n0}</button>}
+        <button className="link" onClick={onStep}>Step {m.n0}</button>
       </header>
       {nothing && <p className="dim md-none">Nothing to check for this kind of model yet. Linear models from statsmodels or R (lm, glm), and scikit-learn regressors with a test set, show their residuals and coefficients here.</p>}
       {cs.length > 0 && (
@@ -111,6 +105,7 @@ export function ModelDetail({ m, onStep, onAsk }: { m: Model & { n0?: number; st
         </div>
       )}
       <CoefPlot m={m} />
+      <HoldsView m={m} at={m.at} step={{ id: m.step!, n: m.n0 }} s={s} />
     </section>
   );
 }

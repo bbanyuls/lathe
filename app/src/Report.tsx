@@ -49,7 +49,7 @@ export function ReportView({ s, names, forms, systemDark }: { s: State; names: N
         <Menu align="right" button={(open, on) => <button className="btn sm pri" aria-expanded={on} disabled={busy} onClick={open}>{busy ? <><span className="spin" />Exporting</> : <>Export<Icon.down /></>}</button>}>{(close) => <>
           <button className="m-i" onClick={() => { close(); void save("pdf"); }}>PDF</button>
           <button className="m-i" onClick={() => { close(); void save("html"); }}>Web page</button>
-          <button className="m-i" onClick={async () => { close(); try { saved(await lathe.saveLatex()); } catch (e) { toast(String((e as Error).message ?? e)); } }}>LaTeX and figures</button>
+          <button className="m-i" onClick={async () => { close(); setBusy(true); try { saved(await lathe.saveLatex(printTheme(s))); } catch (e) { toast(String((e as Error).message ?? e)); } finally { setBusy(false); } }}>LaTeX and figures</button>
           <button className="m-i" onClick={async () => { close(); saved(await lathe.saveScript()); }}>Quarto script</button>
         </>}</Menu>
       </div>

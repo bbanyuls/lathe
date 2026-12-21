@@ -6,6 +6,8 @@ import { stepTitle } from "./stepTitle";
 export type Part = { kind: "note"; text: string } | { kind: "step"; lang: StepLang; title: string; code: string; saveAs?: string; anchor?: number };
 export type Notebook = { title: string; parts: Part[]; left: string[] }; // left: what couldn't become a step, in plain words
 
+/** First line of the chunk an exported script starts with. Lathe has the real log_model(), so it skips that chunk. */
+export const STAND_IN = "# log_model() compares models inside Lathe; here it prints them.";
 export const NOTEBOOK = /\.(rmd|qmd|ipynb|md|markdown)$/i;
 const LANGS: Record<string, StepLang> = { r: "r", python: "python", py: "python", python3: "python", ir: "r", sql: "sql", duckdb: "sql" };
 
@@ -64,6 +66,7 @@ function toStep(engine: string, options: string, lines: string[]): Extract<Part,
   }
   let code = lines.slice(at).join("\n").trim();
   if (/^(false|f)$/i.test(opt.eval ?? "")) return "chunk marked not to run";
+  if (code.startsWith(STAND_IN)) return "setup";
   let saveAs = opt["output.var"];
   if (lang === "r") {
     code = dropCall(code, /(?:knitr::)?opts_chunk\$set\(/).replace(/^(\w+) <- py\$\1\n/gm, "").replace(/\bpy\$(\w+)/g, "$1").trim();

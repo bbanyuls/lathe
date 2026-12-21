@@ -997,7 +997,52 @@ svg.down { transform: rotate(180deg); }
 .step-pane { --in: 0px; } .step-pane .out { margin-top: 12px; } .step-pane .vars { margin-top: 14px; }
 .report { flex: 1; width: 100%; min-height: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .check-l { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text2); }
-.m-tex { float: right; margin: 0 0 8px 12px; }
 .check-l input { accent-color: var(--accent); margin: 0; }
 [data-mode="dark"] .check-l input { color-scheme: dark; }
 .thread > .scroll { scrollbar-gutter: stable both-edges; } /* keeps the text in line with the composer */
+
+/* Models: the estimates table and "Does it hold?" */
+.m-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.et-w { overflow-x: auto; }
+.et { border-collapse: separate; border-spacing: 0; font-size: 12.5px; font-variant-numeric: tabular-nums; min-width: 100%; }
+.et th, .et td { padding: 5px 12px; text-align: right; vertical-align: top; font-weight: 400; white-space: nowrap; }
+.et th:first-child, .et td:first-child { text-align: left; padding-left: 0; color: var(--text2); font: 12px var(--mono); max-width: 180px; overflow: hidden; text-overflow: ellipsis; position: sticky; left: 0; background: var(--surface); }
+.et thead th { border-top: 1px solid var(--text3); border-bottom: 1px solid var(--line2); vertical-align: bottom; }
+.et th button { font-weight: 500; text-align: right; color: var(--text2); max-width: 150px; white-space: normal; }
+.et th button:hover, .et th.on button { color: var(--text); }
+.et th.on { box-shadow: inset 0 -2px 0 var(--accent); }
+.et small { display: block; color: var(--text3); font-size: 11.5px; font-weight: 400; }
+.et sup { display: inline-block; width: 0; line-height: 0; color: var(--text2); }
+.et tfoot tr:first-child td { border-top: 1px solid var(--line2); }
+.et tfoot td { color: var(--text2); padding-block: 4px; }
+.et tfoot td:first-child { font-family: var(--sans); }
+.et tfoot tr:last-child td { border-bottom: 1px solid var(--text3); }
+.holds { border-top: 1px solid var(--line); padding-top: 16px; }
+.holds header { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-height: 28px; }
+.holds header b { font-weight: 500; font-size: 14px; }
+.holds header label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text2); min-width: 0; }
+.holds select { font: 12px var(--mono); max-width: 190px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line2); background: var(--raised); color: var(--text); }
+.holds-lead { margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text2); max-width: 66ch; }
+.holds-lead .link-b { color: var(--accent); }
+.holds-say { margin: 8px 0 14px; font-size: 13px; line-height: 1.55; color: var(--text2); max-width: 68ch; }
+.holds-say b { font-weight: 500; color: var(--text); }
+.curve { display: grid; grid-template-columns: minmax(90px, 160px) minmax(0, 1fr); column-gap: 10px; }
+.curve-now { grid-column: 2; font-size: 12px; color: var(--text2); min-height: 34px; line-height: 17px; font-variant-numeric: tabular-nums; }
+.curve-now b { font-weight: 500; color: var(--text); }
+.curve-now .dim { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.curve-l { min-width: 0; }
+.curve-l label { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text2); min-width: 0; }
+.curve-l input { accent-color: var(--accent); margin: 0; flex: none; }
+[data-mode="dark"] .curve-l input { color-scheme: dark; }
+.curve-l .zero-l { position: absolute; right: 0; transform: translateY(-50%); font-size: 10.5px; color: var(--text3); }
+.curve-p { min-width: 0; }
+.curve svg { display: block; border-radius: 4px; }
+.curve .band { fill: color-mix(in srgb, var(--raised2) 80%, transparent); }
+.curve .grid { stroke: var(--line); }
+.curve .zero { stroke: var(--text3); stroke-dasharray: 3 3; }
+.curve .ver line { stroke: var(--text2); opacity: .55; }
+.curve .ver circle { fill: var(--text2); }
+.curve .ver.weak line { opacity: .28; } .curve .ver.weak circle { fill: var(--bg); stroke: var(--text2); stroke-width: 1.2; }
+.curve .ver.own line { stroke: var(--accent); opacity: 1; } .curve .ver.own circle { fill: var(--accent); stroke: none; } .curve .ver.own.weak circle { fill: var(--bg); stroke: var(--accent); stroke-width: 1.6; }
+.curve .tick { fill: var(--line2); opacity: .55; } .curve .tick.in { fill: var(--text2); opacity: 1; } .curve .tick.in.own { fill: var(--accent); }
+.m-i small { margin-left: auto; padding-left: 18px; color: var(--text3); font-size: 11.5px; }

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
-import type { Grid, State, Step, Table } from "./types";
+import type { Grid, Model, State, Step, Table } from "./types";
 import { paint } from "./paint";
 import { plotTheme } from "./theme";
 const PdfPages = lazy(() => import("./PdfPages").then((m) => ({ default: m.PdfPages })));
@@ -7,12 +7,13 @@ import { paperKey } from "./paperKey";
 import { ChartPreview } from "./ChartPreview";
 import { ColumnsView } from "./Columns";
 import { ModelDetail } from "./ModelDetail";
-import { evidence, proseOnly, trace } from "./trace";
+import { evidence, facts, proseOnly, trace } from "./trace";
+import { STARS, estimates, type Below } from "./estimates";
 import { checks, ranking } from "./modelChecks";
 import type { Form } from "./Panel";
 import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
-import { Menu, saved, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
+import { useLocal, Menu, saved, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
 
 const FORMS: [Form, string][] = [["report", "Report"], ["pdf", "Paper"], ["tex", "LaTeX"], ["script", "Quarto"]];
 /** The same document four ways. */
@@ -21,7 +22,7 @@ export const Forms = ({ form, pick }: { form: Form; pick: (f: Form) => void }) =
 );
 export type View = { kind: "table"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
 
-const modelsOf = (s: State) => s.items.flatMap((i) => (i.kind === "step" ? (s.steps[i.id].models ?? []).map((m) => ({ ...m, stepTitle: s.steps[i.id].title, n0: s.steps[i.id].n })) : []));
+const modelsOf = (s: State) => s.items.flatMap((i) => (i.kind === "step" ? (s.steps[i.id].models ?? []).map((m, at) => ({ ...m, at, stepTitle: s.steps[i.id].title, n0: s.steps[i.id].n })) : []));
 
 /** The thread's figures, newest first, and its models. */
 export function ResultsList({ s, openStep, openModel }: { s: State; openStep: (id: string) => void; openModel: (i: number) => void }) {
@@ -218,7 +219,7 @@ export function DataList({ s, open, onSql }: { s: State; open: (v: View) => void
 export function Lost({ s }: { s: State }) {
   const lost = useMemo(() => {
     const kept = Object.fromEntries(Object.entries(s.steps).filter(([, x]) => x.kept));
-    return [...new Set(s.items.flatMap((it, n) => it.kind === "say" || it.kind === "note" ? trace(proseOnly(it.text), evidence(it.kind === "say" ? s.items.slice(0, n) : s.items.filter((x) => x.kind !== "note"), kept, s.looks)).filter((x) => !x.source).map((x) => x.text) : []))];
+    return [...new Set(s.items.flatMap((it, n) => it.kind === "say" || it.kind === "note" ? trace(proseOnly(it.text), evidence(it.kind === "say" ? s.items.slice(0, n) : facts(s.items), kept, s.looks)).filter((x) => !x.source).map((x) => x.text) : []))];
   }, [s.items, s.steps, s.looks]);
   return lost.length === 0 ? null : <p className="paper-lost" role="note"><b>Check before you share it.</b> The text gives {lost.slice(0, 5).join(", ")}{lost.length > 5 ? ` and ${lost.length - 5} more` : ""}, which no kept step printed.</p>;
 }
@@ -238,7 +239,7 @@ export function PaperView({ s, forms, source, toPdf }: { s: State; forms: React.
   const save = async () => {
     setSaving(true);
     try {
-      const file = await lathe.saveLatex();
+      const file = await lathe.saveLatex(printTheme(s));
       toast("Saved main.tex and figures in paper/" + file.split(/[\\/]/).at(-2), { label: "Show file", run: () => void lathe.reveal(file) });
     } catch (error) { toast(String(error)); }
     finally { setSaving(false); }
@@ -318,18 +319,42 @@ const LABEL: Record<string, string> = { r2: "R²", adj_r2: "Adj. R²", accuracy:
 
 const metric = (k: string, v: number | undefined) => v == null ? "–" : Math.abs(v) >= 1000 ? num(Math.round(v)) : ["r2", "adj_r2", "accuracy", "f1", "auc"].includes(k) ? v.toFixed(3) : v.toPrecision(3);
 
+const FOOT = { n: "n", r2: "R²", adj_r2: "Adj. R²", aic: "AIC", bic: "BIC", errors: "Errors" };
+/** Models across, terms down, as a paper prints them. Picking a column opens that model below. */
+function EstimatesTable({ e, below, sel, pick }: { e: NonNullable<ReturnType<typeof estimates>>; below: Below; sel: Model; pick: (m: Model) => void }) {
+  const se = below === "se" && e.hasSe, on = (m: Model) => (m === sel ? "on" : "");
+  return <div className="et-w">
+    <table className="et">
+      <thead><tr><th />{e.models.map((m, i) => <th key={i} className={on(m)}><button onClick={() => pick(m)} aria-pressed={m === sel} title={`${m.name}\n${m.params.formula ?? ""}`}>{m.name}{e.outcomes && <small>{m.target}</small>}</button></th>)}</tr></thead>
+      <tbody>
+        {e.rows.map((r) => <tr key={r.term}><td title={r.term}>{r.term}</td>{r.cells.map((c, i) => <td key={i} className={on(e.models[i])}>{c && <><span>{c.est}<sup>{c.stars}</sup></span><small>{se ? `(${c.se})` : `[${c.ci}]`}</small></>}</td>)}</tr>)}
+      </tbody>
+      <tfoot>{e.foot.map((f) => <tr key={f.key}><td>{FOOT[f.key]}</td>{f.cells.map((c, i) => <td key={i} className={on(e.models[i])}>{c}</td>)}</tr>)}</tfoot>
+    </table>
+    <small className="md-note">{se ? "Standard errors in parentheses" : "95% intervals in brackets"}. {STARS}.</small>
+  </div>;
+}
+
 /** Every model the thread's steps logged with log_model(), side by side, best value per metric marked. */
 export function ModelsView({ s, onAsk, start }: { start: number | null; s: State; onAsk: (text: string) => void }) {
   const [pick, setPick] = useState<number | null>(start);
+  const [show, setShow] = useLocal<"fit" | Below>("lathe.models", "fit");
   const models = modelsOf(s);
   if (!models.length) return <Empty icon={<Icon.models />} title="No models yet" text="Ask to fit a few models and compare them. Each one the AI logs with log_model() shows up here, side by side, measured on the same test set." />;
   const keys = [...new Set(models.flatMap((m) => Object.keys(m.metrics)))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
   const { best, why } = ranking(models);
+  const est = estimates(models), tab = show !== "fit" && est ? show : "fit";
   // Open the newest model that has something to check; a click on a row opens another.
   const sel = pick != null && pick < models.length ? pick : Math.max(0, models.map((m) => !!(m.resid || m.coefs?.length)).lastIndexOf(true));
   return (
     <div className="model-board">
-      <button className="btn sm m-tex" onClick={async () => { await navigator.clipboard.writeText(await lathe.modelsTex()); toast("Copied as a LaTeX table"); }}><Icon.copy />Copy as LaTeX</button>
+      <div className="m-bar">
+        {est && <div className="seg mini">{([["fit", "Fit"], ["se", "Estimates"]] as const).map(([k, name]) => <button key={k} aria-pressed={(tab === "fit") === (k === "fit")} className={(tab === "fit") === (k === "fit") ? "on" : ""} onClick={() => setShow(k)}>{name}</button>)}</div>}
+        {tab !== "fit" && est!.hasSe && <div className="seg mini">{([["se", "Std. errors"], ["ci", "95% intervals"]] as const).map(([k, name]) => <button key={k} aria-pressed={tab === k} className={tab === k ? "on" : ""} onClick={() => setShow(k)}>{name}</button>)}</div>}
+        <span className="grow" />
+        <button className="btn sm" onClick={async () => { await navigator.clipboard.writeText(await lathe.modelsTex(tab)); toast("Copied as a LaTeX table"); }}><Icon.copy />Copy as LaTeX</button>
+      </div>
+      {tab !== "fit" ? <EstimatesTable e={est!} below={tab} sel={models[sel]} pick={(m) => setPick(models.indexOf(m as typeof models[number]))} /> : <>
       <p className="models-lead">{models.length} {models.length === 1 ? "model" : "models"}{models[0].target && models.every((m) => m.target === models[0].target) && <> predicting <code>{models[0].target}</code></>}{models.every((m) => m.resid?.test) ? ", measured on held-out data" : models.every((m) => m.resid && !m.resid.test) ? ", measured on the data they were fit to" : ""}. Pick one to check it.{why && <> The best values aren’t marked because {why}.</>}</p>
       <table className="mt">
         <thead><tr><th>Model</th>{keys.map((k) => <th key={k} className="num">{LABEL[k] ?? k}</th>)}<th className="num">n</th></tr></thead>
@@ -343,7 +368,8 @@ export function ModelsView({ s, onAsk, start }: { start: number | null; s: State
           ))}
         </tbody>
       </table>
-      <ModelDetail key={sel} m={models[sel]} onAsk={onAsk} onStep={() => document.getElementById(`step-${models[sel].step}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
+      </>}
+      <ModelDetail key={sel} s={s} m={models[sel]} onAsk={onAsk} onStep={() => document.getElementById(`step-${models[sel].step}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
     </div>
   );
 }

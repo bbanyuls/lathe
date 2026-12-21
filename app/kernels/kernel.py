@@ -7,9 +7,11 @@ ops:
   save  {name, path}                              write a table into the project as Parquet
   attach {name, kind, target}                     open a database read-only for SQL steps (duckdb, sqlite, postgres, mysql)
   detach {name}
+  design {step, index}                            the columns of a model a step logged, and what can be varied about it
+  refit {step, index, column, versions}           fit that model again with columns or rows left out
   peek  {sql, n}                                  run a query only to look at it; nothing is kept
 """
-import ast, contextlib, importlib, importlib.util, io, json, math, os, sys, time, traceback
+import ast, contextlib, importlib, importlib.util, io, json, math, os, re, sys, time, traceback
 
 # A Python without what the kernel needs says so, instead of failing on import; Lathe offers to install it.
 _missing = [m for m in ("pandas", "duckdb", "matplotlib") if importlib.util.find_spec(m) is None]
@@ -107,6 +109,9 @@ def changed_tables(step):
 
 
 MODELS: list = []  # what log_model() recorded during the current step
+FITS: dict = {}  # step -> the fitted models it logged, in the same order, so they can be fitted again another way
+STEP = ""  # the step that is running
+FIGURES = "png"  # or "pdf", for print
 
 
 def _number(v):
@@ -130,8 +135,8 @@ def _coefs(model):
     try:
         ci = np.asarray(model.conf_int(0.05))
         names = list(getattr(model.model, "exog_names", None) or [f"x{i}" for i in range(len(model.params))])
-        est, p = np.asarray(model.params, dtype=float), np.asarray(model.pvalues, dtype=float)
-        return [{"term": str(t), "est": _number(est[i]), "lo": _number(ci[i][0]), "hi": _number(ci[i][1]), "p": _number(p[i])}
+        est, p, se = (np.asarray(v, dtype=float) for v in (model.params, model.pvalues, model.bse))
+        return [{"term": str(t), "est": _number(est[i]), "se": _number(se[i]), "lo": _number(ci[i][0]), "hi": _number(ci[i][1]), "p": _number(p[i])}
                 for i, t in enumerate(names[:40])]
     except Exception:
         return None
@@ -176,6 +181,7 @@ def log_model(name, model=None, *, X_test=None, y_test=None, metrics=None, param
         p["model"] = type(getattr(model, "model", model)).__name__
     m.update(metrics or {}); p.update(params or {})
     n = len(y_test) if y_test is not None else _number(getattr(model, "nobs", None))
+    FITS.setdefault(STEP, []).append(model)
     robust = getattr(model, "cov_type", None)  # statsmodels: "nonrobust", "HC3", "HAC", "cluster", …
     robust = str(robust) if robust and robust != "nonrobust" else None
     MODELS.append({"name": str(name), "lang": "python", "task": task or "", "target": str(target or ""),
@@ -183,6 +189,96 @@ def log_model(name, model=None, *, X_test=None, y_test=None, metrics=None, param
                    "params": {k: (v if isinstance(v, (int, float, bool)) or v is None else str(v)) for k, v in p.items()},
                    "n": int(n) if n is not None else None, "coefs": coefs, "resid": resid, "robust": robust if coefs else None,
                    "k": len(coefs) if coefs else (int(np.size(getattr(model, "coef_", []))) + 1 if hasattr(model, "coef_") else None)})
+
+
+REFITS = {"OLS", "Logit", "Probit", "Poisson", "GLM"}
+
+
+def _refittable(step, index):
+    """A logged model with its data, checked to be one whose refits mean what they say. Raises ValueError with the reason."""
+    fits = FITS.get(step, [])
+    if index >= len(fits):
+        raise LookupError("not in memory")
+    fit = fits[index]
+    model = getattr(fit, "model", None)
+    kind = type(model).__name__
+    if kind not in REFITS or not hasattr(model, "exog"):
+        raise ValueError("This works for linear, logistic and count regressions: OLS, Logit, Probit, Poisson and GLM from statsmodels.")
+    # statsmodels fills in weights of 1 when there are none; only real weights and offsets are in the way.
+    nothing = {"offset": 0, "exposure": 0, "weights": 1, "freq_weights": 1, "var_weights": 1, "n_trials": 1}
+    extra = model._get_init_kwds()
+    special = [k for k, none in nothing.items() if extra.get(k) is not None and np.any(np.asarray(extra[k]) != none)]
+    if special or getattr(fit, "cov_type", "nonrobust") not in ("nonrobust", "HC0", "HC1", "HC2", "HC3", "cluster"):
+        raise ValueError(f"This doesn't work yet for a model with {' and '.join(special) or fit.cov_type + ' errors'}.")
+    if fit.cov_type == "cluster" and np.ndim((fit.cov_kwds or {}).get("groups")) != 1:
+        raise ValueError("This doesn't work yet for errors clustered in more than one way.")
+    X = np.asarray(model.exog, dtype=float)
+    if np.linalg.matrix_rank(X) < X.shape[1]:
+        raise ValueError("Some terms of this model are exact combinations of others, so it can't be refitted one term at a time.")
+    return fit, model, X, np.asarray(model.endog, dtype=float)
+
+
+def _influential(fit, X):
+    """Rows with a Cook's distance above 4/n, the usual rule of thumb. None when it can't be worked out."""
+    try:
+        if type(fit.model).__name__ == "OLS":
+            h = np.einsum("ij,ij->i", X @ np.linalg.inv(X.T @ X), X)
+            e = np.asarray(fit.resid, dtype=float)
+            d = e**2 / (X.shape[1] * (e @ e) / (len(e) - X.shape[1])) * h / (1 - h) ** 2
+        else:
+            d = np.asarray(fit.get_influence().cooks_distance[0], dtype=float)
+        return d > 4 / len(d)
+    except Exception:
+        return None
+
+
+def design(step, index):
+    """What a logged model is made of: its columns, and what else about it can be varied."""
+    fit, model, X, _ = _refittable(step, index)
+    out = _influential(fit, X)
+    if out is not None and out.any() and np.linalg.matrix_rank(X[~out]) < X.shape[1]:
+        out = None  # without those rows some term can't be estimated at all
+    formula = hasattr(model, "formula")
+    names = [str(c) for c in model.exog_names]
+    # In a formula, the levels of a category are one term: C(g)[T.b] and C(g)[T.c] both belong to C(g).
+    terms = [re.sub(r"\[[^\]]*\]", "", c) if formula else c for c in names]
+    own = "usual" if fit.cov_type == "nonrobust" else fit.cov_type
+    return {"ok": True, "columns": names, "terms": terms, "formula": formula, "n": len(X), "influential": int(out.sum()) if out is not None else 0,
+            "own": own, "errors": list(dict.fromkeys([own, "usual", "HC3"])) if type(model).__name__ == "OLS" and own != "cluster" else [own]}
+
+
+def refit(step, index, column, versions, seconds=20):
+    """Fit the model again with some columns or rows left out. Each version answers with one estimate per kind of error."""
+    import warnings
+    fit, model, X, y = _refittable(step, index)
+    out, end, results = _influential(fit, X), time.time() + seconds, []
+    init = {k: v for k, v in model._get_init_kwds().items() if k == "family" and v is not None}
+    groups = np.asarray(fit.cov_kwds["groups"]) if fit.cov_type == "cluster" else None
+    for v in versions:
+        if results and time.time() > end:
+            break
+        rows = ~out if v["calm"] else np.ones(len(y), dtype=bool)
+        made = []
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                again = type(model)(y[rows], X[rows][:, v["columns"]], **init)
+                at = v["columns"].index(column)
+                for kind in v["errors"]:
+                    how = {} if kind == "usual" else {"cov_type": kind}
+                    if kind == "cluster":
+                        how["cov_kwds"] = {"groups": groups[rows]}
+                    r = again.fit(**how, **({} if type(model).__name__ in ("OLS", "GLM") else {"disp": 0}))
+                    if not getattr(r, "converged", (getattr(r, "mle_retvals", None) or {}).get("converged", True)):
+                        break
+                    lo, hi = np.asarray(r.conf_int(0.05))[at]
+                    one = {"errors": kind, "est": _number(r.params[at]), "lo": _number(lo), "hi": _number(hi), "p": _number(r.pvalues[at]), "n": int(rows.sum())}
+                    if None not in one.values():
+                        made.append(one)
+        except Exception:
+            made = []
+        results.append(made)
+    return {"ok": True, "results": results}
 
 
 def run_python(code, buf):
@@ -283,7 +379,15 @@ def user_error(e):
 
 
 def handle(msg):
+    global STEP, FIGURES
     op, sid = msg["op"], msg.get("id", "")
+    if op in ("design", "refit"):
+        try:
+            return design(msg["step"], msg["index"]) if op == "design" else refit(msg["step"], msg["index"], msg["column"], msg["versions"])
+        except LookupError:
+            return {"ok": False, "gone": True, "error": "The model isn't in memory."}
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
     if op == "export":
         df = frames().get(msg["name"])
         if df is None:
@@ -315,6 +419,8 @@ def handle(msg):
         buf, t = io.StringIO(), time.time()
         error = None
         MODELS.clear()
+        STEP = msg.get("step", "")
+        FITS.pop(STEP, None)
         importlib.invalidate_caches()  # packages installed since the last step can be imported now
         try:
             with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
@@ -326,7 +432,7 @@ def handle(msg):
             error = user_error(e)
         plots = []
         for i, num in enumerate(plt.get_fignums()):
-            path = os.path.join(PLOTS, f"{sid}-{i}.png")
+            path = os.path.join(PLOTS, f"{sid}-{i}.{FIGURES}")
             plt.figure(num).savefig(path, dpi=144, bbox_inches="tight")
             plots.append(path)
         plt.close("all")
@@ -334,6 +440,8 @@ def handle(msg):
                 "tables": changed_tables(sid), "ms": int((time.time() - t) * 1000), "models": list(MODELS)}
     if op == "style":
         from cycler import cycler
+        FIGURES = msg.get("format", "png")
+        plt.rcParams["pdf.fonttype"] = 42  # TrueType: journals reject the default, Type 3
         plt.rcParams.update({
             "figure.facecolor": msg["bg"], "axes.facecolor": msg["bg"], "savefig.facecolor": msg["bg"],
             "text.color": msg["fg"], "axes.titlecolor": msg["fg"], "axes.labelcolor": msg["fg2"],

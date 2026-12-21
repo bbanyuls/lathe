@@ -92,7 +92,7 @@ handle("sample", (name: string) => thread().sample(name));
 handle("script", () => thread().script(threadTitle()));
 handle("saveScript", () => thread().saveScript(threadTitle()));
 const threadTitle = () => { const w = need().workspace(); return w.threads.find((t) => t.id === w.active)?.title || need().workspace().active; };
-handle("saveLatex", () => thread().saveLatex(threadTitle()));
+handle("saveLatex", (print?: PlotTheme) => thread().saveLatex(threadTitle(), print));
 handle("paper", () => thread().paperTex(threadTitle()));
 handle("readPdf", (file: string) => {
   const dir = path.join(need().dir, "paper");
@@ -103,7 +103,7 @@ handle("buildPaper", (print?: PlotTheme) => thread().buildPaper(threadTitle(), p
 handle("check", () => thread().check());
 handle("rerunStale", () => thread().rerunStale());
 handle("runReady", () => thread().runReady());
-handle("addNote", (at?: number) => thread().addNote(at));
+handle("addNote", (at?: number, made?: string) => thread().addNote(at, made));
 handle("editNote", (id: string, text: string) => thread().editNote(id, text));
 handle("profile", (name: string) => thread().profile(name));
 handle("keep", (id: string, kept: boolean) => thread().keep(id, kept));
@@ -113,10 +113,11 @@ handle("rebuild", () => thread().rebuild());
 handle("plotTheme", (p: PlotTheme) => need().setPlotTheme(p));
 handle("copyPlot", (file: string) => clipboard.write([new ClipboardItem({ "image/png": new Blob([readFileSync(file)], { type: "image/png" }) })]));
 
-handle("exportFigure", (file: string, title: string) => thread().exportFigure(file, title));
+handle("holds", (step: string, index: number, term: string) => thread().holds(step, index, term));
+handle("exportFigure", (file: string, title: string, print?: PlotTheme) => thread().exportFigure(file, title, print));
 handle("exportTable", (name: string) => thread().exportTable(name));
 handle("tableTex", (name: string) => thread().tableTex(name));
-handle("modelsTex", () => thread().modelsTex());
+handle("modelsTex", (show?: "fit" | "se" | "ci") => thread().modelsTex(show));
 handle("printFigures", (print: PlotTheme) => thread().printFigures(print));
 /** The report the window built, as one file: figures are put inside the page. */
 handle("exportReport", async (html: string, kind: "html" | "pdf", title: string) => {
