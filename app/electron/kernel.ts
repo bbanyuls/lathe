@@ -59,6 +59,7 @@ export class Kernel {
       });
     });
     proc.stderr.on("data", () => {}); // library noise; errors come back in replies
+    proc.stdin.on("error", () => {}); // it stopped while being written to; "exit" says so
     proc.on("exit", () => {
       if (!current()) return;
       this.status = "stopped";

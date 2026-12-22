@@ -245,6 +245,8 @@ if (process.env.LATHE_USER_DATA) app.setPath("userData", process.env.LATHE_USER_
 // Keep automated windows out of the user's workspace, including the macOS Dock.
 const hiddenTest = !!process.env.LATHE_USER_DATA && process.env.LATHE_HIDDEN === "1";
 if (hiddenTest && IS_MAC) app.setActivationPolicy("prohibited");
+// Nobody sees the usual error dialog of a hidden window, and it would block the app: say what happened and stop.
+if (hiddenTest) process.on("uncaughtException", (e) => { console.error("MAIN PROCESS ERROR", e); app.exit(1); });
 
 app.whenReady().then(() => {
   usePathFromShell();
@@ -261,8 +263,10 @@ app.whenReady().then(() => {
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0f11" : "#f3f3ef",
     webPreferences: { backgroundThrottling: !hiddenTest, preload: path.join(root, "dist-electron", "preload.cjs"), plugins: true }, // plugins: the built-in PDF viewer, for the paper preview
   });
+  // Stop with the window: R or Python may still be starting, and would report to a window that is gone.
+  win.on("closed", () => { win = null; project?.dispose(); });
   open(process.env.LATHE_PROJECT ? demoProject() : recent[0]?.dir ?? demoProject());
   win.loadFile(path.join(root, "dist", "index.html"));
 });
 
-app.on("window-all-closed", () => { project?.dispose(); app.quit(); });
+app.on("window-all-closed", () => app.quit());
