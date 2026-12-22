@@ -163,7 +163,12 @@ export function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: st
     if (q.trim()) { const needle = q.trim().toLowerCase(); r = r.filter((row) => row.filter((c) => c !== "" && c !== "NA").join(" ").toLowerCase().includes(needle)); }
     if (sort) {
       const { col, dir } = sort;
-      r = [...r].sort((a, b) => numeric[col] ? dir * ((parseFloat(a[col]) || 0) - (parseFloat(b[col]) || 0)) : dir * a[col].localeCompare(b[col]));
+      const missing = (v: string) => !v || v === "NA";
+      r = [...r].sort((a, b) => {
+        const x = a[col], y = b[col];
+        if (missing(x) || missing(y)) return Number(missing(x)) - Number(missing(y));
+        return dir * (numeric[col] ? Number(x) - Number(y) : x.localeCompare(y));
+      });
     }
     return r;
   }, [grid, q, sort, numeric]);
