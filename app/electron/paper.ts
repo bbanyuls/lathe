@@ -3,6 +3,7 @@
 // comparison table, and the code of every kept step goes to an appendix so the paper can be checked.
 import { spawn, execFileSync } from "node:child_process";
 import type { Grid, Item, Model, State, Step } from "../src/types.js";
+import { checks } from "../src/modelChecks.js";
 
 export type PaperInput = {
   title: string;
@@ -102,6 +103,30 @@ function modelsTable(models: Model[]): string {
   ].join("\n");
 }
 
+/** Estimates with 95% intervals for each model that has them, and what its residual checks found. */
+function modelDetails(models: Model[]): string {
+  const g3 = (v: number | null | undefined) => (v == null ? "--" : Math.abs(v) !== 0 && (Math.abs(v) < 0.001 || Math.abs(v) >= 1e5) ? v.toExponential(2) : Number(v.toPrecision(3)).toString());
+  const pv = (p: number | null | undefined) => (p == null ? "--" : p < 0.001 ? "$<0.001$" : p.toFixed(3));
+  const out: string[] = [];
+  models.forEach((m, i) => {
+    const cs = (m.coefs ?? []).filter((c) => c.est != null);
+    if (cs.length) out.push(
+      "\\begin{table}[htbp]", "\\centering\\small",
+      `\\caption{Estimates for ${esc(m.name)}, with 95\\% confidence intervals.}`, `\\label{tab:coef-${i + 1}}`,
+      "\\begin{tabular}{lrrr}", "\\toprule", "Term & Estimate & 95\\% interval & $p$ \\\\", "\\midrule",
+      ...cs.map((c) => `\\texttt{${esc(c.term)}} & ${g3(c.est)} & [${g3(c.lo)}, ${g3(c.hi)}] & ${pv(c.p)} \\\\`),
+      "\\bottomrule", "\\end{tabular}", "\\end{table}", "");
+    const ck = checks(m);
+    if (ck.length) {
+      const bad = ck.filter((c) => !c.ok);
+      out.push(bad.length
+        ? `\\paragraph{Checks of ${esc(m.name)}.} ${bad.map((c) => `${esc(c.title)}: ${esc(c.detail)}`).join(" ")}`
+        : `\\paragraph{Checks of ${esc(m.name)}.} ${esc(ck[0].detail)}`, "");
+    }
+  });
+  return out.join("\n");
+}
+
 const LANG = { r: "R", python: "Python", sql: "SQL" } as const;
 
 export function toLatex(p: PaperInput): string {
@@ -175,7 +200,7 @@ export function toLatex(p: PaperInput): string {
   }
   if (notes.length) out.push("\\section{Discussion}", "", notes.join("\n\n"), "");
 
-  if (models.length) out.push("\\section{Models}", "", "Table~\\ref{tab:models} compares every model logged in this analysis. Metrics come from each model's test set where one was given, and from the fit otherwise.", "", modelsTable(models));
+  if (models.length) out.push("\\section{Models}", "", "Table~\\ref{tab:models} compares every model logged in this analysis. Metrics come from each model's test set where one was given, and from the fit otherwise. Each model's residuals were checked for trends, curvature, unequal spread, skew and outliers.", "", modelsTable(models), modelDetails(models));
 
   const r = state.kernels.r.version, py = state.kernels.python.version;
   const check = state.check.status === "same" ? ` The kept steps were rerun from scratch in fresh R and Python sessions and gave the same tables.` : "";

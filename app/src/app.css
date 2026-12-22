@@ -696,3 +696,43 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .stale-bar { position: sticky; bottom: 8px; display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 9px 10px 9px 14px; border-radius: 10px; font-size: 12.5px; color: var(--text2); background: var(--raised); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line2)); box-shadow: 0 6px 20px color-mix(in srgb, #000 14%, transparent); }
 .stale-bar b { color: var(--text); font-weight: 500; }
 .uniq { margin: 0; font-size: 12px; color: var(--text3); line-height: 1.5; }
+
+/* Model checks: one model at a time under the comparison table. */
+.mt tbody tr.sel { background: color-mix(in srgb, var(--raised2) 80%, transparent); box-shadow: inset 2px 0 0 var(--accent); }
+.mt tbody tr.sel td:first-child { padding-left: 10px; }
+.m-name { display: flex; align-items: center; gap: 8px; }
+.m-flag { font-size: 10.5px; font-weight: 500; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+.m-flag.warn { color: var(--amber); background: color-mix(in srgb, var(--amber) 13%, transparent); }
+.m-flag.ok { color: var(--green); }
+.md { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line2); display: flex; flex-direction: column; gap: 18px; }
+.md-h { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.md-h b { font-weight: 500; font-size: 14px; }
+.md-h .dim { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.md-h code { font-size: 11.5px; }
+.md-h .link { font-size: 12px; flex: none; }
+.md-none { font-size: 12.5px; line-height: 1.55; max-width: 62ch; }
+.md-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.md-checks li { display: flex; gap: 10px; align-items: flex-start; }
+.md-checks b { font-weight: 500; font-size: 13px; }
+.md-checks p { margin: 2px 0 0; color: var(--text2); font-size: 12.5px; line-height: 1.5; max-width: 66ch; }
+.md-mark { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; margin-top: 1px; }
+.md-checks .warn .md-mark { color: var(--amber); background: color-mix(in srgb, var(--amber) 16%, transparent); }
+.md-checks .ok .md-mark { color: var(--green); background: color-mix(in srgb, var(--green) 16%, transparent); }
+.md-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.md-fig { margin: 0; min-width: 0; }
+.md-fig figcaption { font-size: 12px; color: var(--text2); margin-bottom: 6px; }
+.md-fig svg { display: block; overflow: visible; }
+.md-fig .grid { stroke: var(--line); }
+.md-fig .zero { stroke: var(--text3); stroke-dasharray: 3 3; }
+.md-fig .ax { fill: var(--text3); font-size: 10px; font-variant-numeric: tabular-nums; }
+.md-fig .axl { fill: var(--text3); font-size: 10.5px; }
+.md-fig .pt { fill: var(--accent); fill-opacity: .55; stroke: var(--bg); stroke-width: .6; }
+.md-fig .term { fill: var(--text2); font-size: 11.5px; font-family: var(--mono); }
+.md-fig .val { fill: var(--text2); font-size: 11px; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.md-fig .val .dim { fill: var(--text3); }
+.md-fig .ci { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.md-fig .est { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
+.md-fig .coef.weak .est { fill: var(--bg); stroke: var(--accent); stroke-width: 1.6; }
+.md-fig .coef.weak .ci { opacity: .5; }
+.md-fig .coef:hover .term { fill: var(--text); }
+.md-note { display: block; font-size: 11px; color: var(--text3); margin-top: 6px; }

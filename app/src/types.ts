@@ -32,7 +32,14 @@ export type Step = {
 };
 
 /** A fitted model a step logged with log_model(), so models can be compared across steps. */
-export type Model = { name: string; lang: "r" | "python"; task: string; target: string; metrics: Record<string, number>; params: Record<string, string | number | boolean | null>; n: number | null; step?: string };
+export type Coef = { term: string; est: number | null; lo: number | null; hi: number | null; p?: number | null };
+/** Fitted values and residuals, at most 1500 of each; `test` when they come from held-out data rather than the fit. */
+export type Residuals = { fitted: (number | null)[]; resid: (number | null)[]; test: boolean };
+export type Model = {
+  name: string; lang: "r" | "python"; task: string; target: string;
+  metrics: Record<string, number>; params: Record<string, string | number | boolean | null>; n: number | null; step?: string;
+  coefs?: Coef[] | null; resid?: Residuals | null; k?: number | null; // k: parameters estimated
+};
 
 export type Diff = { rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
