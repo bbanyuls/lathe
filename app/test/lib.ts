@@ -14,7 +14,7 @@ export const APP = path.resolve(import.meta.dirname, "..");
 export const ELECTRON: string = createRequire(import.meta.url)("electron");
 /** The app-shortcut modifier, as Playwright names it. */
 export const MOD = process.platform === "darwin" ? "Meta" : "Control";
-export const PACKAGED = path.join(APP, "release/Lathe-darwin-arm64/Lathe.app/Contents/MacOS/Lathe");
+export const PACKAGED = path.join(APP, "release/mac-arm64/Lathe.app/Contents/MacOS/Lathe");
 export const FIX = path.join(APP, "test/fixtures");
 export const S = path.join(APP, "test/.out");
 export const SHOTS = path.join(S, "shots");

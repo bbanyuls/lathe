@@ -48,6 +48,7 @@ A desktop app for data analysis in **R, SQL and Python**, where the AI works in 
 - **Themes.** Eight themes (five dark, three light), six accents, text size, density and code font. Plots from R and Python are drawn in the theme's colours, or on white paper for documents.
 - **Says what is missing.** On a new computer the first screen shows what Lathe still needs (Claude Code, signing in, Python) with the way to get each, and stops showing it once it's there.
 - **Versions and GitHub.** **GitHub** in the side panel keeps versions of a project: see what changed, tick files, commit, push, and publish to a private repository. Threads and passwords stay out, data waits for you to tick it, and a file that looks like it holds a key is held back. It uses your own `git` and `gh`, and never merges or forces anything.
+- **Updates.** When a new version is out, one line at the foot of the sidebar says so. It downloads when you press it, installs when you restart, and never restarts in the middle of a step. **Settings → About** has the version and a way to look now.
 - **Usage.** Each answer says how many tokens it took. **Settings → Usage** shows what your plan has left and what Lathe used in 30 days, by project and model. The AI only gets Lathe's own tools, never the connectors of your Claude account.
 - **Keyboard first.** ⌘K finds any command, thread, table or database table. ⌘N new thread, ⌘B and ⌘J hide the panels, ↵ / E / C / S run, edit, change or skip a proposed step.
 
@@ -68,12 +69,20 @@ npm run check             # type-check
 Package it:
 
 ```bash
-npm run package           # macOS: release/Lathe-darwin-arm64/Lathe.app
-npm run package:win       # Windows, run on Windows: release/Lathe-win32-x64/Lathe.exe
+npm run package           # the app itself, in release/ (mac-arm64/Lathe.app or win-unpacked/Lathe.exe)
+npm run installers        # what people download: .dmg and .zip on macOS, .exe on Windows
 npm test                  # end-to-end tests that drive the real app; a stand-in plays the AI, so they use no plan
 ```
 
 The Windows build is tested and packaged by `.github/workflows/windows.yml` on a Windows runner; download `Lathe-win32-x64` from the run's artifacts.
+
+## Release a version
+
+1. Raise `version` in `package.json` and merge it.
+2. Push a tag such as `v1.1.0`. The **Release** workflow packs macOS and Windows and leaves a draft on GitHub. Nobody sees a draft.
+3. Read it, write what changed, and publish. Open copies of Lathe look every hour and offer it at the foot of the sidebar.
+
+Lathe can only see releases of a public repository. On macOS an app replaces itself only when it's signed, which needs a paid Apple Developer account: put the certificate in the `CSC_LINK` and `CSC_KEY_PASSWORD` secrets, and `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` for Apple's check. Without them **Download** opens the release page.
 
 ## How it's built
 

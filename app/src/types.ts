@@ -203,6 +203,9 @@ export type Repo = {
   ahead: number; behind: number; changes: Change[]; log: Commit[];
 };
 
+/** off: run from source. failed: the last look didn't get an answer. */
+export type Update = { status: "off" | "none" | "available" | "downloading" | "ready"; version: string; next?: string; percent?: number; checked?: number; failed?: boolean };
+
 export type Workspace = {
   threads: ThreadMeta[];
   active: string;
@@ -270,6 +273,12 @@ export type Api = {
   signIn(): Promise<void>; // in a terminal
   usage(): Promise<UsageReport>;
   openLink(url: string): Promise<void>;
+  update(): Promise<Update>;
+  onUpdate(cb: (u: Update) => void): () => void;
+  updateLook(): Promise<Update>;
+  updateDownload(): Promise<void>;
+  updateRestart(): Promise<void>;
+  updateNotes(): Promise<void>;
   git(look: boolean): Promise<Repo>;
   gitDiff(file: string): Promise<string>;
   gitStart(): Promise<void>;
