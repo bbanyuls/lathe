@@ -85,7 +85,21 @@ function Plots({ s, a }: { s: State; a: SideActions }) {
   const timer = useRef(0), last = useRef(0); // when a preview last closed: moving on to the next title shows it at once
   const stamp = JSON.stringify([s.project.dir, ws.threads.map((t) => [t.id, t.title, t.steps]), Object.values(s.steps).map((x) => x.plots)]);
   useEffect(() => { let on = true; void lathe.figures().then((l) => on && setList(l)); return () => { on = false; }; }, [stamp]);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    const dismiss = () => { clearTimeout(timer.current); setPeek(null); };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && peek) { e.stopImmediatePropagation(); dismiss(); }
+    };
+    window.addEventListener("keydown", escape, true);
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      clearTimeout(timer.current);
+      window.removeEventListener("keydown", escape, true);
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [peek]);
   if (!list.length) return null;
   const starred = (f: Figure) => ws.stars.includes(f.key);
   const order = [...list.filter(starred), ...list.filter((f) => !starred(f))];
