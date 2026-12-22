@@ -9,6 +9,7 @@ import { IS_MAC, Kbd, MODELS, Seg, Toggle, fileUrl, home, lathe, num, toast } fr
 import { sqlName } from "./sqlName";
 import { ClaudeRow, useClaude } from "./Setup";
 import { Usage } from "./Usage";
+import { About } from "./Updates";
 
 function Modal({ title, close, className = "", children }: { title: string; close: () => void; className?: string; children: React.ReactNode }) {
   return (
@@ -24,12 +25,12 @@ function Modal({ title, close, className = "", children }: { title: string; clos
 
 /* ---------------- settings ---------------- */
 
-export type SettingsSection = "appearance" | "plots" | "ai" | "usage" | "privacy" | "shortcuts";
+export type SettingsSection = "appearance" | "plots" | "ai" | "usage" | "privacy" | "shortcuts" | "about";
 
 export function SettingsDialog({ s, section, setSection, close, systemDark }: { s: State; section: SettingsSection; setSection: (x: SettingsSection) => void; close: () => void; systemDark: boolean }) {
   const set = (patch: Partial<Settings>) => lathe.settings(patch);
   const st = s.settings;
-  const nav: [SettingsSection, string, React.ReactNode][] = [["appearance", "Appearance", <Icon.palette />], ["plots", "Plots", <Icon.plot />], ["ai", "AI", <Icon.sparkle />], ["usage", "Usage", <Icon.bolt />], ["privacy", "Privacy", <Icon.shield />], ["shortcuts", "Shortcuts", <Icon.command />]];
+  const nav: [SettingsSection, string, React.ReactNode][] = [["appearance", "Appearance", <Icon.palette />], ["plots", "Plots", <Icon.plot />], ["ai", "AI", <Icon.sparkle />], ["usage", "Usage", <Icon.bolt />], ["privacy", "Privacy", <Icon.shield />], ["shortcuts", "Shortcuts", <Icon.command />], ["about", "About", <Icon.refresh />]];
   const darkNow = st.appearance === "dark" || (st.appearance === "system" && systemDark);
   return (
     <Modal title="Settings" close={close} className="settings">
@@ -114,6 +115,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             <div className="s-row"><div className="rt"><b>Databases</b><small>Attached read-only. Passwords are encrypted with the macOS Keychain</small></div><Icon.shield className="dim" /></div>
           </>
         )}
+        {section === "about" && <About s={s} />}
         {section === "shortcuts" && (
           <>
             <h2>Shortcuts</h2>
@@ -431,6 +433,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Settings", text: "Plot colours and grid", run: () => a.settings("plots") },
     { group: "Settings", text: "AI and model", run: () => a.settings("ai") },
     { group: "Settings", text: "Usage and your plan", run: () => a.settings("usage") },
+    { group: "Settings", text: "Version and updates", run: () => a.settings("about") },
     { group: "Settings", text: "What the AI can see", run: () => a.settings("privacy") },
     ...LEVELS.filter(([id]) => id !== s.settings.ask).map(([id, name]) => ({ group: "What the AI may do", text: name, run: () => lathe.settings({ ask: id }) })),
   ];

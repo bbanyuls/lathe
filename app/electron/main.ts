@@ -1,6 +1,7 @@
 import { IS_MAC, IS_WIN } from "./platform.js";
 import { UsageLog, claudeState, findClaude, inTerminal, signIn, usageReport } from "./claude.js";
 import * as github from "./github.js";
+import * as updates from "./updates.js";
 import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, clipboard, ClipboardItem } from "electron";
 import { existsSync, mkdirSync, mkdtempSync, copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -155,6 +156,11 @@ handle("claude", () => claudeState());
 handle("signIn", () => signIn());
 handle("usage", () => usageReport(usage(), need().dir));
 handle("openLink", (url: string) => { if (/^https:\/\//.test(url)) return shell.openExternal(url); });
+handle("update", () => updates.update());
+handle("updateLook", () => updates.look());
+handle("updateDownload", () => updates.download());
+handle("updateRestart", () => updates.restart(need().busy));
+handle("updateNotes", () => updates.notes());
 handle("git", (look: boolean) => github.repo(need().dir, look));
 handle("gitDiff", (file: string) => github.diff(need().dir, file));
 handle("gitStart", () => github.start(need().dir));
@@ -297,6 +303,7 @@ app.whenReady().then(() => {
   settings = { ...DEFAULTS, ...readJson(userFile("settings.json"), {}) };
   recent = readJson(userFile("recent.json"), [] as Workspace["recent"]).filter((r) => existsSync(r.dir));
   nativeTheme.themeSource = settings.appearance;
+  updates.watchUpdates((u) => win?.webContents.send("update", u));
   win = new BrowserWindow({
     show: !hiddenTest,
     width: 1440, height: 900, minWidth: 980, minHeight: 640,

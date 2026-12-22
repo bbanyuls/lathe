@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Connection, Figure, Outline, State } from "./types";
 import { Icon } from "./icons";
+import { UpdateRow } from "./Updates";
 import { Dot, Menu, ago, bytes, fileUrl, home, keys, lathe, num, toast, useLocal } from "./ui";
 
 export type SideActions = {
@@ -43,6 +44,7 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
         </div>
         <Projects s={s} a={a} shows={(p) => !hidden.includes(p)} />
       </div>
+      <UpdateRow s={s} />
     </aside>
   );
 }

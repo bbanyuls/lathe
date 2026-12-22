@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 const call = (name: string) => (...args: unknown[]) => ipcRenderer.invoke(name, ...args);
 const names = [
-  "state", "claude", "signIn", "usage", "openLink", "git", "gitDiff", "gitStart", "gitCommit", "gitPush", "gitPull", "gitPublish", "gitHubSignIn", "ask", "askAgain", "articleSources", "unqueue", "sendNow", "fix", "stop", "decide", "runCode", "tryCode", "rerun", "settings", "sample", "chart", "script", "saveScript", "paper", "saveLatex", "buildPaper", "readPdf", "rerunStale", "runReady", "addNote", "editNote", "openNotebook", "profile", "check", "keep", "restart", "reveal", "rebuild", "copyPlot", "exportFigure", "holds", "exportTable", "saveResult", "tableTex", "modelsTex", "printFigures", "exportReport", "plotTheme",
+  "state", "claude", "signIn", "usage", "openLink", "update", "updateLook", "updateDownload", "updateRestart", "updateNotes", "git", "gitDiff", "gitStart", "gitCommit", "gitPush", "gitPull", "gitPublish", "gitHubSignIn", "ask", "askAgain", "articleSources", "unqueue", "sendNow", "fix", "stop", "decide", "runCode", "tryCode", "rerun", "settings", "sample", "chart", "script", "saveScript", "paper", "saveLatex", "buildPaper", "readPdf", "rerunStale", "runReady", "addNote", "editNote", "openNotebook", "profile", "check", "keep", "restart", "reveal", "rebuild", "copyPlot", "exportFigure", "holds", "exportTable", "saveResult", "tableTex", "modelsTex", "printFigures", "exportReport", "plotTheme",
   "newThread", "overview", "library", "figures", "article", "saveArticle", "addToArticle", "settleArticle", "articleParts", "articlePrints", "articleTex", "star", "addFact", "editFact", "forgetFact", "openThread", "renameThread", "deleteThread", "openProject", "newProject", "addFiles", "saveTable", "interpreters", "setEnv", "packages", "install", "uninstall", "cacheSizes", "clearCache",
   "addDb", "testDb", "dbName", "projectOutline", "forgetProject", "removeDb", "refreshDb", "peekDb", "pickDbFile", "titleBar",
 ];
@@ -17,6 +17,10 @@ contextBridge.exposeInMainWorld("lathe", {
     const listener = (_e: unknown, s: unknown) => cb(s);
     ipcRenderer.on("state", listener);
     return () => ipcRenderer.off("state", listener);
+  },
+  onUpdate: (cb: (u: unknown) => void) => {
+    const f = (_e: unknown, u: unknown) => cb(u);
+    ipcRenderer.on("update", f); return () => ipcRenderer.removeListener("update", f);
   },
   onLive: (cb: (l: unknown) => void) => {
     const listener = (_e: unknown, l: unknown) => cb(l);
