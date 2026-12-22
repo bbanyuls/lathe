@@ -249,6 +249,8 @@ export type Api = {
   setEnv(lang: "r" | "python", choice: EnvConfig["python"] | EnvConfig["r"]): Promise<{ error?: string }>;
   packages(lang: "r" | "python"): Promise<Pkg[] | { error: string }>;
   install(lang: "r" | "python", names: string[]): Promise<{ ok: boolean; error?: string }>;
+  cacheSizes(): Promise<{ python: number | null; r: number }>; // bytes of the shared package copies
+  clearCache(lang: "r" | "python"): Promise<{ ok: boolean; error?: string }>;
   uninstall(lang: "r" | "python", name: string): Promise<{ ok: boolean; error?: string }>;
   // voice
   voice(): Promise<Voice>;

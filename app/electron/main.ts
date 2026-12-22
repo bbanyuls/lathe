@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Project } from "./project.js";
+import { cacheSizes, clearCache } from "./env.js";
 import { NOTEBOOK } from "../src/notebook.js";
 import type { NewConnection, PlotTheme, Settings, State, Workspace } from "../src/types.js";
 
@@ -228,6 +229,8 @@ handle("interpreters", (lang: "r" | "python") => need().interpreters(lang));
 handle("setEnv", (lang: "r" | "python", choice: any) => need().setEnv(lang, choice));
 handle("packages", (lang: "r" | "python") => need().packages(lang));
 handle("install", (lang: "r" | "python", names: string[]) => need().install(lang, names));
+handle("cacheSizes", () => cacheSizes());
+handle("clearCache", (lang: "r" | "python") => clearCache(lang));
 handle("uninstall", (lang: "r" | "python", name: string) => need().uninstall(lang, name));
 handle("addDb", (c: NewConnection) => need().addDb(c));
 handle("testDb", (c: NewConnection) => need().testDb(c));

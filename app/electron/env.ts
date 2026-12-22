@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import path from "node:path";
 import type { EnvConfig, Interpreter, Pkg } from "../src/types.js";
 import { PYTHON, RSCRIPT, findOnPath, rCandidates, sourceOf as source, venvPython } from "./platform.js";
+import { emptyStore, fromStore, storeSize, toStore } from "./rstore.js";
 export { venvPython };
 
 /** What Lathe's own Python kernel imports. A project environment always has these. */
@@ -140,11 +141,39 @@ export async function install(lang: Lang, dir: string, c: EnvConfig, names: stri
     const managed = /externally.managed/i.test(r.out);
     return { ok: false, error: managed ? "This Python is managed by Homebrew or macOS and won't take new packages. Switch this project to its own environment (uv) and install there." : lastLine(r.out) };
   }
+  const own = c.r.mode === "project" ? await planR(rt, names) : null;
+  if (own) {
+    const had = await fromStore(rLibrary(dir), own.r, own.wanted);
+    if (had.length) log(`Already on this computer, so not downloaded: ${had.join(", ")}`);
+    names = names.filter((n) => !had.includes(n));
+    if (!names.length) { await lockR(dir, c); return { ok: true }; }
+  }
   const vec = `c(${names.map((n) => JSON.stringify(n)).join(", ")})`;
   const r = await run(rt.r, ["-e", `options(Ncpus = ${Math.max(2, Math.min(8, (await import("node:os")).cpus().length))}); install.packages(${vec}, lib = .libPaths()[1], repos = "${CRAN}"); missing <- Filter(function(p) !requireNamespace(p, quietly = TRUE), ${vec}); if (length(missing)) { cat("Not installed:", missing, "\\n"); quit(status = 1) }`], { cwd: dir, env: rt.env }, log);
+  if (own) await toStore(rLibrary(dir), own.r);
   if (c.r.mode === "project") await lockR(dir, c);
   // install.packages only warns when a package fails, so the check after it is what counts.
   return r.code === 0 ? { ok: true } : { ok: false, error: lastLine(r.out.split("\n").filter((l) => /Not installed|ERROR|error|unavailable/i.test(l)).join("\n") || r.out) };
+}
+
+/** What installing these packages needs, at the versions CRAN has now, and the R they are built for. Null if CRAN can't be asked. */
+async function planR(rt: Runtime, names: string[]) {
+  const vec = `c(${names.map((n) => JSON.stringify(n)).join(", ")})`;
+  const r = await run(rt.r, ["-e", `ap <- available.packages(repos = "${CRAN}"); want <- ${vec}; need <- setdiff(unique(unlist(tools::package_dependencies(want, ap, recursive = TRUE))), rownames(installed.packages())); all <- intersect(c(need, want), rownames(ap)); cat("R", paste0(R.version$major, ".", strsplit(R.version$minor, "[.]")[[1]][1], "-", R.version$platform), sep = "\\t"); cat("", paste("P", all, ap[all, "Version"], sep = "\\t"), sep = "\\n")`], { env: rt.env });
+  const rows = r.out.split(/\r?\n/).map((l) => l.split("\t")), built = rows.find((x) => x[0] === "R")?.[1];
+  return r.code === 0 && built ? { r: built, wanted: rows.filter((x) => x[0] === "P").map(([, name, version]) => ({ name, version })) } : null;
+}
+
+/** Space the shared copies of packages take. Projects use them without taking it again. */
+export async function cacheSizes(): Promise<{ python: number | null; r: number }> {
+  const dir = (await run("uv", ["cache", "dir"], {}));
+  return { python: dir.code === 0 ? await storeSize(dir.out.trim()) : null, r: await storeSize() };
+}
+/** Remove the shared copies: from uv only what nothing uses any more, from the R store everything. Projects keep their own files. */
+export async function clearCache(lang: Lang) {
+  if (lang === "r") { emptyStore(); return { ok: true }; }
+  const r = await run("uv", ["cache", "prune"], {});
+  return r.code === 0 ? { ok: true } : { ok: false, error: lastLine(r.out) };
 }
 
 export async function uninstall(lang: Lang, dir: string, c: EnvConfig, name: string, log: (l: string) => void) {

@@ -1,15 +1,16 @@
 // Environments: a uv project environment, installing a missing package from a failed step, an R project library,
 // and a Python that lacks what the kernel needs. Everything installs inside test/.out, never into your own Python or R.
 import { APP, ELECTRON, S, SHOTS, _electron } from "../lib.ts";
-import { rmSync, mkdirSync, copyFileSync, existsSync, readFileSync } from "node:fs";
+import { rmSync, mkdirSync, copyFileSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 // uv puts the venv's Python in Scripts\python.exe on Windows and bin/python elsewhere.
 const VENV_PY = join(".venv", ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
-const P = S + "/env-project", U = S + "/env-userdata";
+const P = S + "/env-project", U = S + "/env-userdata", STORE = S + "/env-r-store";
+rmSync(STORE, { recursive: true, force: true });
 rmSync(P, { recursive: true, force: true }); rmSync(U, { recursive: true, force: true });
 mkdirSync(P, { recursive: true }); copyFileSync(APP + "/demo/gdp.csv", P + "/gdp.csv");
 let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
-const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], env: { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U } });
+const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], env: { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U, LATHE_R_STORE: STORE } });
 const w = await app.firstWindow(); await w.setViewportSize({ width: 1440, height: 900 });
 const shot = (n: string) => w.screenshot({ path: `${SHOTS}/env-${n}.png` });
 const state = () => w.evaluate(() => (window as any).lathe.state());
@@ -69,6 +70,15 @@ log_model("forest", RandomForestRegressor(n_estimators=50, random_state=1).fit(X
   ok("praise installed into the project library", existsSync(P + "/.lathe/r-library/praise"));
   ok("r-packages.json records it", JSON.parse(readFileSync(P + "/r-packages.json", "utf8")).packages.praise);
   await shot("2-r");
+  // The same package again comes from the shared store, and the project's copy outlives the store.
+  const kept = () => readdirSync(STORE).flatMap((r) => readdirSync(join(STORE, r)));
+  ok("one copy is kept for other projects", kept().includes("praise"));
+  rmSync(P + "/.lathe/r-library/praise", { recursive: true });
+  await w.evaluate(() => (window as any).lathe.install("r", ["praise"]));
+  const log = (await state()).workspace.env.job.log.join("\n");
+  ok("a second project needs no download: " + log.split("\n")[0], /not downloaded: praise/.test(log) && !/trying URL/.test(log) && existsSync(P + "/.lathe/r-library/praise/DESCRIPTION"));
+  await w.evaluate(() => (window as any).lathe.clearCache("r"));
+  ok("clearing the store leaves the project its packages", !existsSync(STORE) && existsSync(P + "/.lathe/r-library/praise/DESCRIPTION"));
   await w.keyboard.press("Escape");
   await run("r", "library(praise); nchar(praise()) > 0");
   ok("R step uses it", (await w.locator(".card").last().innerText()).includes("TRUE"));
