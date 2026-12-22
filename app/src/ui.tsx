@@ -29,17 +29,29 @@ const listeners = new Set<(t: ToastMsg) => void>();
 let toastId = 0;
 export function toast(text: string, action?: ToastMsg["action"]) { const t = { id: ++toastId, text, action }; listeners.forEach((l) => l(t)); }
 
+/** A table on the clipboard: cells in a spreadsheet, a table in a document, tabs in plain text. */
+export function copyTable(header: string[], rows: string[][]) {
+  const esc = (c: string) => (c ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;"), line = (r: string[], tag: string) => `<tr>${r.map((c) => `<${tag}>${esc(c)}</${tag}>`).join("")}</tr>`;
+  const types = { "text/plain": [header, ...rows].map((r) => r.map((c) => (c ?? "").replace(/[\t\n]/g, " ")).join("\t")).join("\n"), "text/html": `<table>${line(header, "th")}${rows.map((r) => line(r, "td")).join("")}</table>` };
+  void navigator.clipboard.write([new ClipboardItem(Object.fromEntries(Object.entries(types).map(([type, text]) => [type, new Blob([text], { type })])))])
+    .then(() => toast(`Copied ${num(rows.length)} ${rows.length === 1 ? "row" : "rows"}`), () => toast("Couldn’t copy the table"));
+}
+
 export function Toasts() {
   const [list, setList] = useState<ToastMsg[]>([]);
+  const [at, setAt] = useState<React.CSSProperties>({});
   useEffect(() => {
     const add = (t: ToastMsg) => {
-      setList((l) => [...l.slice(-2), t]);
+      // Over the conversation, which is for reading, and not over the tabs and buttons beside it.
+      const r = document.querySelector("main.thread")?.getBoundingClientRect();
+      setAt(r ? { left: r.left + r.width / 2, maxWidth: r.width - 24 } : {});
+      setList((l) => [...l.slice(-1), t]);
     };
     listeners.add(add);
     return () => { listeners.delete(add); };
   }, []);
   return (
-    <div className="toasts" aria-live="polite">
+    <div className="toasts" style={at} aria-live="polite">
       {list.map((t) => (
         <Toast key={t.id} t={t} gone={() => setList((l) => l.filter((x) => x.id !== t.id))} />
       ))}

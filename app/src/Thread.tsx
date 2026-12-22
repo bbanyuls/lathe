@@ -278,7 +278,7 @@ function Card({ step, open, a, stale, spot, fixing, busy }: { fixing: boolean; b
       {step.cut?.length ? <p className="cut" role="note">This used only part of the data: {step.cut.map((c) => `${num(c.rows)} of ${num(c.of)} rows in ${c.name}`).join(", ")}.</p> : null}
       {(step.typed || !talk) && <>{!talk && head}{code}</>}
       {fixing ? <div className="working"><span className="pulse" />Correcting the code</div> : <>
-      <StepOutput key={spot?.k} step={step} raws={spot?.raws} open={a.showTable} />
+      <StepOutput key={spot?.k} step={step} raws={spot?.raws} open={a.showTable} add={(part) => a.toArticle(embed(`${a.thread}/${step.id}/${part}`, step.title))} />
       <StepError step={step} busy={busy} /></>}
       {step.plots.length > 0 && <div className={step.plots.length > 1 ? "plots many" : "plots"}>{step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} add={() => a.toArticle(embed(`${a.thread}/${step.id}/plot-${i + 1}`, step.title))} beside={a.beside === step.id} open={() => a.openStep(step.id)}
         ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}</div>}

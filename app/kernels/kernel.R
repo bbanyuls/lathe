@@ -226,15 +226,33 @@ remember <- function() {
 }
 
 # A table to look at: its size, column types and first rows. Row names that say something become a column.
-shown <- function(df, most = 200) {
+shown <- function(df, most = 200, na = "NA") {
   df <- as.data.frame(df)
   if (is.character(attr(df, "row.names"))) { df <- cbind(row = rownames(df), df); names(df)[1] <- "" }
-  c(describe("trial", df), list(sample = paste(utils::capture.output(utils::write.csv(utils::head(df, most), row.names = FALSE)), collapse = "\n")))
+  c(describe("trial", df), list(sample = paste(utils::capture.output(utils::write.csv(utils::head(df, most), row.names = FALSE, na = na)), collapse = "\n")))
+}
+
+# summary(a data frame): one row per column of the data, in place of a page of text. NULL for anything else.
+columns_of <- function(v) {
+  if (!inherits(v, "table") || !is.character(v) || length(dim(v)) != 2 || any(nzchar(rownames(v)))) return(NULL)
+  cells <- unclass(v); if (!any(!is.na(cells)) || !all(grepl(":", cells[!is.na(cells)], fixed = TRUE))) return(NULL)
+  known <- c("Min." = "Min", "1st Qu." = "25%", "Median" = "Median", "Mean" = "Mean", "3rd Qu." = "75%", "Max." = "Max", "NA's" = "Missing", "NAs" = "Missing")
+  rows <- lapply(seq_len(ncol(cells)), function(j) {
+    x <- cells[!is.na(cells[, j]), j]; first <- trimws(sub(":.*", "", x)); is <- first %in% names(known)
+    out <- stats::setNames(rep(NA_character_, 7), unique(known)); out[known[first[is]]] <- trimws(sub("^[^:]*:", "", x[is]))
+    rest <- x[!is]; label <- trimws(sub(":[^:]*$", "", rest)); value <- trimws(sub("^.*:", "", rest))
+    text <- "Length" %in% label && any(c("Class", "N.unique") %in% label)
+    c(Column = trimws(colnames(v)[j]), out, Values = if (text) (if ("N.unique" %in% label) (if (value[label == "N.unique"] == "1") "always the same text" else paste(value[label == "N.unique"], "different texts")) else "text") else if (any(label != "Mode")) paste(label[label != "Mode"], value[label != "Mode"], collapse = ", ") else NA)
+  })
+  df <- as.data.frame(do.call(rbind, rows), stringsAsFactors = FALSE)
+  df <- df[c(TRUE, vapply(df[-1], function(x) !all(is.na(x)), TRUE))]
+  utils::type.convert(df, as.is = TRUE)
 }
 
 # Counts, cross tables and matrices with named columns, as a table to look at. NULL for anything else.
 as_table <- function(v) {
   if (is.data.frame(v)) return(v)
+  if (!is.null(columns <- columns_of(v))) return(columns)
   if (!(is.numeric(v) || is.logical(v)) || !(is.table(v) || is.matrix(v))) return(NULL)
   names <- names(dimnames(v)); title <- function(i) if (length(names) >= i) names[i] else ""
   if (length(dim(v)) == 1) df <- data.frame(names(v), as.vector(v), stringsAsFactors = FALSE)
@@ -305,7 +323,7 @@ run <- function(msg) {
   shows <- function(v) {  # print a value; a table or a statistical result also gets a block of its own
     table <- tryCatch(as_table(v), error = function(e) NULL); stats <- if (is.null(table)) tryCatch(stats_of(v), error = function(e) NULL)
     if (is.null(table) && is.null(stats)) return(add(utils::capture.output(print(v))))
-    block <- if (is.null(table)) list(kind = "stats", stats = stats) else tryCatch(list(kind = "table", table = shown(table, if (trial) 200 else 10)), error = function(e) NULL)
+    block <- if (is.null(table)) list(kind = "stats", stats = stats) else tryCatch(list(kind = "table", table = shown(table, if (trial) 200 else if (is.character(v)) 60 else 10, if (is.character(v)) "" else "NA")), error = function(e) NULL)
     if (!is.null(block)) so_far()
     text <- utils::capture.output(print(v)); add(text)
     if (!is.null(block)) { told <<- length(lines); blocks[[length(blocks) + 1]] <<- c(block, list(text = paste(text, collapse = "\n"))) }

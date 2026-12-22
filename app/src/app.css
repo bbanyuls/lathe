@@ -1115,6 +1115,9 @@ svg.down { transform: rotate(180deg); }
 /* A result that is a table */
 .rt-w { margin: 6px 0 10px var(--in); }
 .rt-s { overflow-x: auto; }
+/* What to do with a table waits until you point at it. */
+.rt-w { position: relative; } .rt-a { display: flex; gap: 12px; font-size: var(--t-sm); opacity: 0; transition: opacity .12s; } .rt-w > .rt-a { position: absolute; top: 0; right: 0; padding: 4px 0 4px 12px; background: var(--surface); }
+.rt-w:hover > .rt-a, .rt-a:focus-within, .res:hover .rt-a { opacity: 1; } .rt-a button, .res header .rt-a button { margin: 0; color: var(--accent); font-weight: 500; } .rt-a button:hover { text-decoration: underline; } .res header .rt-a { margin-left: auto; } .res header .rt-a + button { margin-left: 0; }
 .rt-t { border-collapse: collapse; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
 .rt-t th, .rt-t td { padding: 4px 22px 4px 0; text-align: left; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--line); user-select: text; }
 .rt-t th { font-weight: 500; color: var(--text2); border-bottom-color: var(--line2); }
