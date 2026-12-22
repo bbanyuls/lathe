@@ -1,5 +1,6 @@
 # Lathe's R kernel: one JSON command per line on stdin, one JSON reply per line on stdout.
-# ops: run {code}, load {name, path, types}, export {name, format}, sample {name, n}, profile {name}, style {bg, fg, fg2, line, grid, cycle}
+# ops: run {code}, load {name, path, types}, export {name, format}, sample {name, n}, profile {name}, style {bg, fg, fg2, line, grid, cycle, format},
+# design {step, index} (what a logged model is made of), refit {step, index, column, versions} (fit it again with columns or rows left out)
 if (!requireNamespace("jsonlite", quietly = TRUE)) {  # say what's missing instead of failing; Lathe offers to install it
   cat(sprintf('{"ready": false, "missing": ["jsonlite"], "version": "%s.%s"}\n', R.version$major, R.version$minor)); quit(save = "no")
 }
@@ -16,7 +17,7 @@ setHook("plot.new", function() pages <<- pages + 1)
 setHook("grid.newpage", function() pages <<- pages + 1)
 style <- list(bg = "white", fg = "black", fg2 = "gray30", line = "gray50", grid = "gray90", cycle = grDevices::palette())
 apply_style <- function(msg) {
-  style <<- msg[c("bg", "fg", "fg2", "line", "grid", "cycle")]
+  style <<- msg[c("bg", "fg", "fg2", "line", "grid", "cycle", "format")]
   grDevices::palette(unlist(msg$cycle))
   if (requireNamespace("ggplot2", quietly = TRUE)) {
     g <- ggplot2::theme_minimal(base_size = 11) + ggplot2::theme(
@@ -27,7 +28,8 @@ apply_style <- function(msg) {
   }
   list(id = msg$id, ok = TRUE)
 }
-reply <- function(x) { cat(toJSON(x, auto_unbox = TRUE, null = "null", force = TRUE), "\n", sep = ""); flush(stdout()) }
+# 10 significant digits: by default jsonlite keeps 4 decimals, which turns an estimate of 0.00002 into 0.
+reply <- function(x) { cat(toJSON(x, auto_unbox = TRUE, null = "null", force = TRUE, digits = I(10)), "\n", sep = ""); flush(stdout()) }
 
 frames <- function() {
   names <- ls(globalenv())
@@ -93,6 +95,8 @@ load_table <- function(msg) {
 }
 
 models <- list()  # what log_model() recorded during the current step
+fits <- new.env()  # step -> the fitted models it logged, in the same order, so they can be fitted again another way
+step_id <- ""      # the step that is running
 
 # Record a fitted model so Lathe can compare it with the others under Results.
 # lm, glm and most models with AIC/BIC work as they are; pass test = list(y = ..., pred = ...) for held-out metrics.
@@ -111,11 +115,11 @@ coefs_of <- function(model, robust = FALSE) tryCatch({
   co <- stats::coef(summary(model))
   if (robust) {
     se <- sqrt(diag(hc3(model))); df <- stats::df.residual(model); half <- stats::qt(0.975, df) * se
-    return(lapply(seq_len(min(nrow(co), 40)), function(i) list(term = rownames(co)[i], est = co[i, 1], lo = co[i, 1] - half[[i]], hi = co[i, 1] + half[[i]], p = 2 * stats::pt(-abs(co[i, 1] / se[[i]]), df))))
+    return(lapply(seq_len(min(nrow(co), 40)), function(i) list(term = rownames(co)[i], est = co[i, 1], se = se[[i]], lo = co[i, 1] - half[[i]], hi = co[i, 1] + half[[i]], p = 2 * stats::pt(-abs(co[i, 1] / se[[i]]), df))))
   }
   ci <- if (inherits(model, "glm")) suppressMessages(stats::confint.default(model)) else stats::confint(model)
   rows <- seq_len(min(nrow(co), 40))
-  lapply(rows, function(i) list(term = rownames(co)[i], est = co[i, 1], lo = ci[i, 1], hi = ci[i, 2], p = if (ncol(co) >= 4) co[i, 4] else NULL))
+  lapply(rows, function(i) list(term = rownames(co)[i], est = co[i, 1], se = co[i, 2], lo = ci[i, 1], hi = ci[i, 2], p = if (ncol(co) >= 4) co[i, 4] else NULL))
 }, error = function(e) NULL)
 
 log_model <- function(name, model = NULL, metrics = list(), params = list(), task = NULL, target = NULL, test = NULL, robust = FALSE) {
@@ -137,6 +141,7 @@ log_model <- function(name, model = NULL, metrics = list(), params = list(), tas
     if (is.numeric(y) && !identical(task, "classification")) { m$r2 <- 1 - sum((y - pred)^2) / sum((y - mean(y))^2); m$rmse <- sqrt(mean((y - pred)^2)); m$mae <- mean(abs(y - pred)); resid <- list(fitted = thin(pred), resid = thin(y - pred), test = TRUE) }
     else m$accuracy <- mean(as.character(y) == as.character(pred))
   }
+  if (nzchar(step_id)) assign(step_id, c(get0(step_id, envir = fits, inherits = FALSE), list(list(model = model, robust = robust))), envir = fits)
   m <- utils::modifyList(m, metrics); p <- utils::modifyList(p, params)
   m <- Filter(function(v) length(v) == 1 && is.numeric(v) && is.finite(v), m)
   models[[length(models) + 1]] <<- list(name = name, lang = "r", task = if (is.null(task)) "" else task, target = if (is.null(target)) "" else target,
@@ -145,11 +150,74 @@ log_model <- function(name, model = NULL, metrics = list(), params = list(), tas
   invisible(NULL)
 }
 
+# A logged model with its data, checked to be one whose refits mean what they say.
+refittable <- function(step, index) {
+  logged <- get0(step, envir = fits, inherits = FALSE)
+  if (length(logged) < index + 1) stop(structure(class = c("gone", "error", "condition"), list(message = "The model isn't in memory.", call = NULL)))
+  model <- logged[[index + 1]]$model; kind <- class(model)[1]
+  if (!identical(kind, "lm") && !identical(kind, "glm")) stop("This works for linear and generalized linear regressions: lm() and glm().")
+  w <- if (kind == "glm") model$prior.weights else stats::weights(model)
+  if (!is.null(w) && any(w != 1)) stop("This doesn't work yet for a model with weights.")
+  if (!is.null(model$offset) && any(model$offset != 0)) stop("This doesn't work yet for a model with an offset.")
+  X <- stats::model.matrix(model); keep <- !is.na(stats::coef(model))
+  labels <- c("(Intercept)", attr(stats::terms(model), "term.labels"))[attr(X, "assign") + 1]
+  d <- stats::cooks.distance(model); out <- !is.na(d) & d > 4 / length(d)  # the usual rule of thumb for influential rows
+  X <- X[, keep, drop = FALSE]
+  if (any(out) && qr(X[!out, , drop = FALSE])$rank < ncol(X)) out[] <- FALSE  # without those rows some term can't be estimated at all
+  list(kind = kind, X = X, terms = labels[keep], out = unname(out), family = model$family,
+       y = if (kind == "glm") model$y else stats::model.response(stats::model.frame(model)), own = if (isTRUE(logged[[index + 1]]$robust)) "HC3" else "usual")
+}
+
+design <- function(msg) {
+  m <- refittable(msg$step, msg$index)
+  list(id = msg$id, ok = TRUE, columns = I(colnames(m$X)), terms = I(m$terms), formula = TRUE, n = nrow(m$X), influential = sum(m$out),
+       own = m$own, errors = I(if (m$kind == "lm") unique(c(m$own, "usual", "HC3")) else "usual"))
+}
+
+# One estimate per kind of error for each version. It works on the model's own columns, so a table that changed since can't slip in.
+refit <- function(msg, seconds = 20) {
+  m <- refittable(msg$step, msg$index); end <- proc.time()[["elapsed"]] + seconds; results <- list()
+  for (v in msg$versions) {
+    if (length(results) && proc.time()[["elapsed"]] > end) break
+    rows <- if (isTRUE(v$calm)) !m$out else rep(TRUE, nrow(m$X))
+    X <- m$X[rows, unlist(v$columns) + 1, drop = FALSE]; y <- m$y[rows]; name <- colnames(m$X)[msg$column + 1]
+    made <- tryCatch({
+      f <- if (m$kind == "lm") stats::lm.fit(X, y) else suppressWarnings(stats::glm.fit(X, y, family = m$family))
+      if (m$kind == "glm" && !f$converged) stop("no fit")
+      p <- f$rank; df <- nrow(X) - p; used <- colnames(X)[f$qr$pivot[seq_len(p)]]; at <- match(name, used)
+      if (is.na(at)) stop("not estimated")
+      R <- chol2inv(f$qr$qr[seq_len(p), seq_len(p), drop = FALSE]); est <- f$coefficients[[name]]
+      lapply(unlist(v$errors), function(kind) {
+        normal <- m$kind == "glm"  # as confint.default() and summary.glm() do
+        known <- normal && m$family$family %in% c("binomial", "poisson")
+        se <- if (kind == "HC3") { A <- X[, used, drop = FALSE]; h <- rowSums((A %*% R) * A); sqrt((R %*% crossprod(A * (f$residuals / (1 - h))) %*% R)[at, at]) }
+          else sqrt(R[at, at] * if (known) 1 else sum(if (normal) f$weights * f$residuals^2 else f$residuals^2) / df)
+        half <- se * if (normal) stats::qnorm(0.975) else stats::qt(0.975, df)
+        one <- list(errors = kind, est = est, lo = est - half, hi = est + half, p = 2 * if (known) stats::pnorm(-abs(est / se)) else stats::pt(-abs(est / se), df), n = nrow(X))
+        if (!all(vapply(one[-1], is.finite, logical(1)))) stop("not estimated")
+        one
+      })
+    }, error = function(e) list())
+    results[[length(results) + 1]] <- I(made)
+  }
+  list(id = msg$id, ok = TRUE, results = I(results))
+}
+
+# A device that keeps text as text and lines as lines, for print. cairo_pdf has every character; pdf() is always there.
+vector_device <- function(pattern) {
+  before <- grDevices::dev.cur()
+  if (capabilities("cairo")) try(suppressWarnings(grDevices::cairo_pdf(pattern, width = 1100 / 144, height = 760 / 144, onefile = FALSE, bg = style$bg)), silent = TRUE)
+  if (identical(grDevices::dev.cur(), before)) grDevices::pdf(pattern, width = 1100 / 144, height = 760 / 144, onefile = FALSE, bg = style$bg, useDingbats = FALSE)
+}
+
 run <- function(msg) {
   models <<- list()
+  step_id <<- if (is.null(msg$step)) "" else msg$step
+  if (nzchar(step_id)) assign(step_id, NULL, envir = fits)
   t <- proc.time()[["elapsed"]]
-  pattern <- file.path(plots_dir, paste0(msg$id, "-%d.png"))
-  grDevices::png(pattern, width = 1100, height = 760, res = 144, bg = style$bg)
+  ext <- if (identical(style$format, "pdf")) "pdf" else "png"
+  pattern <- file.path(plots_dir, paste0(msg$id, "-%d.", ext))
+  if (ext == "pdf") vector_device(pattern) else grDevices::png(pattern, width = 1100, height = 760, res = 144, bg = style$bg)
   dev <- grDevices::dev.cur()
   graphics::par(fg = style$line, col = style$fg, col.axis = style$fg2, col.lab = style$fg2, col.main = style$fg, col.sub = style$fg2, bty = "l", las = 1)
   pages <<- 0
@@ -166,7 +234,7 @@ run <- function(msg) {
     }
   }, error = function(e) error <<- conditionMessage(e))
   if (dev %in% grDevices::dev.list()) grDevices::dev.off(dev)
-  files <- Sys.glob(file.path(plots_dir, paste0(msg$id, "-*.png")))
+  files <- Sys.glob(file.path(plots_dir, paste0(msg$id, "-*.", ext)))
   if (pages == 0) { unlink(files); files <- character() }
   list(id = msg$id, ok = is.null(error), stdout = paste(lines, collapse = "\n"), error = error,
        plots = I(files), tables = changed_tables(), ms = round((proc.time()[["elapsed"]] - t) * 1000), parquet = parquet(), models = I(models))
@@ -215,6 +283,8 @@ while (length(line <- readLines(con, n = 1)) > 0) {
   out <- tryCatch(switch(msg$op,
     run = run(msg),
     style = apply_style(msg),
+    design = design(msg),
+    refit = refit(msg),
     load = load_table(msg),
     export = export_table(msg),
     profile = local({
@@ -231,6 +301,6 @@ while (length(line <- readLines(con, n = 1)) > 0) {
       }
     }),
     list(id = msg$id, ok = FALSE, error = paste("unknown op", msg$op))),
-    error = function(e) list(id = msg$id, ok = FALSE, error = conditionMessage(e)))
+    error = function(e) list(id = msg$id, ok = FALSE, gone = inherits(e, "gone"), error = conditionMessage(e)))
   reply(out)
 }

@@ -6,13 +6,14 @@ import { z } from "zod";
 import { query, tool, createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
 import type { Runtime } from "./env.js";
 import { Kernel, type Lang, type RunReply } from "./kernel.js";
-import type { State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item } from "../src/types.js";
+import type { State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds } from "../src/types.js";
 import { toQuarto } from "./script.js";
-import { toLatex, compile, SMALL, table, modelsTable } from "./paper.js";
+import { toLatex, compile, SMALL, table, modelsTable, estimatesTable } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
 import { stepTitle } from "../src/stepTitle.js";
 import type { Names } from "../src/links.js";
 import type { Part } from "../src/notebook.js";
+import { plan, isOwn } from "../src/holds.js";
 import { staleSteps } from "../src/stale.js";
 import { checks, checkText } from "../src/modelChecks.js";
 
@@ -201,10 +202,10 @@ export class Session {
 
   /* ---------------- notes and opened notebooks ---------------- */
 
-  /** An empty note at a place in the thread, or at its end. */
-  addNote(at = this.state.items.length) {
+  /** A note at a place in the thread, or at its end. Empty, unless Lathe wrote it. */
+  addNote(at = this.state.items.length, made?: string) {
     const id = `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-    this.state.items.splice(at, 0, { kind: "note", id, text: "" });
+    this.state.items.splice(at, 0, { kind: "note", id, text: made ?? "", made });
     // What the AI had read is remembered by its place in the thread, so it moves along.
     for (const l of this.state.looks ?? []) if (l.at > at) l.at++;
     this.changed();
@@ -289,7 +290,7 @@ export class Session {
     step.read = Object.fromEntries(step.uses.map((t) => [t, this.state.tables[t]?.version ?? 0]));
     // Each run gets its own plot files, so a rerun never shows a cached picture of the last one.
     const old = step.plots;
-    const reply = await this.kernels[lang].run(`${step.id}-${Date.now().toString(36)}`, step.code, { lang: step.lang, save_as: step.saveAs });
+    const reply = await this.kernels[lang].run(`${step.id}-${Date.now().toString(36)}`, step.code, { lang: step.lang, save_as: step.saveAs, step: step.id });
     for (const p of old) if (!(reply.plots ?? []).includes(p)) rmSync(p, { force: true });
     step.status = reply.ok ? "done" : "error";
     step.stdout = reply.stdout ?? ""; step.error = reply.error; step.plots = reply.plots ?? []; step.ms = reply.ms ?? 0;
@@ -527,11 +528,19 @@ ${tables || "(none yet)"}`;
     return file;
   }
 
-  exportFigure(plot: string, title: string) {
-    if (!Object.values(this.state.steps).some((s) => s.plots.includes(plot))) throw new Error("That figure isn't in this thread");
-    const file = this.exportPath(title, "png");
-    copyFileSync(plot, file);
-    return file;
+  /** The figure as it is on screen, or drawn again for print when `print` says how. */
+  async exportFigure(plot: string, title: string, print?: PlotTheme) {
+    const step = Object.values(this.state.steps).find((s) => s.plots.includes(plot));
+    if (!step) throw new Error("That figure isn't in this thread");
+    if (!print) { const file = this.exportPath(title, "png"); copyFileSync(plot, file); return file; }
+    // Everything it might read is above it.
+    const above = this.state.items.flatMap((i) => (i.kind === "step" ? [this.state.steps[i.id]] : [])).filter((s) => s === step || (s.n < step.n && s.kept && s.status === "done"));
+    return this.redraw(above, print, (drawn, failed) => {
+      if (!drawn[plot]) throw new Error(failed ?? "The figure wasn't drawn when its step was run again.");
+      const file = this.exportPath(title, path.extname(drawn[plot]).slice(1));
+      copyFileSync(drawn[plot], file);
+      return file;
+    });
   }
 
   async exportTable(name: string): Promise<{ file?: string; error?: string }> {
@@ -541,24 +550,48 @@ ${tables || "(none yet)"}`;
   }
 
   async tableTex(name: string) { return NEEDS + table(name, await this.sample(name), this.state.tables[name]?.rows ?? 0, `\\texttt{${name.replace(/_/g, "\\_")}}`); }
-  modelsTex() { return NEEDS + modelsTable(this.kept().flatMap((s) => s.models ?? [])); }
+  modelsTex(show: "fit" | "se" | "ci" = "fit") {
+    const models = this.kept().flatMap((s) => s.models ?? []);
+    return NEEDS + (show === "fit" ? modelsTable(models) : estimatesTable(models, show));
+  }
 
-  /** The kept figures again on another background, by running the kept steps in fresh sessions. */
-  async printFigures(print: PlotTheme): Promise<Record<string, string>> {
-    const kept = this.kept(), out: Record<string, string> = {};
-    if (!kept.some((s) => s.plots.length)) return out;
+  /** Fit a logged model again under other choices, to see whether one estimate survives them. */
+  async holds(id: string, index: number, term: string): Promise<Holds | { error: string; gone?: boolean }> {
+    const m = this.state.steps[id]?.models?.[index];
+    if (!m) return { error: "That model isn't in this thread any more." };
+    const kernel = this.kernels[m.lang], d = await kernel.send<Design & { ok: boolean; error?: string; gone?: boolean }>({ op: "design", step: id, index });
+    if (!d.ok) return { error: d.error ?? "Couldn't read the model.", gone: d.gone };
+    const p = plan(d, term);
+    if ("error" in p) return p;
+    const r = await kernel.send<{ ok: boolean; error?: string; results: Omit<Holds["versions"][number], "without" | "calm">[][] }>(
+      { op: "refit", step: id, index, column: p.column, versions: p.specs.map(({ columns, calm }) => ({ columns, calm, errors: d.errors })) });
+    if (!r.ok) return { error: r.error ?? "Couldn't fit the model again." };
+    const versions = r.results.flatMap((made, i) => made.map((v) => ({ ...v, without: p.specs[i].without, calm: p.specs[i].calm })));
+    const out: Holds = { term, tied: p.tied, controls: p.controls.map((c) => c.label), n: d.n, influential: d.influential, own: d.own, errors: d.errors, versions, failed: p.specs.length * d.errors.length - versions.length, every: p.every };
+    return versions.some((v) => isOwn(out, v)) ? out : { error: "The model couldn't be fitted again the way it was, so there is nothing to compare with." };
+  }
+
+  /** Run these steps in fresh sessions with their figures drawn for print, and use the files before they go.
+   *  Figures of steps after one that fails are missing, and `failed` says why. */
+  private async redraw<T>(steps: Step[], print: PlotTheme, use: (drawn: Record<string, string>, failed?: string) => T | Promise<T>): Promise<T> {
+    const drawn: Record<string, string> = {};
+    if (!steps.some((s) => s.plots.length)) return use(drawn);
     const fresh = new Session({ ...this.opts, settings: this.state.settings, onChange: () => {}, scratch: true, db: { ...this.opts.db, report: () => {} } });
     try {
+      let failed: string | undefined;
       await fresh.style(print);
-      for (const s of kept) {
+      for (const s of steps) {
         const copy = fresh.newStep(s.lang, s.title, s.code, s.by, s.saveAs);
         const r = await fresh.runStep(copy);
-        if (!r.ok) throw new Error(`Step ${s.n} (${s.title}) failed when it was run again to redraw the figures: ${r.error}`);
-        s.plots.forEach((p, i) => { if (copy.plots[i]) out[p] = copy.plots[i]; });
+        if (!r.ok) { failed = `Step ${s.n} (${s.title}) failed when it was run again to redraw the figures: ${r.error}`; break; }
+        s.plots.forEach((p, i) => { if (copy.plots[i]) drawn[p] = copy.plots[i]; });
       }
-      return out;
+      return await use(drawn, failed);
     } finally { fresh.dispose(); }
   }
+
+  /** The kept figures again on another background. */
+  printFigures(print: PlotTheme) { return this.redraw(this.kept(), print, (drawn, failed) => { if (failed) throw new Error(failed); return drawn; }); }
 
   private saved: { file: string; text: string } | null = null; // the script as Lathe last wrote it
 
@@ -590,25 +623,36 @@ ${tables || "(none yet)"}`;
     return toLatex({ title, state: this.state, kept, samples, figures, date, names: this.names() });
   }
 
+  /** How to draw the figures for LaTeX: as vectors on white. When running everything again would take long, only if the
+   *  screen's colours wouldn't do on paper; otherwise the figures on screen are used. */
+  private printed(print?: PlotTheme): PlotTheme | undefined {
+    const long = this.kept().reduce((ms, s) => ms + s.ms, 0) > 60_000;
+    return !print || (long && this.plotTheme?.bg.toLowerCase() === print.bg.toLowerCase()) ? undefined : { ...print, format: "pdf" };
+  }
+
   // Create an independent copy so later PDF builds cannot overwrite manual edits.
-  async saveLatex(title: string) {
-    const parent = path.join(this.dir, "paper");
-    mkdirSync(parent, { recursive: true });
-    const dir = mkdtempSync(path.join(parent, "latex-"));
-    try {
-      const tex = await this.paperTex(title, (src, i, step) => {
-        const name = `figure-${step.n}-${i}.png`;
-        if (!existsSync(src)) throw new Error(`Missing figure from step ${step.n}. Rerun it before exporting.`);
-        copyFileSync(src, path.join(dir, name));
-        return name;
-      });
-      const file = path.join(dir, "main.tex");
-      writeFileSync(file, tex);
-      return file;
-    } catch (error) {
-      rmSync(dir, { recursive: true, force: true });
-      throw error;
-    }
+  async saveLatex(title: string, print?: PlotTheme) {
+    const write = async (drawn: Record<string, string>) => {
+      const parent = path.join(this.dir, "paper");
+      mkdirSync(parent, { recursive: true });
+      const dir = mkdtempSync(path.join(parent, "latex-"));
+      try {
+        const tex = await this.paperTex(title, (p, i, step) => {
+          const src = drawn[p] ?? p, name = `figure-${step.n}-${i}${path.extname(src)}`;
+          if (!existsSync(src)) throw new Error(`Missing figure from step ${step.n}. Rerun it before exporting.`);
+          copyFileSync(src, path.join(dir, name));
+          return name;
+        });
+        const file = path.join(dir, "main.tex");
+        writeFileSync(file, tex);
+        return file;
+      } catch (error) {
+        rmSync(dir, { recursive: true, force: true });
+        throw error;
+      }
+    };
+    const look = this.printed(print);
+    return look ? this.redraw(this.kept(), look, write) : write({});
   }
 
   /** Write paper/<title>.tex with its figures into the project, then compile it to PDF.
@@ -622,33 +666,23 @@ ${tables || "(none yet)"}`;
     this.changed();
     const kept = this.kept();
     const key = paperKey(kept, this.state.items);
-    const redraw = !!print && kept.some((s) => s.plots.length) && this.plotTheme?.bg.toLowerCase() !== print.bg.toLowerCase();
-    const fresh = redraw ? new Session({ ...this.opts, settings: this.state.settings, onChange: () => {}, scratch: true, db: { ...this.opts.db, report: () => {} } }) : null;
-    const redrawn: Record<string, string[]> = {};
+    const look = this.printed(print);
     try {
       // Chat builds are independent snapshots. Never replace an edited paper or replay its code.
       mkdirSync(parent, { recursive: true });
       const dir = fromChat ? mkdtempSync(path.join(parent, "draft-")) : parent;
       const figDir = path.join(dir, `${slug}-figures`);
-      if (fresh && print) {
-        this.state.paper = { ...this.state.paper, detail: "Redrawing the figures on white…" };
-        this.changed();
-        await fresh.style(print);
-        for (const s of kept) {
-          const copy = fresh.newStep(s.lang, s.title, s.code, s.by, s.saveAs);
-          const r = await fresh.runStep(copy);
-          if (!r.ok) break; // keep the on-screen plots for the rest
-          redrawn[s.id] = copy.plots;
-        }
-      }
-      if (!fromChat) rmSync(figDir, { recursive: true, force: true });
-      mkdirSync(figDir, { recursive: true });
-      const tex = await this.paperTex(title, (p, i, s) => {
-        const name = `step${s.n}-${i}.png`;
-        const src = redrawn[s.id]?.[s.plots.indexOf(p)] ?? p;
-        if (existsSync(src)) copyFileSync(src, path.join(figDir, name));
-        return `${slug}-figures/${name}`;
-      });
+      const write = async (drawn: Record<string, string>) => {
+        if (!fromChat) rmSync(figDir, { recursive: true, force: true });
+        mkdirSync(figDir, { recursive: true });
+        return this.paperTex(title, (p, i, s) => {
+          const src = drawn[p] ?? p, name = `step${s.n}-${i}${path.extname(src)}`;
+          if (existsSync(src)) copyFileSync(src, path.join(figDir, name));
+          return `${slug}-figures/${name}`;
+        });
+      };
+      if (look && kept.some((s) => s.plots.length)) { this.state.paper = { ...this.state.paper, detail: "Drawing the figures for print…" }; this.changed(); }
+      const tex = look ? await this.redraw(kept, look, write) : await write({});
       const file = path.join(dir, `${slug}.tex`);
       writeFileSync(file, tex);
       this.state.paper = { ...this.state.paper, status: "building", detail: "Typesetting…", tex: file };
@@ -666,8 +700,6 @@ ${tables || "(none yet)"}`;
         : { status: "failed", detail: r.error ?? "The PDF wasn't made.", tex: file };
     } catch (e) {
       this.state.paper = { status: "failed", detail: String((e as Error).message ?? e) };
-    } finally {
-      fresh?.dispose();
     }
     if (this.disposed) return;
     this.state.project.files = this.files();

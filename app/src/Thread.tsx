@@ -7,7 +7,7 @@ import { missingPackage } from "./Environment";
 import { LANG, MODELS, Tag, Menu, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
 import { staleSteps } from "./stale";
 import { nextAsks } from "./nextAsks";
-import { evidence, type Source } from "./trace";
+import { evidence, facts, type Source } from "./trace";
 import { Note } from "./Note";
 import type { Names } from "./links";
 
@@ -29,7 +29,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const results = s.items.map((i) => (i.kind === "step" ? `${i.id}${s.steps[i.id].status}${s.steps[i.id].stdout.length}${s.steps[i.id].ms}` : i.kind === "note" ? `n${i.text}` : i.kind)).join();
   const sources = useMemo(() => new Map<number, Source[]>(s.items.flatMap((it, n) => (it.kind === "say" ? [[n, evidence(s.items.slice(0, n), s.steps, s.looks)] as const] : []))), [results, s.looks?.length]);
   // A note may talk about results anywhere in the thread, above or below it.
-  const whole = useMemo(() => evidence(s.items.filter((i) => i.kind !== "note"), s.steps, s.looks), [results, s.looks?.length]);
+  const whole = useMemo(() => evidence(facts(s.items), s.steps, s.looks), [results, s.looks?.length]);
   const statuses = s.items.map((i) => (i.kind === "step" ? s.steps[i.id].status : "")).join();
   useEffect(() => {
     if (following.current || s.items.at(-1)?.kind === "you") latest();

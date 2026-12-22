@@ -4,6 +4,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import type { Grid, Item, Model, State, Step } from "../src/types.js";
 import { checks, ranking } from "../src/modelChecks.js";
+import { estimates, type Below } from "../src/estimates.js";
 import { relink, type Names } from "../src/links.js";
 
 export type PaperInput = {
@@ -149,14 +150,41 @@ export function modelsTable(models: Model[]): string {
   ].join("\n");
 }
 
-/** Estimates with 95% intervals for each model that has them, and what its residual checks found. */
+const WIDE = 5; // models side by side on a portrait page
+
+/** Models as columns, terms as rows, the standard error or 95% interval under each estimate. More than five models take several tables. */
+export function estimatesTable(models: Model[], below: Below = "se"): string {
+  const e = estimates(models);
+  if (!e) return "";
+  const FOOT = { n: "$n$", r2: "$R^2$", adj_r2: "Adj. $R^2$", aic: "AIC", bic: "BIC", errors: "Errors" };
+  const figure = (t: string) => t.replace(/e([+-]?\d+)/g, (_, p) => `$\\times10^{${Number(p)}}$`).replace(/-(?!\d*\}\$)/g, "$-$"), show = below === "se" && e.hasSe ? "se" : "ci", out: string[] = [];
+  for (let from = 0; from < e.models.length; from += WIDE) {
+    const at = e.models.map((_, i) => i).slice(from, from + WIDE), row = (head: string, cells: string[]) => [head, ...cells].join(" & ") + " \\\\";
+    const rows = e.rows.filter((r) => at.some((i) => r.cells[i]));
+    const target = !e.outcomes && e.models[0].target ? ` Outcome: \\texttt{${esc(e.models[0].target)}}.` : "";
+    out.push(
+      "\\begin{table}[htbp]", "\\centering\\small",
+      `\\caption{Estimates${e.models.length > 1 ? " side by side" : ` for ${esc(e.models[0].name)}`}, with ${show === "se" ? "standard errors" : "95\\% confidence intervals"} in ${show === "se" ? "parentheses" : "brackets"}.${target}}`, `\\label{tab:estimates${from ? `-${from / WIDE + 1}` : ""}}`,
+      `\\begin{tabular}{l${"c".repeat(at.length)}}`, "\\toprule",
+      row("", at.map((i) => esc(e.models[i].name))), ...(e.outcomes ? [row("Outcome", at.map((i) => `\\texttt{${esc(e.models[i].target)}}`))] : []), "\\midrule",
+      ...rows.flatMap((r) => [
+        row(r.term === "Intercept" ? r.term : `\\texttt{${esc(r.term)}}`, at.map((i) => { const c = r.cells[i]; return c ? figure(c.est) + (c.stars ? `$^{${c.stars}}$` : "") : ""; })),
+        row("", at.map((i) => { const c = r.cells[i]; return !c ? "" : show === "se" ? `(${figure(c.se!)})` : `[${figure(c.ci)}]`; })) + "[2pt]"]),
+      "\\midrule", ...e.foot.map((f) => row(FOOT[f.key], at.map((i) => figure(f.cells[i])))),
+      "\\bottomrule", "\\end{tabular}",
+      "\\par\\smallskip\\footnotesize $^{*}\\,p<0.05$, $^{**}\\,p<0.01$, $^{***}\\,p<0.001$.", "\\end{table}", "");
+  }
+  return out.join("\n");
+}
+
+/** Every model's estimates (side by side when there are several), and what each one's residual checks found. */
 function modelDetails(models: Model[]): string {
   const g3 = (v: number | null | undefined) => (v == null ? "--" : Math.abs(v) !== 0 && (Math.abs(v) < 0.001 || Math.abs(v) >= 1e5) ? v.toExponential(2) : Number(v.toPrecision(3)).toString());
   const pv = (p: number | null | undefined) => (p == null ? "--" : p < 0.001 ? "$<0.001$" : p.toFixed(3));
-  const out: string[] = [];
+  const several = models.filter((m) => m.coefs?.length).length > 1, out: string[] = several ? [estimatesTable(models)] : [];
   models.forEach((m, i) => {
     const cs = (m.coefs ?? []).filter((c) => c.est != null);
-    if (cs.length) out.push(
+    if (cs.length && !several) out.push(
       "\\begin{table}[htbp]", "\\centering\\small",
       `\\caption{Estimates for ${esc(m.name)}, with 95\\% confidence intervals.}`, `\\label{tab:coef-${i + 1}}`,
       "\\begin{tabular}{lrrr}", "\\toprule", "Term & Estimate & 95\\% interval & $p$ \\\\", "\\midrule",
@@ -224,6 +252,8 @@ export function toLatex(p: PaperInput): string {
     .replace(/\uE001(\d+)\uE002/g, "Section~\\ref{step:$1}");
   let figN = 0;
   for (const item of state.items) {
+    // What Lathe wrote about a step goes with that step; anything else leads into the next one.
+    if (item.kind === "note" && item.made && !notes.length) { out.push(words(item.text), ""); continue; }
     if (item.kind === "say" || item.kind === "note") { if (item.text.trim()) notes.push(words(item.text)); continue; }
     if (item.kind === "you" && item.text.trim() !== questions[0]) { notes.push(`\\emph{Question:} ${esc(item.text.trim())}`); continue; }
     if (item.kind !== "step" || !keep.has(item.id)) continue;

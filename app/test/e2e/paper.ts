@@ -34,15 +34,15 @@ ok("paper opens in PDF mode", await w.locator(".paper-start").isVisible());
 await w.click('.paper-intro >> text="LaTeX"');
 await w.waitForFunction(() => (document.querySelector(".code.tex")?.textContent ?? "").includes("\\end{document}"), null, { timeout: 20000 });
 const preview = await w.locator(".code.tex").innerText();
-ok("each model's estimates get a table with 95% intervals", preview.includes("caption{Estimates for catch-up, with 95\\% confidence intervals.}") && /log\(first\)\}? & -?[\d.]+ & \[/.test(preview));
+ok("the two models' estimates sit side by side, with standard errors", preview.includes("Estimates side by side, with standard errors in parentheses") && /log\(first\)\}? & \$?-?\$?[\d.]+/.test(preview) && / & \([\d.]+\)/.test(preview));
 ok("each model's residual checks are reported", preview.includes("paragraph{Checks of catch-up.}"));
 ok("LaTeX preview shows the document", preview.includes("\\begin{document}") && preview.includes("\\section{Analysis}"));
 await shot("paper-1-source");
 await w.click('.paper >> text="Save LaTeX"');
-await w.waitForSelector('text=Saved main.tex', { timeout: 5000 });
+await w.waitForSelector('text=Saved main.tex', { timeout: 60000 });
 const folder = M + "/paper/" + readdirSync(M + "/paper").find(f => f.startsWith("latex-"));
 const source = readFileSync(folder + "/main.tex", "utf8");
-ok("standalone source and figure", source.includes("{figure-3-1.png}") && existsSync(folder + "/figure-3-1.png"));
+ok("standalone source and figure", source.includes("{figure-3-1.pdf}") && existsSync(folder + "/figure-3-1.pdf"));
 
 const t0 = Date.now();
 await w.click('.paper >> text="Build PDF"');

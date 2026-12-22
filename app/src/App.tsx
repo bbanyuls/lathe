@@ -7,7 +7,7 @@ import { Sidebar } from "./Sidebar";
 import { ProjectHome } from "./ProjectHome";
 import { EnvDialog } from "./Environment";
 import { Composer, Thread, type Mode } from "./Thread";
-import { Forms, ModelsView, PaperView, ScriptView, TableView } from "./Results";
+import { Forms, ModelsView, PaperView, ScriptView, TableView, printTheme } from "./Results";
 import { CLOSED, Launcher, PanelTabs, StepPane, openIn, paneKey, type Form, type Pane, type PanelState } from "./Panel";
 import { ReportView } from "./Report";
 import { NOTEBOOK } from "./notebook";
@@ -169,7 +169,7 @@ export function App() {
   const front = () => {
     const pane = panel.panes.find((p) => paneKey(p) === panel.at);
     if (!pane) return <Launcher s={s} open={openPane} onSql={(code) => edit("sql", code)} />;
-    if (pane.kind === "step") return s.steps[pane.id] && <StepPane step={s.steps[pane.id]} zoom={setZoom} onAsk={suggest} openTable={openTable} />;
+    if (pane.kind === "step") return s.steps[pane.id] && <StepPane step={s.steps[pane.id]} print={printTheme(s)} zoom={setZoom} onAsk={suggest} openTable={openTable} />;
     if (pane.kind === "models") return <ModelsView key={pane.start} s={s} start={pane.start} onAsk={suggest} />;
     if (pane.kind === "table") return <TableView s={s} view={pane.view} pick={(view) => openPane({ kind: "table", view })} onSql={(sql) => edit("sql", sql)}
       onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`${title}: a new step makes ${name}`); }} onAsk={suggest} />;

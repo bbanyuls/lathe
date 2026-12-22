@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { State, Step } from "./types";
+import type { PlotTheme, State, Step } from "./types";
 import { paint } from "./paint";
 import { Icon } from "./icons";
 import { missingPackage } from "./Environment";
 import { DataList, ResultsList, type View } from "./Results";
-import { LANG, fileUrl, keys, lathe, modKey, num, revealInThread, saved, toast } from "./ui";
+import { LANG, Menu, fileUrl, keys, lathe, modKey, num, revealInThread, saved, toast } from "./ui";
 
 export type Form = "report" | "pdf" | "tex" | "script";
 /** Something open on the right. Each is a tab; closing the last one closes the panel. */
@@ -53,10 +53,11 @@ export function Launcher({ s, open, onSql }: { s: State; open: (p: Pane) => void
 const drafts = new Map<string, string>(); // code you changed but haven't run, kept while you look at something else
 
 /** One step to work on: its figure or output, with the code right there to change and run again. */
-export function StepPane({ step, zoom, onAsk, openTable }: { step: Step; zoom: (p: string) => void; onAsk: (text: string) => void; openTable: (n: string) => void }) {
+export function StepPane({ step, print, zoom, onAsk, openTable }: { step: Step; print: PlotTheme; zoom: (p: string) => void; onAsk: (text: string) => void; openTable: (n: string) => void }) {
   const [code, setCode] = useState(drafts.get(step.id) ?? step.code);
   const [was, setWas] = useState(step.code);
   if (was !== step.code) { setWas(step.code); setCode(drafts.get(step.id) ?? step.code); } // changed from elsewhere
+  const [saving, setSaving] = useState<string | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const changed = code !== step.code, running = step.status === "running";
   useLayoutEffect(() => { const el = area.current!; el.style.height = "0"; el.style.height = el.scrollHeight + "px"; }, [code]);
@@ -68,7 +69,13 @@ export function StepPane({ step, zoom, onAsk, openTable }: { step: Step; zoom: (
       <button className="plot-frame" onClick={() => zoom(p)} title="Click to enlarge"><img src={fileUrl(p)} alt={`Figure ${i + 1} from step ${step.n}: ${step.title}`} /></button>
       <figcaption>
         <button onClick={async () => { await lathe.copyPlot(p); toast("Copied the figure"); }}><Icon.copy />Copy</button>
-        <button onClick={async () => saved(await lathe.exportFigure(p, step.title))}><Icon.upload className="down" />Save image</button>
+        <Menu align="right" button={(open, on) => <button aria-expanded={on} disabled={!!saving} onClick={open}>{saving === p ? <><span className="spin" />Drawing it for print</> : <><Icon.upload className="down" />Save<Icon.down /></>}</button>}>{(close) => <>
+          <button className="m-i" onClick={async () => { close(); saved(await lathe.exportFigure(p, step.title)); }}>Image, as shown<small>PNG</small></button>
+          <button className="m-i" onClick={async () => {
+            close(); setSaving(p);
+            try { saved(await lathe.exportFigure(p, step.title, { ...print, format: "pdf" })); } catch (e) { toast(String((e as Error).message ?? e).replace(/^Error invoking remote method '\w+': (Error: )?/, "")); } finally { setSaving(null); }
+          }}>Vector, for a journal<small>PDF on white</small></button>
+        </>}</Menu>
       </figcaption>
     </figure>)}
     <div className="ed-h">

@@ -3,6 +3,7 @@
 import { response } from "./MathView";
 import { target, type Names } from "./links";
 import { paint } from "./paint";
+import { STARS, estimates } from "./estimates";
 import { checks, ranking } from "./modelChecks";
 import type { Grid, Model, PlotTheme, State, Step } from "./types";
 
@@ -33,6 +34,18 @@ function modelTable(models: Model[]) {
   const bad = models.flatMap((m) => checks(m).filter((c) => !c.ok).map((c) => `${esc(m.name)}: ${esc(c.title)}`));
   return `<table><thead><tr><th>Model</th>${keys.map((k) => `<th class="n">${LABEL[k] ?? esc(k)}</th>`).join("")}<th class="n">n</th></tr></thead><tbody>${models.map((m) => `<tr><td>${esc(m.name)}</td>${keys.map((k) => `<td class="n">${m.metrics[k] != null && m.metrics[k] === best[k] ? `<b>${show(m.metrics[k])}</b>` : show(m.metrics[k])}</td>`).join("")}<td class="n">${m.n?.toLocaleString("en-US") ?? "–"}</td></tr>`).join("")}</tbody></table>`
     + (bad.length ? `<p class="fine">To check: ${bad.join("; ")}.</p>` : "");
+}
+
+/** Two or more models read best side by side: terms down, models across, the standard error under each estimate. */
+function estimatesHtml(models: Model[]) {
+  const e = estimates(models);
+  if (!e) return "";
+  const row = (head: string, cells: string[], cls = "") => `<tr${cls ? ` class="${cls}"` : ""}><td>${head}</td>${cells.map((c) => `<td class="n">${c}</td>`).join("")}</tr>`;
+  const FOOT = { n: "n", r2: LABEL.r2, adj_r2: LABEL.adj_r2, aic: LABEL.aic, bic: LABEL.bic, errors: "Errors" };
+  return `<h3>Estimates</h3><div class="t"><table class="est"><thead><tr><th></th>${e.models.map((m) => `<th class="n">${esc(m.name)}${e.outcomes ? `<br><small>${esc(m.target)}</small>` : ""}</th>`).join("")}</tr></thead><tbody>`
+    + e.rows.map((r) => row(`<code>${esc(r.term)}</code>`, r.cells.map((c) => (c ? `${c.est}<sup>${c.stars}</sup><br><small>${e.hasSe ? `(${c.se})` : `[${c.ci}]`}</small>` : "")))).join("")
+    + e.foot.map((f, i) => row(FOOT[f.key], f.cells, i ? "" : "foot")).join("")
+    + `</tbody></table></div><p class="fine">${e.hasSe ? "Standard errors in parentheses" : "95% intervals in brackets"}. ${esc(STARS)}.</p>`;
 }
 
 export type ReportOptions = { title: string; names: Names; samples: Record<string, Grid>; code: boolean; colors: PlotTheme; dark: boolean; image: (plot: string) => string };
@@ -76,6 +89,7 @@ p { margin: .7em 0; } .meta, .fine, figcaption { color: ${c.fg2}; font-size: .86
 section { scroll-margin: 20px; } figure { margin: 1.6em 0; break-inside: avoid; } img { display: block; max-width: 100%; margin: 0 auto .5em; }
 .t { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: .9em; margin: .5em 0 1em; font-variant-numeric: tabular-nums; }
 th { text-align: left; font-weight: 600; border-top: 1.5px solid ${c.fg}; border-bottom: 1px solid ${c.fg2}; padding: 6px 10px 6px 0; } td { padding: 5px 10px 5px 0; border-bottom: 1px solid ${c.grid}; } tbody tr:last-child td { border-bottom: 1.5px solid ${c.fg}; } .n { text-align: right; padding-right: 0; padding-left: 10px; }
+.est th { vertical-align: bottom; } .est small { font-weight: 400; } .est td { border: 0; vertical-align: top; padding-top: 4px; line-height: 1.35; } .est small { color: ${c.fg2}; } .est sup { display: inline-block; width: 0; line-height: 0; } .est .foot td { border-top: 1px solid ${c.fg2}; padding-top: 7px; } .est .n { padding-right: 16px; }
 pre { font: 13px/1.6 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin: .6em 0 1.2em; } .code { border-left: 2px solid ${c.line}; padding-left: 14px; } .code i { font-style: normal; } .code .cm { color: ${c.fg2}; }
 .out { color: ${c.fg2}; overflow-x: auto; white-space: pre; } code { font: .9em ui-monospace, Menlo, Consolas, monospace; } blockquote { margin: 1em 0; padding-left: 14px; border-left: 2px solid ${c.line}; color: ${c.fg2}; }
 .formula-link.wide { display: block; text-align: center; margin: 1em 0; overflow-x: auto; } footer { margin-top: 3em; padding-top: 1em; border-top: 1px solid ${c.line}; }
@@ -83,7 +97,7 @@ pre { font: 13px/1.6 ui-monospace, Menlo, Consolas, monospace; white-space: pre-
 </style></head><body><main>
 <h1>${esc(o.title)}</h1><p class="meta">${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</p>
 ${body}
-${models.length ? `<section data-models><h2>Models</h2>${modelTable(models)}</section>` : ""}
+${models.length ? `<section data-models><h2>Models</h2>${modelTable(models)}${estimatesHtml(models)}</section>` : ""}
 ${kept.length ? `<footer class="fine">${kept.length} ${kept.length === 1 ? "step" : "steps"} in ${langs}${used ? `, run with ${used}` : ""}.${checked}</footer>` : ""}
 </main></body></html>`;
 }

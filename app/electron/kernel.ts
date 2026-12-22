@@ -17,6 +17,10 @@ export type TableInfo = {
 
 export type RunReply = { ok: boolean; stdout: string; error: string | null; plots: string[]; tables: TableInfo[]; ms: number; models?: import("../src/types.js").Model[] };
 
+/** An app opened from the Dock or a launcher gets no locale, and R then can't read or draw "é" or "–". Windows R is UTF-8 already. */
+const utf8 = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
+  process.platform === "win32" || /utf-?8/i.test(env.LC_ALL || env.LC_CTYPE || env.LANG || "") ? {} : { LC_ALL: "", LC_CTYPE: process.platform === "darwin" ? "UTF-8" : "C.UTF-8" };
+
 export class Kernel {
   status: KernelStatus = "starting";
   version = "";
@@ -37,7 +41,7 @@ export class Kernel {
     const rt = this.runtime();
     const [cmd, file] = this.lang === "r" ? [rt.r, "kernel.R"] : [rt.python, "kernel.py"];
     this.status = "starting"; this.missing = []; this.problem = null;
-    const proc = spawn(cmd, [path.join(this.kernelsDir, file), this.work], { cwd: this.cwd, env: { ...process.env, ...rt.env, PYTHONUNBUFFERED: "1" } });
+    const proc = spawn(cmd, [path.join(this.kernelsDir, file), this.work], { cwd: this.cwd, env: { ...process.env, ...utf8(process.env), ...rt.env, PYTHONUNBUFFERED: "1" } });
     this.proc = proc;
     // After a restart the old process still exits, maybe after the new one is ready: it must not touch the new one.
     const current = () => this.proc === proc;
