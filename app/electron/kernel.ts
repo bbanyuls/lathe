@@ -48,7 +48,8 @@ export class Kernel {
     this.proc = proc;
     // After a restart the old process still exits, maybe after the new one is ready: it must not touch the new one.
     const current = () => this.proc === proc;
-    proc.on("error", () => { if (current()) this.problem = `${cmd} wasn't found.`; });
+    // A program that isn't there gives "error" and never "exit".
+    proc.on("error", () => { if (current() && proc.pid === undefined) { this.problem = `${path.basename(cmd)} wasn't found`; stopped(); } });
     this.ready = new Promise((resolve) => {
       this.started = resolve; // also called if it exits first, so nobody waits forever
       createInterface({ input: proc.stdout }).on("line", (line) => {
@@ -63,14 +64,15 @@ export class Kernel {
     });
     proc.stderr.on("data", () => {}); // library noise; errors come back in replies
     proc.stdin.on("error", () => {}); // it stopped while being written to; "exit" says so
-    proc.on("exit", () => {
+    const stopped = () => {
       if (!current()) return;
       this.status = "stopped";
       this.started();
       for (const done of this.waiting.values()) done({ ok: false, error: this.why() });
       this.waiting.clear();
       this.onChange();
-    });
+    };
+    proc.on("exit", stopped);
   }
 
   /** Why the kernel isn't running, in words for the step card. */
@@ -90,6 +92,7 @@ export class Kernel {
   }
 
   async run(id: string, code: string, extra: Record<string, unknown> = {}): Promise<RunReply> {
+    if (this.status === "stopped") return { ok: false, error: this.why() } as RunReply; // or it would look alive again
     this.status = "busy"; this.onChange();
     try {
       const reply = await this.send<RunReply & { parquet?: boolean }>({ op: "run", id, code, ...extra });

@@ -46,6 +46,8 @@ A desktop app for data analysis in **R, SQL and Python**, where the AI works in 
 - **Save a table to the project.** Any table a thread makes can be saved to `data/derived/` as Parquet. The project remembers which thread and step made it, every thread (and the AI) can read it, and clicking it in the sidebar opens the thread that made it.
 - **Fast tables between languages.** A table is only written for the other language when a step there uses it, as Parquet when R has `nanoparquet` (the sidebar offers to install it) and as typed CSV otherwise. For 2 million rows: a Python step that made the table went from 3.0 s to 0.14 s, and moving it to R from 12.2 s to 0.35 s, with dates and time zones kept.
 - **Themes.** Eight themes (five dark, three light), six accents, text size, density and code font. Plots from R and Python are drawn in the theme's colours, or on white paper for documents.
+- **Says what is missing.** On a new computer the first screen shows what Lathe still needs (Claude Code, signing in, Python) with the way to get each, and stops showing it once it's there.
+- **Usage.** Each answer says how many tokens it took. **Settings → Usage** shows what your plan has left and what Lathe used in 30 days, by project and model. The AI only gets Lathe's own tools, never the connectors of your Claude account.
 - **Keyboard first.** ⌘K finds any command, thread, table or database table. ⌘N new thread, ⌘B and ⌘J hide the panels, ↵ / E / C / S run, edit, change or skip a proposed step.
 
 ## Needs

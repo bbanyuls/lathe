@@ -8,7 +8,7 @@ import { nativeImage, safeStorage, shell } from "electron";
 import { Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
 import * as env from "./env.js";
 import { MAX_FACTS, tidy } from "../src/projectNotes.js";
-import type { Article as Shown, ArticleEdit, ArticlePart, ArticleSource, Cover, Fact, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
+import type { Used, Article as Shown, ArticleEdit, ArticlePart, ArticleSource, Cover, Fact, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
 import { Article } from "./article.js";
 import { evidence } from "../src/trace.js";
 import { partsOf, pieces, titleIn } from "../src/article.js";
@@ -47,7 +47,7 @@ export class Project {
   readonly article: Article;
 
   /** `startAt` is a thread id to open, or "new" to start a fresh thread. */
-  constructor(dir: string, private kernelsDir: string, private settings: () => Settings, private recent: () => Workspace["recent"], private send: (s: State) => void, private sendLive: (l: Live) => void, sendArticle: (a: Shown, edit?: ArticleEdit) => void, startAt?: string) {
+  constructor(dir: string, private kernelsDir: string, private settings: () => Settings, private recent: () => Workspace["recent"], private send: (s: State) => void, private sendLive: (l: Live) => void, sendArticle: (a: Shown, edit?: ArticleEdit) => void, startAt?: string, private onUse?: (u: Used) => void) {
     this.dir = dir;
     this.article = new Article(dir, (a, edit) => { if (!this.disposed) sendArticle(a, edit); });
     this.lathe = path.join(dir, ".lathe");
@@ -168,6 +168,7 @@ export class Project {
       onChange: (x) => this.changed(threadId, x),
       plotForAI, facts: () => this.meta.facts ?? [], learn: (text) => this.learn(text, "ai"),
       article: { read: () => this.article.read(), write: (old, next, results) => this.writeArticle(old, next, "ai", { thread: threadId, results }) },
+      onUse: (u) => this.onUse?.({ ...u, at: Date.now(), project: this.dir, thread: threadId }),
       onLive: (l) => { if (!this.disposed && threadId === this.meta.active) this.sendLive({ ...l, thread: threadId }); },
     });
     this.sessions.set(threadId, s);

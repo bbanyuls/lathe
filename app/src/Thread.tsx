@@ -13,13 +13,14 @@ import { staleSteps } from "./stale";
 import { nextAsks, results as resultsOf } from "./nextAsks";
 import { evidence, facts, type Source } from "./trace";
 import { Note } from "./Note";
+import { Setup } from "./Setup";
 import { StepError, StepOutput } from "./StepOutput";
 import { FigureActions } from "./Share";
 import type { Names } from "./links";
 import { Picks, match, type Pick } from "./Picks";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { thread: string; print: PlotTheme; toArticle: (md: string) => void; showArticle: () => void; names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; showProjectNotes: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; beside?: string; showTable: (n: string) => void; addDb: () => void };
+export type ThreadActions = { showEnv: () => void; thread: string; print: PlotTheme; toArticle: (md: string) => void; showArticle: () => void; names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; showProjectNotes: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; beside?: string; showTable: (n: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -66,14 +67,14 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const brief = (n: number) => { const next = s.items.slice(n + 1).find((i) => i.kind !== "note" && i.kind !== "learned" && i.kind !== "wrote"); return next ? next.kind === "say" || (next.kind === "step" && s.steps[next.id].by === "ai") : working; };
   const item = (it: Item, n: number) => {
     if (it.kind === "you") return <You text={it.text} again={it.at !== undefined && !working ? (text) => void lathe.askAgain(n, text) : undefined} />;
-    if (it.kind === "say") return <Answer last={n === lastSay} brief={brief(n)} suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
+    if (it.kind === "say") return <Answer last={n === lastSay} brief={brief(n)} suggest={a.suggest} text={it.text} used={it.used} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
     if (it.kind === "note") return <Note id={it.id} text={it.text} from={whole} names={a.names} go={a.go} show={show} />;
     if (it.kind === "learned") {
       const f = s.workspace.facts.find((x) => x.id === it.id);
       return f && <div className="learned"><Icon.doc /><button className="link" title="See what it knows about this project" onClick={a.showProjectNotes}>Noted for this project</button><span>{f.text}</span><button className="link" onClick={() => lathe.forgetFact(f.id)}>Forget</button></div>;
     }
     if (it.kind === "wrote") return <div className="learned"><Icon.pencil /><button className="link" onClick={a.showArticle}>Changed the article</button></div>;
-    if (it.kind === "error") return <p className="say err">{it.text}</p>;
+    if (it.kind === "error") return <><p className="say err">{it.text}</p>{n === s.items.length - 1 && <Setup s={s} only />}</>;
     const step = s.steps[it.id], old = stale.get(step.id);
     return step.status === "proposed"
       ? <Proposal step={step} ask={s.settings.ask} />
@@ -194,6 +195,7 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
       <div className="welcome">
         <h1>What do you want to find out?</h1>
         <p>Ask in plain language. Lathe chooses the tools and shows its work. You can review each step before it runs.</p>
+        <Setup s={s} showEnv={a.showEnv} />
         {hasData ? (
           <>
             <div className="sources">

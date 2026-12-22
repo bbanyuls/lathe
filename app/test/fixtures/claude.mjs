@@ -5,6 +5,9 @@
 // Each tool's reply is appended to the file in LATHE_CLAUDE_LOG.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+// LATHE_CLAUDE_STATE: a file with what `auth status` answers. Usage and plan are made-up round numbers.
+if (process.argv[2] === "auth") { console.log(process.env.LATHE_CLAUDE_STATE ? readFileSync(process.env.LATHE_CLAUDE_STATE, "utf8") : '{"loggedIn":true,"subscriptionType":"max"}'); process.exit(0); }
+const IN_HOURS = (h) => new Date(Date.now() + h * 36e5).toISOString();
 const send = (m) => process.stdout.write(JSON.stringify(m) + "\n");
 const session_id = "11111111-1111-4111-8111-111111111111";
 const waiting = new Map();
@@ -35,13 +38,14 @@ async function turn(text) {
     const r = await rpc("tools/call", { name: what, arguments: args });
     if (process.env.LATHE_CLAUDE_LOG) appendFileSync(process.env.LATHE_CLAUDE_LOG, JSON.stringify(r) + "\n");
   }
-  send({ type: "result", subtype: "success", is_error: false, session_id, uuid: crypto.randomUUID(), result: "", duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] });
+  send({ type: "result", subtype: "success", is_error: false, session_id, uuid: crypto.randomUUID(), result: "", duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 200, output_tokens: 700, cache_read_input_tokens: 15400, cache_creation_input_tokens: 1900 }, permission_denials: [] });
 }
 createInterface({ input: process.stdin }).on("line", (line) => {
   if (!line.trim()) return;
   const m = JSON.parse(line);
   if (m.type === "control_request" && m.request.subtype === "initialize" && process.env.LATHE_CLAUDE_PROMPT) writeFileSync(process.env.LATHE_CLAUDE_PROMPT, [process.argv.join(" "), m.request.systemPrompt ?? ""].flat().join("\n")); // what the AI is told
-  if (m.type === "control_request") send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: {} } });
+  if (m.type === "control_request" && m.request.subtype === "get_usage") send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { rate_limits_available: true, rate_limits: { five_hour: { utilization: 34, resets_at: IN_HOURS(2) }, seven_day: { utilization: 91, resets_at: IN_HOURS(80) } } } } });
+  else if (m.type === "control_request") send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: {} } });
   else if (m.type === "control_response") { waiting.get(m.response.request_id)?.(m.response.response?.mcp_response ?? m.response); waiting.delete(m.response.request_id); }
   else if (m.type === "user") void turn(typeof m.message.content === "string" ? m.message.content : m.message.content.map((c) => c.text ?? "").join("\n"));
 }).on("close", () => process.exit(0));

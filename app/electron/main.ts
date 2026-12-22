@@ -1,4 +1,5 @@
-import { IS_MAC, IS_WIN, findOnPath } from "./platform.js";
+import { IS_MAC, IS_WIN } from "./platform.js";
+import { UsageLog, claudeState, findClaude, signIn, usageReport } from "./claude.js";
 import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, clipboard, ClipboardItem } from "electron";
 import { existsSync, mkdirSync, mkdtempSync, copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -28,13 +29,6 @@ function usePathFromShell() {
   const out = spawnSync(sh, ["-ilc", 'printf "__PATH__%s" "$PATH"'], { encoding: "utf8", timeout: 5000 });
   const found = out.stdout?.split("__PATH__")[1]?.trim();
   if (found) process.env.PATH = found;
-}
-
-/** Use the Claude Code the user already installed and signed in to, like T3 Code does. */
-function findClaude() {
-  if (process.env.LATHE_CLAUDE) return; // chosen by whoever started Lathe
-  const found = IS_WIN ? findOnPath("claude.exe") ?? findOnPath("claude") : findOnPath("claude");
-  if (found) process.env.LATHE_CLAUDE = found;
 }
 
 let win: BrowserWindow | null = null;
@@ -70,10 +64,11 @@ function open(dir: string, startAt?: string) {
   saveRecent();
   // Counted once here, not on every update: other projects don't change while this one is open.
   recent = recent.map((r) => ({ ...r, threads: r.dir === dir ? undefined : Project.threadsIn(r.dir).length }));
-  project = new Project(dir, path.join(root, "kernels"), () => settings, () => recent, send, (l) => win?.webContents.send("live", l), (a, edit) => win?.webContents.send("article", a, edit), startAt);
+  project = new Project(dir, path.join(root, "kernels"), () => settings, () => recent, send, (l) => win?.webContents.send("live", l), (a, edit) => win?.webContents.send("article", a, edit), startAt, (u) => usage().add(u));
   win?.setTitle(`Lathe — ${path.basename(dir)}`);
 }
 
+const usage = () => new UsageLog(userFile("usage.jsonl"));
 const need = () => { if (!project) throw new Error("No project open"); return project; };
 const thread = () => need().active;
 const handle = (name: string, fn: (...args: any[]) => unknown) => ipcMain.handle(name, (_e, ...args) => fn(...args));
@@ -155,6 +150,10 @@ handle("exportReport", async (html: string, kind: "html" | "pdf", title: string)
   } finally { printer.destroy(); rmSync(dir, { recursive: true, force: true }); }
 });
 
+handle("claude", () => claudeState());
+handle("signIn", () => signIn());
+handle("usage", () => usageReport(usage(), need().dir));
+handle("openLink", (url: string) => { if (/^https:\/\//.test(url)) return shell.openExternal(url); });
 handle("newThread", () => need().newThread());
 handle("overview", () => need().overview());
 handle("openThread", (id: string) => need().open(id));
