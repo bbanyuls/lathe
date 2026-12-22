@@ -138,7 +138,7 @@ def _coefs(model):
 
 
 def log_model(name, model=None, *, X_test=None, y_test=None, metrics=None, params=None, task=None, target=None):
-    """Record a fitted model so Lathe can compare it with the others in the Models tab.
+    """Record a fitted model so Lathe can compare it with the others under Results.
     With a scikit-learn model and a test set, the usual metrics are worked out here. statsmodels results work too."""
     m, p, coefs, resid = {}, {}, None, None
     if model is not None and hasattr(model, "predict") and X_test is not None and y_test is not None:
@@ -302,7 +302,8 @@ def handle(msg):
         if df is None:
             return {"ok": False, "error": f"No table called {msg['name']}"}
         os.makedirs(os.path.dirname(msg["path"]), exist_ok=True)
-        CON.from_df(df).write_parquet(msg["path"])
+        out = CON.from_df(df)
+        out.write_csv(msg["path"]) if msg["path"].endswith(".csv") else out.write_parquet(msg["path"])
         return {"ok": True}
     if op == "load":
         # DuckDB's CSV reader is multi-threaded and spots dates; pandas' is neither.

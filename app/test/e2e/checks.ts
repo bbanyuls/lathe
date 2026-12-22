@@ -1,7 +1,7 @@
 // Model checks: residuals, a Q-Q plot, coefficients with intervals, and plain warnings.
 // A statsmodels fit whose noise grows with x must be flagged; a clean R lm must pass, with its useless term's
 // interval crossing zero.
-import { APP, ELECTRON, MOD, S, SHOTS, _electron } from "../lib.ts";
+import { APP, ELECTRON, MOD, S, SHOTS, _electron, list } from "../lib.ts";
 import { rmSync, mkdirSync } from "node:fs";
 const M = S + "/lathe-checks";
 rmSync(M, { recursive: true, force: true }); rmSync(S + "/ud-checks", { recursive: true, force: true }); mkdirSync(M);
@@ -41,7 +41,7 @@ const r = await run("R", [
 ].join("\n"));
 ok("R step ran", !r.includes("Error"));
 
-await w.click('.tabs >> text="Models"');
+await list(w); await w.locator(".r-list .var:has(.r-metric)").last().click();
 await w.waitForSelector(".md");
 ok("two models listed", (await w.locator(".mt tbody tr").count()) === 2);
 ok("the newest model is open", (await w.locator(".md-h b").innerText()) === "lm, clean");

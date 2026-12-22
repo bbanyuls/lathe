@@ -3,34 +3,36 @@ import { trace, type Num, type Source } from "./trace";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { prose } from "./paint";
+import type { Names } from "./links";
 import { toast } from "./ui";
 import { Icon } from "./icons";
 
-function render(tex: string, displayMode: boolean) {
+function render(tex: string, displayMode: boolean, output: "htmlAndMathml" | "mathml") {
   try {
-    return katex.renderToString(tex, { displayMode, trust: false, maxExpand: 300, maxSize: 10, throwOnError: true });
+    return katex.renderToString(tex, { displayMode, output, trust: false, maxExpand: 300, maxSize: 10, throwOnError: true });
   } catch { return null; }
 }
 
+/** from: what numbers can be traced to; null leaves numbers alone and writes formulas any browser can draw, for documents that leave Lathe. */
 // Keep code literals and prose separate from the trusted renderer's HTML.
-function response(text: string, from: Source[]) {
+export function response(text: string, from: Source[] | null, names?: Names) {
   const nums: Num[] = [];
   const fragments: string[] = [];
   const marked = text.replaceAll("\uE000", "").replace(
-    /`[^`\n]*`|\\\[([\s\S]+?)\\\]|\\\((.+?)\\\)|\$\$([\s\S]+?)\$\$|(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g,
+    /```[\s\S]*?```|`[^`\n]*`|\\\[([\s\S]+?)\\\]|\\\((.+?)\\\)|\$\$([\s\S]+?)\$\$|(?<!\\)\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g,
     (original, display, inline, block, dollar) => {
       if (original.startsWith("`")) return original;
       const tex = (display ?? inline ?? block ?? dollar).trim();
       const wide = !!(display || block);
-      const html = render(tex, wide);
+      const html = render(tex, wide, from ? "htmlAndMathml" : "mathml");
       if (!html) return original;
       const index = fragments.length;
       fragments.push(`<span class="formula-link${wide ? " wide" : ""}">${html}</span>`);
       return "\uE000" + index + "\uE000";
     });
   // Mark the numbers in the text itself: never inside a tag, code, an entity or a formula.
-  const html = prose(marked).split(/(<code>[\s\S]*?<\/code>|<[^>]+>|&\w+;|\uE000\d+\uE000)/).map((part, i) => {
-    if (i % 2) return part;
+  const html = prose(marked, names).split(/(<pre[\s\S]*?<\/pre>|<button[\s\S]*?<\/button>|<code>[\s\S]*?<\/code>|<[^>]+>|&\w+;|\uE000\d+\uE000)/).map((part, i) => {
+    if (i % 2 || !from) return part;
     let out = "", at = 0;
     for (const n of trace(part, from)) {
       out += part.slice(at, n.start) + `<button type="button" class="nref${n.source ? "" : " lost"}" data-num="${nums.length}">${n.text}</button>`;
@@ -41,11 +43,11 @@ function response(text: string, from: Source[]) {
   return { html, nums };
 }
 
-const told = (n: Num) => !n.source ? "No step above printed this"
+export const told = (n: Num) => !n.source ? "No step above printed this"
   : n.also.length ? `Fits ${[n.source, ...n.also].slice(0, 4).map((s) => `${s.raw} (${s.where})`).join(" and ")}` : `${n.source.raw === n.text ? "" : `${n.source.raw}, `}from ${n.source.where}`;
 
-export function Answer({ text, from, suggest, show }: { suggest: (text: string) => void; text: string; from: Source[]; show: (step: string, raws: string[], model: boolean) => void }) {
-  const { html, nums } = useMemo(() => response(text, from), [text, from]);
+export function Answer({ text, from, suggest, show, names, go }: { names: Names; go: (link: string) => void; suggest: (text: string) => void; text: string; from: Source[]; show: (step: string, raws: string[], model: boolean) => void }) {
+  const { html, nums } = useMemo(() => response(text, from, names), [text, from, names]);
   const lost = [...new Set(nums.filter((n) => !n.source).map((n) => n.text))];
   const numAt = (e: React.SyntheticEvent) => { const el = (e.target as HTMLElement).closest<HTMLElement>("[data-num]"); return el ? { el, n: nums[Number(el.dataset.num)] } : null; };
   const body = useRef<HTMLDivElement>(null);
@@ -63,7 +65,7 @@ export function Answer({ text, from, suggest, show }: { suggest: (text: string) 
     </div>
     <div ref={body} className="say" dangerouslySetInnerHTML={{ __html: html }}
       onMouseOver={(e) => { const x = numAt(e); if (x) x.el.title = told(x.n); }} onFocus={(e) => { const x = numAt(e); if (x) x.el.setAttribute("aria-label", `${x.n.text}, ${told(x.n)}`); }}
-      onClick={(e) => { const x = numAt(e); if (!x) return; if (x.n.source?.step) show(x.n.source.step, [x.n.source, ...x.n.also].map((s) => s.raw), !!x.n.source.model); else toast(x.n.source ? `${x.n.text}: ${told(x.n)}` : `No step above printed ${x.n.text}`); }} />
+      onClick={(e) => { const link = (e.target as HTMLElement).closest<HTMLElement>("[data-link]"); if (link) return go(link.dataset.link!); const x = numAt(e); if (!x) return; if (x.n.source?.step) show(x.n.source.step, [x.n.source, ...x.n.also].map((s) => s.raw), !!x.n.source.model); else toast(x.n.source ? `${x.n.text}: ${told(x.n)}` : `No step above printed ${x.n.text}`); }} />
     {nums.length > 0 && <p className="traced">
       {lost.length === 0 ? <><Icon.check />{nums.length === 1 ? "The number appears" : `All ${nums.length} numbers appear`} in the results above.</>
         : <><span>No step above printed <b>{lost.slice(0, 4).join(", ")}</b>{lost.length > 4 ? ` and ${lost.length - 4} more` : ""}.</span>

@@ -4,6 +4,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import type { Grid, Item, Model, State, Step } from "../src/types.js";
 import { checks, ranking } from "../src/modelChecks.js";
+import { relink, type Names } from "../src/links.js";
 
 export type PaperInput = {
   title: string;
@@ -12,6 +13,7 @@ export type PaperInput = {
   samples: Record<string, Grid>; // first rows of the small tables the kept steps made
   figures: Record<string, string>; // plot file -> path relative to the .tex file
   date: string;
+  names: Names; // what [[links]] can point at
 };
 
 /** Tables up to this many rows are results worth printing; bigger ones are working data and only get mentioned. */
@@ -58,8 +60,27 @@ export function mdToTex(md: string): string {
       });
     return plain(marked).replace(/\uE000(\d+)\uE000/g, (_, n) => math[Number(n)]);
   };
-  for (const raw of md.split("\n")) {
-    const line = raw.trimEnd();
+  const lines = md.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimEnd();
+    if (/^\s*(```|~~~)/.test(line) || /^\s*\|.*\|$/.test(line) || line.startsWith(">")) {
+      if (list) { out.push("\\end{itemize}"); list = false; }
+      const block: string[] = [];
+      if (line.startsWith(">")) {
+        for (; i < lines.length && lines[i].startsWith(">"); i++) block.push(inline(lines[i].replace(/^>\s?/, "")));
+        out.push("\\begin{quote}", ...block, "\\end{quote}"); i--; continue;
+      }
+      if (/^\s*\|/.test(line)) {
+        for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) if (!/^\s*\|?\s*:?-{2,}/.test(lines[i])) block.push(lines[i]);
+        i--;
+        const rows = block.map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim())));
+        const width = Math.max(...rows.map((r) => r.length));
+        const [head, ...body] = rows.map((r) => [...r, ...Array(width - r.length).fill("")].join(" & ") + " \\\\");
+        out.push("\\begin{center}", `\\begin{tabular}{${"l".repeat(width)}}`, "\\toprule", head, "\\midrule", ...body, "\\bottomrule", "\\end{tabular}", "\\end{center}"); continue;
+      }
+      for (i++; i < lines.length && !/^\s*(```|~~~)/.test(lines[i]); i++) block.push(lines[i].replace(/\\end\{Verbatim\}/g, "\\end {Verbatim}"));
+      out.push("\\begin{Verbatim}", ...block, "\\end{Verbatim}"); continue;
+    }
     const item = /^\s*(?:[-*]|\d+\.)\s+(.*)$/.exec(line);
     if (item) { if (!list) { out.push("\\begin{itemize}"); list = true; } out.push(`  \\item ${inline(item[1])}`); continue; }
     if (list) { out.push("\\end{itemize}"); list = false; }
@@ -79,7 +100,7 @@ const fmtNum = (v: string) => {
 };
 
 /** caption is LaTeX already. */
-function table(name: string, g: Grid, rows: number, caption: string): string {
+export function table(name: string, g: Grid, rows: number, caption: string): string {
   if ("error" in g) return "";
   const cols = g.header.slice(0, COLS);
   const body = g.rows.slice(0, ROWS);
@@ -88,7 +109,8 @@ function table(name: string, g: Grid, rows: number, caption: string): string {
   const need = (v: string | undefined) => {
     if (!isNum(v ?? "")) return 0;
     const n = Math.abs(Number(v));
-    return Number.isInteger(n) || n >= 1000 ? 0 : Math.max(0, 3 - Math.floor(Math.log10(n || 1)));
+    const has = /e/i.test(v!) ? 9 : v!.split(".")[1]?.length ?? 0; // never more digits than the data has
+    return Number.isInteger(n) || n >= 1000 ? 0 : Math.min(has, Math.max(0, 3 - Math.floor(Math.log10(n || 1))));
   };
   const dec = cols.map((_, j) => (numeric[j] ? Math.min(3, Math.max(0, ...body.map((r) => need(r[j])))) : 0));
   const cell = (v: string | undefined, j: number) => (v === undefined || v === "" || v === "NA" ? "--" : numeric[j] ? (dec[j] ? Number(v).toFixed(dec[j]) : fmtNum(v)) : esc(v));
@@ -108,7 +130,7 @@ function table(name: string, g: Grid, rows: number, caption: string): string {
 const ORDER = ["r2", "adj_r2", "accuracy", "f1", "auc", "rmse", "mae", "aic", "bic"];
 const LABEL: Record<string, string> = { r2: "$R^2$", adj_r2: "Adj. $R^2$", accuracy: "Accuracy", f1: "F1", auc: "AUC", rmse: "RMSE", mae: "MAE", aic: "AIC", bic: "BIC" };
 
-function modelsTable(models: Model[]): string {
+export function modelsTable(models: Model[]): string {
   const keys = [...new Set(models.flatMap((m) => Object.keys(m.metrics)))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99)).slice(0, 5);
   const { best, why } = ranking(models);
   const f = (k: string, v: number | undefined) => {
@@ -154,7 +176,7 @@ function modelDetails(models: Model[]): string {
 const LANG = { r: "R", python: "Python", sql: "SQL" } as const;
 
 export function toLatex(p: PaperInput): string {
-  const { state, kept, samples, figures } = p;
+  const { state, kept, samples, figures, names } = p;
   const keep = new Set(kept.map((s) => s.id));
   const langs = [...new Set(kept.map((s) => LANG[s.lang]))];
   const questions = state.items.filter((i): i is Extract<Item, { kind: "you" }> => i.kind === "you").map((i) => i.text.trim());
@@ -197,9 +219,12 @@ export function toLatex(p: PaperInput): string {
 
   out.push("\\section{Analysis}", "");
   let notes: string[] = [];
+  // Private-use marks carry a link through the escaping, then become a cross-reference.
+  const words = (md: string) => mdToTex(relink(md, names, (t, label) => t.kind === "step" && keep.has(t.id) ? `\uE001${t.n}\uE002` : t.kind === "table" ? `\`${label}\`` : label))
+    .replace(/\uE001(\d+)\uE002/g, "Section~\\ref{step:$1}");
   let figN = 0;
   for (const item of state.items) {
-    if (item.kind === "say") { notes.push(mdToTex(item.text)); continue; }
+    if (item.kind === "say" || item.kind === "note") { if (item.text.trim()) notes.push(words(item.text)); continue; }
     if (item.kind === "you" && item.text.trim() !== questions[0]) { notes.push(`\\emph{Question:} ${esc(item.text.trim())}`); continue; }
     if (item.kind !== "step" || !keep.has(item.id)) continue;
     const s = state.steps[item.id];

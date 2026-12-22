@@ -119,3 +119,6 @@ export function revealInThread(id: string) {
   item.scrollIntoView({ block: "center", behavior: "smooth" });
   item.animate([{ backgroundColor: "color-mix(in srgb, var(--accent) 15%, transparent)" }, { backgroundColor: "transparent" }], { duration: 1300 });
 }
+
+/** Say where an export went, with a way to get to it. */
+export const saved = (file: string | null) => { if (file) toast(`Saved ${file.split(/[\\/]/).slice(-2).join("/")}`, { label: "Show file", run: () => void lathe.reveal(file) }); };

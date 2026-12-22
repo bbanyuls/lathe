@@ -1,10 +1,12 @@
 import { IS_MAC, IS_WIN, findOnPath } from "./platform.js";
 import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, clipboard, ClipboardItem } from "electron";
-import { existsSync, mkdirSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Project } from "./project.js";
+import { NOTEBOOK } from "../src/notebook.js";
 import type { NewConnection, PlotTheme, Settings, State, Workspace } from "../src/types.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -79,7 +81,7 @@ handle("ask", (text: string) => {
 handle("stop", () => thread().stop());
 handle("decide", (id: string, choice: "run" | "skip", code?: string) => thread().decide(id, choice, code));
 handle("runCode", (lang, code: string, saveAs?: string, title?: string) => thread().runCode(lang, code, saveAs, title));
-handle("rerun", (id: string) => thread().rerun(id));
+handle("rerun", (id: string, code?: string) => thread().rerun(id, code));
 handle("settings", (patch: Partial<Settings>) => {
   settings = { ...settings, ...patch };
   writeFileSync(userFile("settings.json"), JSON.stringify(settings, null, 2));
@@ -87,8 +89,8 @@ handle("settings", (patch: Partial<Settings>) => {
   need().setSettings(settings);
 });
 handle("sample", (name: string) => thread().sample(name));
-handle("script", () => thread().script());
-handle("saveScript", () => thread().saveScript());
+handle("script", () => thread().script(threadTitle()));
+handle("saveScript", () => thread().saveScript(threadTitle()));
 const threadTitle = () => { const w = need().workspace(); return w.threads.find((t) => t.id === w.active)?.title || need().workspace().active; };
 handle("saveLatex", () => thread().saveLatex(threadTitle()));
 handle("paper", () => thread().paperTex(threadTitle()));
@@ -100,6 +102,9 @@ handle("readPdf", (file: string) => {
 handle("buildPaper", (print?: PlotTheme) => thread().buildPaper(threadTitle(), print));
 handle("check", () => thread().check());
 handle("rerunStale", () => thread().rerunStale());
+handle("runReady", () => thread().runReady());
+handle("addNote", (at?: number) => thread().addNote(at));
+handle("editNote", (id: string, text: string) => thread().editNote(id, text));
 handle("profile", (name: string) => thread().profile(name));
 handle("keep", (id: string, kept: boolean) => thread().keep(id, kept));
 handle("restart", (lang: "r" | "python") => thread().restart(lang));
@@ -107,6 +112,34 @@ handle("reveal", (file: string) => shell.showItemInFolder(file));
 handle("rebuild", () => thread().rebuild());
 handle("plotTheme", (p: PlotTheme) => need().setPlotTheme(p));
 handle("copyPlot", (file: string) => clipboard.write([new ClipboardItem({ "image/png": new Blob([readFileSync(file)], { type: "image/png" }) })]));
+
+handle("exportFigure", (file: string, title: string) => thread().exportFigure(file, title));
+handle("exportTable", (name: string) => thread().exportTable(name));
+handle("tableTex", (name: string) => thread().tableTex(name));
+handle("modelsTex", () => thread().modelsTex());
+handle("printFigures", (print: PlotTheme) => thread().printFigures(print));
+/** The report the window built, as one file: figures are put inside the page. */
+handle("exportReport", async (html: string, kind: "html" | "pdf", title: string) => {
+  const roots = [need().dir, path.join(os.tmpdir(), "lathe")].map((d) => path.resolve(d) + path.sep);
+  const page = html.replace(/src="(file:[^"]+\.png)"/g, (_, url: string) => {
+    const file = path.resolve(fileURLToPath(url.replace(/&amp;/g, "&")));
+    if (!roots.some((d) => file.startsWith(d))) throw new Error("A figure is outside the project");
+    if (!existsSync(file)) throw new Error("A figure is missing. Rerun its step, then export again.");
+    return `src="data:image/png;base64,${readFileSync(file).toString("base64")}"`;
+  });
+  if (kind === "html") { const out = thread().exportPath(title, "html"); writeFileSync(out, page); return out; }
+  const dir = mkdtempSync(path.join(os.tmpdir(), "lathe-report-")), tmp = path.join(dir, "report.html");
+  writeFileSync(tmp, page);
+  const printer = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+  try {
+    await printer.loadFile(tmp);
+    const pdf = await printer.webContents.printToPDF({ pageSize: "A4", printBackground: true, margins: { top: 0.8, bottom: 0.8, left: 0.85, right: 0.85 },
+      displayHeaderFooter: true, headerTemplate: "<span></span>", footerTemplate: `<div style="width:100%;text-align:center;font-size:8px;color:#777"><span class="pageNumber"></span></div>` });
+    const out = thread().exportPath(title, "pdf");
+    writeFileSync(out, pdf);
+    return out;
+  } finally { printer.destroy(); rmSync(dir, { recursive: true, force: true }); }
+});
 
 handle("newThread", () => need().newThread());
 handle("overview", () => need().overview());
@@ -177,6 +210,16 @@ handle("addFiles", async (paths?: string[]) => {
   return { added, databases };
 });
 
+handle("openNotebook", async (file?: string) => {
+  if (!file) {
+    const pick = await dialog.showOpenDialog(win!, { properties: ["openFile"], message: "Open a notebook as a new thread",
+      filters: [{ name: "Notebooks and notes", extensions: ["Rmd", "qmd", "ipynb", "md"] }] });
+    if (pick.canceled) return {};
+    file = pick.filePaths[0];
+  }
+  if (!NOTEBOOK.test(file)) return { error: "Lathe opens .Rmd, .qmd, .ipynb and .md files." };
+  return need().openNotebook(file);
+});
 handle("saveTable", (name: string) => need().saveTable(name));
 handle("interpreters", (lang: "r" | "python") => need().interpreters(lang));
 handle("setEnv", (lang: "r" | "python", choice: any) => need().setEnv(lang, choice));

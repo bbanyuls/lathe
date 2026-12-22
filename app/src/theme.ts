@@ -70,7 +70,7 @@ const CYCLE = {
 export function plotTheme(s: Settings, systemDark: boolean): PlotTheme {
   const t = resolveTheme(s, systemDark);
   if (s.plotStyle === "white") return { bg: "#ffffff", fg: "#1d1f22", fg2: "#575b61", line: "#b9bcc2", grid: "#ececec", cycle: CYCLE.light };
-  return { bg: t.raised, fg: t.text, fg2: t.text2, line: t.line2, grid: t.line, cycle: CYCLE[t.mode] };
+  return { bg: t.surface, fg: t.text, fg2: t.text2, line: t.line2, grid: t.line, cycle: CYCLE[t.mode] };
 }
 
 export function applyTheme(s: Settings, systemDark: boolean) {

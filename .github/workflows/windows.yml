@@ -7,6 +7,11 @@ on:
   pull_request:
     paths: ["app/**", ".github/workflows/windows.yml"]
 
+# A newer push to the same branch replaces the run before it.
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: windows-latest

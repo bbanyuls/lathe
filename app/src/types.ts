@@ -19,7 +19,7 @@ export type Step = {
   code: string;
   saveAs?: string;
   by: "ai" | "you";
-  status: "proposed" | "running" | "done" | "error" | "skipped";
+  status: "ready" | "proposed" | "running" | "done" | "error" | "skipped";
   stdout: string;
   error: string | null;
   plots: string[];
@@ -27,6 +27,7 @@ export type Step = {
   uses: string[];
   ms: number;
   kept: boolean;
+  edited?: boolean; // you changed its code after it first ran
   models?: Model[]; // logged with log_model() during the step
   read?: Record<string, number>; // version of each table the step read when it last ran
 };
@@ -47,7 +48,7 @@ export type Look = { name: string; text: string; at: number };
 
 export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
-export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "step"; id: string } | { kind: "error"; text: string };
+export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string } | { kind: "step"; id: string } | { kind: "error"; text: string };
 
 export type Appearance = "system" | "light" | "dark";
 export type Settings = {
@@ -172,13 +173,23 @@ export type Api = {
   stop(): Promise<void>;
   decide(id: string, choice: "run" | "skip", code?: string): Promise<void>;
   runCode(lang: StepLang, code: string, saveAs?: string, title?: string): Promise<void>;
-  rerun(id: string): Promise<void>;
+  rerun(id: string, code?: string): Promise<void>; // code: run this instead, and keep it
+  exportFigure(file: string, title: string): Promise<string>; // exports go to the project's exports/ folder and return the file
+  exportTable(name: string): Promise<{ file?: string; error?: string }>;
+  tableTex(name: string): Promise<string>;
+  modelsTex(): Promise<string>;
+  printFigures(print: PlotTheme): Promise<Record<string, string>>; // each kept figure drawn again for print
+  exportReport(html: string, kind: "html" | "pdf", title: string): Promise<string>;
   settings(patch: Partial<Settings>): Promise<void>;
   sample(name: string): Promise<Grid>;
   script(): Promise<string>;
   paper(): Promise<string>;
   saveLatex(): Promise<string>;
   rerunStale(): Promise<void>;
+  runReady(): Promise<void>; // the steps of an opened notebook that haven't run, in order, until one fails
+  addNote(at?: number): Promise<string>; // an empty note, at a place in the thread or at its end; returns its id
+  editNote(id: string, text: string): Promise<void>; // an emptied note is removed
+  openNotebook(file?: string): Promise<{ title?: string; steps?: number; left?: string[]; error?: string }>;
   profile(name: string): Promise<Profile>;
   buildPaper(print?: PlotTheme): Promise<void>;
   readPdf(file: string): Promise<Uint8Array>;

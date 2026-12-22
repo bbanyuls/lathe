@@ -47,7 +47,7 @@ try {
   await w.click('.compose-menu >> text="Python"');
   await w.locator(".composer textarea").fill("import matplotlib.pyplot as plt\ng = pd.read_csv('gdp.csv')\nmid = g.groupby('year').gdp.median()\nfig, ax = plt.subplots()\nax.plot(mid.index, mid.values, color='#6160ad', lw=2)\nax.set_title('Median GDP per capita, 152 countries')");
   await w.keyboard.press(`${MOD}+Enter`);
-  await w.waitForSelector(".plot-frame img", { timeout: 30000 });
+  await w.waitForSelector(".inline-plot img", { timeout: 30000 });
   await w.waitForTimeout(400);
   await shot(w, "3-second-thread");
   const titles = await w.locator(".thread-i").allInnerTexts();

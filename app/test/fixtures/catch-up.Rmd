@@ -1,0 +1,56 @@
+---
+title: "Do poorer countries catch up?"
+author: "A colleague"
+output:
+  html_document:
+    toc: true
+---
+
+```{r setup, include=FALSE}
+library(knitr)
+knitr::opts_chunk$set(echo = TRUE, fig.width = 7)
+```
+
+# The question
+
+Poor countries *could* grow faster because they can copy what already works. This checks it on **GDP per capita** for 1970 to 2003.
+
+> Growth rates are annual averages, in log points.
+
+## One row per country
+
+```{sql, connection=con, output.var="growth"}
+select country,
+       ln(arg_min(gdp, year)) as start,
+       (ln(arg_max(gdp, year)) - ln(arg_min(gdp, year))) / 33 as rate
+from 'gdp.csv'
+where year between 1970 and 2003
+group by country
+order by country
+```
+
+If they catch up, the line slopes down.
+
+```{r catch-up-plot, fig.cap="Growth against starting income"}
+plot(growth$start, growth$rate, pch = 19, xlab = "Log GDP per capita in 1970", ylab = "Average growth, 1970 to 2003")
+abline(lm(rate ~ start, growth))
+```
+
+```{r slope}
+fit <- lm(rate ~ start, growth)
+log_model("Catch-up", fit)
+round(coef(fit), 4)
+```
+
+```{r, eval=FALSE}
+install.packages("plm")
+```
+
+```{bash}
+ls -la
+```
+
+What to try next:
+
+1. Drop the oil exporters
+2. Use a longer period

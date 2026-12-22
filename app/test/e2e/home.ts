@@ -1,6 +1,6 @@
 // The project overview: every thread as a card with its newest plot, every model with its checks, and the data
 // with where each saved table came from. Opening a card goes to that thread.
-import { APP, ELECTRON, MOD, S, SHOTS, _electron } from "../lib.ts";
+import { APP, ELECTRON, MOD, S, SHOTS, _electron, list } from "../lib.ts";
 import { rmSync, mkdirSync, cpSync } from "node:fs";
 const M = S + "/lathe-home";
 rmSync(M, { recursive: true, force: true }); rmSync(S + "/ud-home", { recursive: true, force: true }); mkdirSync(M);
@@ -82,6 +82,7 @@ await w.setViewportSize({ width: 980, height: 640 });
 await w.click(".lathe-brand");
 ok("Lathe returns to the thread", await shows(0));
 ok("title bar fits at minimum width", await w.locator(".titlebar").evaluate(el => el.scrollWidth <= el.clientWidth));
+await list(w);
 ok("results fit at minimum width", await w.locator(".results").evaluate(el => el.getBoundingClientRect().right <= innerWidth));
 ok("all tabs fit", await w.locator(".tabs").evaluate(el => el.scrollWidth <= el.clientWidth));
 await shot("compact");

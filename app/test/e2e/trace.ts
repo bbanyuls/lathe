@@ -1,6 +1,6 @@
 // Numbers in an answer lead back to the step that printed them; the ones no step printed are marked.
 // First the matching rules on their own, then the real app with a saved answer (no AI call).
-import { APP, ELECTRON, MOD, S, SHOTS, _electron } from "../lib.ts";
+import { APP, ELECTRON, MOD, S, SHOTS, _electron, list } from "../lib.ts";
 import { build } from "esbuild";
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -67,7 +67,7 @@ ok("five numbers traced, one not", (await p.locator(".nref:not(.lost)").count())
 ok("the answer says which", (await p.locator(".traced").innerText()).includes("No step above printed 87.3"));
 await p.screenshot({ path: `${SHOTS}/trace-1-answer.png` });
 await p.locator(".nref:not(.lost)").first().click();
-await p.waitForSelector(".card.open mark");
+await p.waitForSelector(".card mark");
 const marks = await p.locator("mark").allInnerTexts();
 ok("a click opens the step and marks every value that fits, mean and median: " + marks.join(", "), marks.length === 2 && marks.map(Number).includes(mean));
 await p.waitForTimeout(700);
@@ -78,7 +78,7 @@ ok("a model's number opens the Models tab", await p.waitForSelector(".md").then(
 await p.locator(".traced button").click();
 ok("asking for the working drafts a question", (await p.inputValue(".composer textarea")).includes("87.3"));
 await p.fill(".composer textarea", "");
-await p.click('.tabs >> text="LaTeX"');
+await p.click(".paper-link");
 ok("the paper warns about it too", (await p.locator(".paper-lost").innerText()).includes("87.3"));
 await p.waitForTimeout(400);
 await p.screenshot({ path: `${SHOTS}/trace-3-paper.png` });

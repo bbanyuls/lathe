@@ -1,4 +1,4 @@
-import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron, MOD } from "../lib.ts";
+import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron, MOD, list } from "../lib.ts";
 // Showcase: plots that follow the theme, in dark and light.
 import { readFileSync, writeFileSync, cpSync, rmSync, mkdirSync } from "node:fs";
 const P = S + "/growth-panel", U = S + "/lathe-userdata-show";
@@ -33,7 +33,9 @@ try {
   ok("three steps done", await w.locator(".card.done").count() === 3);
   await w.waitForTimeout(500);
   await w.screenshot({ path: SHOTS + "/show-1-dark.png" });
-  await w.locator(".thumbs button").nth(1).click();
+  await list(w); await w.waitForTimeout(300);
+  await w.screenshot({ path: SHOTS + "/show-2-results.png" });
+  await w.locator(".r-figs button").nth(1).click();
   await w.waitForTimeout(300);
   await w.screenshot({ path: SHOTS + "/show-2-dark-r.png" });
   // Light: new plots are drawn in the light theme.
@@ -68,9 +70,11 @@ try {
   await page.locator(".figure-image").last().click();
   ok("inline plot opens in side panel", await page.locator(".plot-frame img").isVisible());
   ok("chat is the default", await page.locator(".composer .model").isVisible() && !await page.locator(".compose-menu").count());
-  await page.click(".paper-link");
+  await page.click(".paper-link"); await page.click('.pane .seg >> text="Paper"');
   await page.click('.paper >> text="Build PDF"');
-  await page.waitForSelector(".pdf-pages canvas", { timeout: 60000 });
+  // The first build on a fresh machine also downloads LaTeX packages, which can take minutes.
+  await page.waitForSelector(".pdf-pages canvas, .paper .verified.failed", { timeout: 300000 });
+  if (await page.locator(".paper .verified.failed").count()) throw new Error("The paper didn't build: " + await page.locator(".paper .verified").getAttribute("title"));
   await page.waitForTimeout(800);
   const paper = await page.evaluate(() => (window as any).lathe.state().then((s: any) => s.paper));
   const tex = readFileSync(paper.tex, "utf8");

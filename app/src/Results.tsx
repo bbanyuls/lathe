@@ -9,36 +9,42 @@ import { ColumnsView } from "./Columns";
 import { ModelDetail } from "./ModelDetail";
 import { evidence, proseOnly, trace } from "./trace";
 import { checks, ranking } from "./modelChecks";
+import type { Form } from "./Panel";
 import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
-import { revealInThread, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
+import { Menu, saved, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
 
-export type Tab = "plot" | "table" | "data" | "models" | "script" | "paper";
+const FORMS: [Form, string][] = [["report", "Report"], ["pdf", "Paper"], ["tex", "LaTeX"], ["script", "Quarto"]];
+/** The same document four ways. */
+export const Forms = ({ form, pick }: { form: Form; pick: (f: Form) => void }) => (
+  <div className="seg mini">{FORMS.map(([f, name]) => <button key={f} aria-pressed={f === form} className={f === form ? "on" : ""} onClick={() => pick(f)}>{name}</button>)}</div>
+);
 export type View = { kind: "table"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
-export type PlotItem = { p: string; step: Step };
 
-export function Plots({ plots, current, pick, zoom }: { plots: PlotItem[]; current: string | null; pick: (p: string) => void; zoom: (p: string) => void }) {
-  if (!plots.length) return <Empty icon={<Icon.plot />} title="No plots yet" text="Plots from R or Python steps show up here, newest first." />;
-  const cur = plots.find((x) => x.p === current) ?? plots.at(-1)!;
-  return (
-    <>
-      <button className="origin" onClick={() => revealInThread(`step-${cur.step.id}`)}>
-        <Icon.plot /><span className="ell">Step {cur.step.n} · {cur.step.title}</span><b>View in chat ↖</b>
-      </button>
-      <div className="p-head">
-        <h3>{LANG[cur.step.lang]} figure</h3>
-        <span className="grow" />
-        <button className="icon-btn" title="Copy image" onClick={async () => { await lathe.copyPlot(cur.p); toast("Copied the plot"); }}><Icon.copy /></button>
-        <button className="icon-btn" title={IS_MAC ? "Show in Finder" : "Show in folder"} onClick={() => lathe.reveal(cur.p)}><Icon.folder /></button>
-      </div>
-      <button className="plot-frame" onClick={() => zoom(cur.p)} title="Click to enlarge"><img src={fileUrl(cur.p)} alt={`Plot from step ${cur.step.n}: ${cur.step.title}`} /></button>
-      {plots.length > 1 && (
-        <div className="thumbs">{[...plots].reverse().map((x) => (
-          <button key={x.p} className={x.p === cur.p ? "on" : ""} onClick={() => pick(x.p)} title={x.step.title}><img src={fileUrl(x.p)} alt="" /></button>
-        ))}</div>
-      )}
-    </>
-  );
+const modelsOf = (s: State) => s.items.flatMap((i) => (i.kind === "step" ? (s.steps[i.id].models ?? []).map((m) => ({ ...m, stepTitle: s.steps[i.id].title, n0: s.steps[i.id].n })) : []));
+
+/** The thread's figures, newest first, and its models. */
+export function ResultsList({ s, openStep, openModel }: { s: State; openStep: (id: string) => void; openModel: (i: number) => void }) {
+  const models = modelsOf(s), plots = s.items.flatMap((i) => (i.kind === "step" ? s.steps[i.id].plots.map((p) => ({ p, step: s.steps[i.id] })) : []));
+  return <>
+    {plots.length > 0 && <section>
+      <h4>Figures</h4>
+      <div className="r-figs">{plots.reverse().map(({ p, step }) => (
+        <button key={p} onClick={() => openStep(step.id)}><img src={fileUrl(p)} alt="" loading="lazy" /><span><b>{step.n}</b><span className="ell">{step.title}</span></span></button>
+      ))}</div>
+    </section>}
+    {models.length > 0 && <section>
+      <h4>Models</h4>
+      <div className="vars">{models.map((m, i) => {
+        const k = ORDER.find((x) => m.metrics[x] != null), bad = checks(m).filter((x) => !x.ok).length;
+        return <button className="var" key={i} onClick={() => openModel(i)}>
+          <b>{m.name}</b>{m.target && <span className="dim ell">{m.target}</span>}<span className="grow" />
+          {bad > 0 && <span className="m-flag warn">{bad} to check</span>}
+          {k && <span className="r-metric">{LABEL[k]} {metric(k, m.metrics[k])}</span>}
+        </button>;
+      })}</div>
+    </section>}
+  </>;
 }
 
 export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; view: View | null; pick: (v: View) => void; onSql: (sql: string) => void; onLoad: (sql: string, name: string, title: string) => void; onAsk: (text: string) => void }) {
@@ -89,7 +95,12 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
           </div>
         )}
         <span className="grow" />
-        {v.kind === "table" && t && <button className="btn sm" title="Write it to data/derived/ as Parquet, so every thread in the project can use it" onClick={() => saveTable(t.name)}><Icon.keep />{s.workspace.saved.some((x) => x.name === t.name && x.thread === s.workspace.active) ? "Save again" : "Save to project"}</button>}
+        {v.kind === "table" && t && <Menu align="right" button={(open, on) => <button className="btn sm" aria-expanded={on} onClick={open}>Export<Icon.down /></button>}>{(close) => <>
+          <button className="m-i" onClick={async () => { close(); const r = await lathe.exportTable(t.name); r.file ? saved(r.file) : toast(r.error ?? "The export failed"); }}>CSV file</button>
+          <button className="m-i" onClick={async () => { close(); await navigator.clipboard.writeText(await lathe.tableTex(t.name)); toast(t.rows > 12 ? "Copied the first 12 rows as a LaTeX table" : "Copied as a LaTeX table"); }}>Copy as LaTeX</button>
+          <div className="m-sep" />
+          <button className="m-i" title="Written to data/derived/ as Parquet, so every thread in the project can use it" onClick={() => { close(); void saveTable(t.name); }}>{s.workspace.saved.some((x) => x.name === t.name && x.thread === s.workspace.active) ? "Save to project again" : "Save to project"}</button>
+        </>}</Menu>}
         {v.kind === "db" && conn && (
           <>
             <button className="btn sm" onClick={() => onSql(`select *\nfrom ${qname}\nlimit 100`)}>Query in SQL</button>
@@ -102,19 +113,24 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
         {data && "error" in data && <p className="say err">{data.error}</p>}
         {data && "rows" in data && (t && show === "chart"
           ? <ChartPreview key={key} grid={data} name={t.name} onAsk={onAsk} />
-          : <DataGrid grid={data} total={data.total ?? t?.rows ?? null} />)}
+          : <DataGrid grid={data} total={data.total ?? t?.rows ?? null} keep={(where, order) => {
+            const base = v.kind === "table" ? v.name : v.table, taken = new Set(Object.keys(s.tables));
+            let name = `${base.replace(/[^A-Za-z0-9_]/g, "_")}_${where ? "filtered" : "sorted"}`;
+            for (let i = 2; taken.has(name); i++) name = name.replace(/(_\d+)?$/, `_${i}`);
+            onLoad(["select *", `from ${v.kind === "table" ? v.name : qname}`, where, order].filter(Boolean).join("\n"), name, `${where ? "Filter" : "Sort"} ${base}`);
+          }} />)}
       </>}
     </div>
   );
 }
 
-function DataGrid({ grid, total }: { grid: Extract<Grid, { rows: string[][] }>; total: number | null }) {
+function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: string[][] }>; total: number | null; keep: (where: string, order: string) => void }) {
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
   const [q, setQ] = useState("");
   const numeric = useMemo(() => grid.header.map((_, j) => grid.rows.every((r) => r[j] === "" || r[j] === "NA" || /^-?[\d.]+(e[+-]?\d+)?$/i.test(r[j]))), [grid]);
   const rows = useMemo(() => {
     let r = grid.rows;
-    if (q.trim()) { const needle = q.toLowerCase(); r = r.filter((row) => row.some((c) => c.toLowerCase().includes(needle))); }
+    if (q.trim()) { const needle = q.trim().toLowerCase(); r = r.filter((row) => row.filter((c) => c !== "" && c !== "NA").join(" ").toLowerCase().includes(needle)); }
     if (sort) {
       const { col, dir } = sort;
       r = [...r].sort((a, b) => numeric[col] ? dir * ((parseFloat(a[col]) || 0) - (parseFloat(b[col]) || 0)) : dir * a[col].localeCompare(b[col]));
@@ -139,6 +155,10 @@ function DataGrid({ grid, total }: { grid: Extract<Grid, { rows: string[][] }>; 
         <label className="filter"><Icon.search /><input value={q} placeholder="Filter rows" onChange={(e) => setQ(e.target.value)} /></label>
         <span className="dim">{q ? `${num(rows.length)} match · ` : ""}first {num(grid.rows.length)}{total != null && total > grid.rows.length ? ` of ${num(total)}` : ""} rows</span>
         <span className="grow" />
+        {(q.trim() || sort) && <button className="btn sm" title="Run this on every row and keep the result as a table" onClick={() => {
+          const id = (c: string) => `"${c.replace(/"/g, '""')}"`;
+          keep(q.trim() ? `where contains(lower(concat_ws(' ', ${grid.header.map(id).join(", ")})), '${q.trim().toLowerCase().replace(/'/g, "''")}')` : "", sort ? `order by ${id(grid.header[sort.col])}${sort.dir < 0 ? " desc nulls last" : ""}` : "");
+        }}>Keep as a step</button>}
         <button className="icon-btn" title="Copy as tab-separated text (pastes into Excel)" onClick={copy}><Icon.copy /></button>
       </div>
       <div className="dt-wrap">
@@ -159,77 +179,61 @@ function DataGrid({ grid, total }: { grid: Extract<Grid, { rows: string[][] }>; 
   );
 }
 
-export function DataView({ s, open, openDb, onSql }: { s: State; open: (n: string) => void; openDb: (conn: string, schema: string, table: string) => void; onSql: (code: string) => void }) {
+/** Tables in memory, databases and files: whatever can be looked into. */
+export function DataList({ s, open, onSql }: { s: State; open: (v: View) => void; onSql: (code: string) => void }) {
   const tables = Object.values(s.tables);
-  const conns = s.workspace.connections;
   const files = s.project.files.filter((f) => /\.(csv|tsv|parquet|json|xlsx?)$/i.test(f.name));
-  if (!tables.length && !conns.length && !files.length) return <Empty icon={<Icon.layers />} title="No data yet" text="Add files or connect a database. Each table made in R, Python or SQL is listed here, and every language can use it by name." />;
-  if (!tables.length && !conns.length) return (
-    <>
-      <p className="models-lead">Files in this project. Nothing is loaded yet: ask about one, or open it in SQL.</p>
+  return <>
+    {tables.length > 0 && <section>
+      <h4>Tables</h4>
+      <div className="vars">{tables.map((t) => {
+        const made = t.madeBy ? s.steps[t.madeBy] : undefined;
+        return <button className="var" key={t.name} onClick={() => open({ kind: "table", name: t.name })}>
+          <code>{t.name}</code>{made && <Tag lang={made.lang} />}<span className="dim">{num(t.rows)} × {t.cols}</span><span className="grow" />{made && <span className="dim">step {made.n}</span>}
+        </button>;
+      })}</div>
+    </section>}
+    {s.workspace.connections.map((c) => <section key={c.id}>
+      <h4>{c.name} · {c.kind}</h4>
+      {c.status === "error" && <p className="say err">{c.error}</p>}
+      {c.tables.length > 0 && <div className="vars">{c.tables.map((t) => (
+        <button className="var" key={t.schema + t.name} onClick={() => open({ kind: "db", conn: c.id, schema: t.schema, table: t.name })}>
+          <code>{t.schema === "main" ? t.name : `${t.schema}.${t.name}`}</code><span className="dim">{t.rows != null ? `${num(t.rows)} × ` : ""}{t.columns.length}</span>
+          <span className="grow" /><span className="cols-prev">{t.columns.slice(0, 4).map((x) => x.name).join(", ")}{t.columns.length > 4 ? ", …" : ""}</span>
+        </button>
+      ))}</div>}
+    </section>)}
+    {files.length > 0 && <section>
+      <h4>Files</h4>
       <div className="vars">{files.map((f) => (
         <button className="var" key={f.name} onClick={() => onSql(`select *\nfrom '${f.name}'\nlimit 100`)}>
-          <span className="f-name">{f.name}</span><span className="f-size">{f.size >= 1e6 ? `${(f.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1e3))} kB`}</span><span className="grow" /><span className="go-l">Open in SQL</span>
+          <span className="f-name">{f.name}</span><span className="grow" /><span className="go-l">Open in SQL</span>
         </button>
       ))}</div>
-    </>
-  );
-  const readers = (t: Table) => {
-    const by = new Set(Object.values(s.steps).filter((st) => st.uses.includes(t.name)).map((st) => LANG[st.lang]));
-    by.delete(t.owner === "r" ? "R" : "Python");
-    return [...by];
-  };
-  return (
-    <>
-      {tables.length > 0 && (
-        <>
-          <p className="models-lead">Tables in this thread. R, Python and SQL all use them by name.</p>
-          <div className="vars">
-            {tables.map((t) => {
-              const made = t.madeBy ? s.steps[t.madeBy] : undefined;
-              const r = readers(t);
-              return (
-                <button className="var" key={t.name} onClick={() => open(t.name)}>
-                  <code>{t.name}</code>{made && <Tag lang={made.lang} />}<span className="dim">{num(t.rows)} × {t.cols}</span><span className="grow" />
-                  {made && <span className="dim">step {made.n}</span>}
-                  {r.length > 0 && <span className="shared">read by {r.join(" and ")}</span>}
-                </button>
-              );
-            })}
-          </div>
-        </>
-      )}
-      {conns.map((c) => (
-        <div key={c.id} className="db-block">
-          <h3><Icon.db />{c.name}<span className="dim">{c.kind} · {c.label}</span></h3>
-          {c.status === "error" && <p className="say err">{c.error}</p>}
-          <div className="vars">
-            {c.tables.map((t) => (
-              <button className="var" key={t.schema + t.name} onClick={() => openDb(c.id, t.schema, t.name)}>
-                <code>{t.schema === "main" ? t.name : `${t.schema}.${t.name}`}</code>
-                <span className="dim">{t.rows != null ? `${num(t.rows)} × ` : ""}{t.columns.length}</span>
-                <span className="grow" /><span className="cols-prev">{t.columns.slice(0, 4).map((x) => x.name).join(", ")}{t.columns.length > 4 ? ", …" : ""}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </>
-  );
+    </section>}
+  </>;
 }
 
-export function ScriptView({ s }: { s: State }) {
+/** Numbers in the text that no kept step printed: worth settling before a document is shared. */
+export function Lost({ s }: { s: State }) {
+  const lost = useMemo(() => {
+    const kept = Object.fromEntries(Object.entries(s.steps).filter(([, x]) => x.kept));
+    return [...new Set(s.items.flatMap((it, n) => it.kind === "say" || it.kind === "note" ? trace(proseOnly(it.text), evidence(it.kind === "say" ? s.items.slice(0, n) : s.items.filter((x) => x.kind !== "note"), kept, s.looks)).filter((x) => !x.source).map((x) => x.text) : []))];
+  }, [s.items, s.steps, s.looks]);
+  return lost.length === 0 ? null : <p className="paper-lost" role="note"><b>Check before you share it.</b> The text gives {lost.slice(0, 5).join(", ")}{lost.length > 5 ? ` and ${lost.length - 5} more` : ""}, which no kept step printed.</p>;
+}
+
+export function ScriptView({ s, forms }: { s: State; forms: React.ReactNode }) {
   const keptCount = Object.values(s.steps).filter(x => x.kept && x.status === "done").length;
-  return keptCount ? <QuartoView s={s} keptCount={keptCount} /> :
-    <Empty icon={<Icon.file />} title="No script yet" text="The steps you keep become a Quarto script you can rerun." />;
+  return keptCount ? <QuartoView s={s} keptCount={keptCount} forms={forms} /> :
+    <><div className="paper-intro">{forms}</div><Empty icon={<Icon.file />} title="No script yet" text="The steps you keep become a Quarto script you can rerun." /></>;
 }
 
 /** The kept steps written up as a paper: LaTeX source in the project's paper/ folder, compiled to PDF and shown here. */
-export function PaperView({ s }: { s: State }) {
+export function PaperView({ s, forms, source, toPdf }: { s: State; forms: React.ReactNode; source: boolean; toPdf: () => void }) {
   const keptCount = Object.values(s.steps).filter(x => x.kept && x.status === "done").length;
   const p = s.paper;
   const [tex, setTex] = useState("");
-  const [source, setSource] = useState(false);
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true);
@@ -243,29 +247,20 @@ export function PaperView({ s }: { s: State }) {
     let current = true;
     if (source) void lathe.paper().then(text => { if (current) setTex(text); });
     return () => { current = false; };
-  }, [source, p.pdf, s.project.dir, s.workspace.active, s.items.length, keptCount, s.restored?.saved]);
+  }, [source, p.pdf, s.project.dir, s.workspace.active, s.items, keptCount, s.restored?.saved]);
   const building = p.status === "building";
-  useEffect(() => { if (building) setSource(false); }, [building]);
   const stale = !!p.pdf && p.key !== paperKey(s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : [])).filter((x) => x.kept && x.status === "done"), s.items);
-  // Numbers in the answers that no kept step printed: worth settling before the paper is shared.
-  const lost = useMemo(() => {
-    const kept = Object.fromEntries(Object.entries(s.steps).filter(([, x]) => x.kept));
-    return [...new Set(s.items.flatMap((it, n) => it.kind === "say" ? trace(proseOnly(it.text), evidence(s.items.slice(0, n), kept, s.looks)).filter((x) => !x.source).map((x) => x.text) : []))];
-  }, [s.items, s.steps, s.looks]);
-  if (!keptCount && !p.pdf) return <Empty icon={<Icon.doc />} title="Your paper will appear here"
-    text="Ask Lathe to analyse your data. Once a step runs, you can build a paper from the results, figures and code." />;
+  if (!keptCount && !p.pdf) return <><div className="paper-intro">{forms}</div><Empty icon={<Icon.doc />} title="Your paper will appear here"
+    text="Ask Lathe to analyse your data. Once a step runs, you can build a paper from the results, figures and code." /></>;
   return (
     <div className="paper">
       <div className="paper-intro">
-        <div className="seg mini">
-          <button className={source ? "" : "on"} onClick={() => setSource(false)}>PDF</button>
-          <button className={source ? "on" : ""} onClick={() => setSource(true)}>Source</button>
-        </div>
+        {forms}
         <span className="grow"/>
         <button className="btn sm" title="Save main.tex and figures in a new folder under paper/" disabled={saving || building || !keptCount} onClick={save}>{saving ? "Saving…" : "Save LaTeX"}</button>
         {p.pdf && <button className="icon-btn" title={IS_MAC ? "Show PDF in Finder" : "Show PDF in folder"} onClick={() => lathe.reveal(p.pdf!)}><Icon.folder /></button>}
       </div>
-      {lost.length > 0 && <p className="paper-lost" role="note"><b>Check before you share it.</b> The text gives {lost.slice(0, 5).join(", ")}{lost.length > 5 ? ` and ${lost.length - 5} more` : ""}, which no kept step printed.</p>}
+      <Lost s={s} />
       {!source ? p.pdf && !building
         ? <Suspense fallback={<div className="pdf-pages" />}><PdfPages file={p.pdf} version={p.built} /></Suspense>
         : <div className="paper-start"><Empty icon={<Icon.doc />} title={building ? "Typesetting…" : "Preview your paper"}
@@ -282,19 +277,20 @@ export function PaperView({ s }: { s: State }) {
           <span className="ell">{building ? p.detail || "Typesetting…" : p.status === "failed" ? p.detail : p.pdf ? (stale ? "Thread changed since this was built" : ago(p.built ?? 0) === "now" ? "Built just now" : `Built ${ago(p.built ?? 0)} ago`) : "Builds with Tectonic or pdflatex, if installed."}</span>
         </span>
         <span className="grow" />
-        <button className={`btn ${!p.pdf || stale ? "pri" : ""}`} disabled={building || !keptCount} onClick={() => { setSource(false); void lathe.buildPaper(printTheme(s)); }}>{p.pdf ? "Rebuild PDF" : "Build PDF"}</button>
+        <button className={`btn ${!p.pdf || stale ? "pri" : ""}`} disabled={building || !keptCount} onClick={() => { toPdf(); void lathe.buildPaper(printTheme(s)); }}>{p.pdf ? "Rebuild PDF" : "Build PDF"}</button>
       </div>
     </div>
   );
 }
 
-function QuartoView({ s, keptCount }: { s: State; keptCount: number }) {
+function QuartoView({ s, keptCount, forms }: { forms: React.ReactNode; s: State; keptCount: number }) {
   const [text, setText] = useState("");
-  useEffect(() => { lathe.script().then(setText); }, [s.items.length, keptCount, JSON.stringify(Object.values(s.steps).map((x) => [x.kept, x.status, x.code.length]))]);
+  useEffect(() => { lathe.script().then(setText); }, [s.items.length, keptCount, s.items, JSON.stringify(Object.values(s.steps).map((x) => [x.kept, x.status, x.code.length]))]);
   return (
     <>
-      <p className="models-lead">The {keptCount} kept steps as one Quarto file anyone can rerun.</p>
-      <div className="file-h"><Icon.file /><span>{s.project.name}.qmd</span><span className="grow" /><span className="dim">{text.split("\n").length} lines</span>
+      <div className="paper-intro">{forms}</div>
+      <p className="models-lead">Your notes and the {keptCount} kept {keptCount === 1 ? "step" : "steps"} as one Quarto file anyone can rerun. Lathe can open it again too.</p>
+      <div className="file-h"><Icon.file /><span>Quarto script</span><span className="grow" /><span className="dim">{text.split("\n").length} lines</span>
         <button className="icon-btn" title="Copy" onClick={() => { void navigator.clipboard.writeText(text); toast("Copied the script"); }}><Icon.copy /></button>
       </div>
       <pre className="code big" dangerouslySetInnerHTML={{ __html: paint(text, "qmd") }} />
@@ -320,18 +316,20 @@ function QuartoView({ s, keptCount }: { s: State; keptCount: number }) {
 const ORDER = ["r2", "adj_r2", "accuracy", "f1", "auc", "rmse", "mae", "aic", "bic"];
 const LABEL: Record<string, string> = { r2: "R²", adj_r2: "Adj. R²", accuracy: "Accuracy", f1: "F1", auc: "AUC", rmse: "RMSE", mae: "MAE", aic: "AIC", bic: "BIC" };
 
+const metric = (k: string, v: number | undefined) => v == null ? "–" : Math.abs(v) >= 1000 ? num(Math.round(v)) : ["r2", "adj_r2", "accuracy", "f1", "auc"].includes(k) ? v.toFixed(3) : v.toPrecision(3);
+
 /** Every model the thread's steps logged with log_model(), side by side, best value per metric marked. */
-export function ModelsView({ s, onAsk }: { s: State; onAsk: (text: string) => void }) {
-  const [pick, setPick] = useState<number | null>(null);
-  const models = s.items.flatMap((i) => (i.kind === "step" ? (s.steps[i.id].models ?? []).map((m) => ({ ...m, stepTitle: s.steps[i.id].title, n0: s.steps[i.id].n })) : []));
+export function ModelsView({ s, onAsk, start }: { start: number | null; s: State; onAsk: (text: string) => void }) {
+  const [pick, setPick] = useState<number | null>(start);
+  const models = modelsOf(s);
   if (!models.length) return <Empty icon={<Icon.models />} title="No models yet" text="Ask to fit a few models and compare them. Each one the AI logs with log_model() shows up here, side by side, measured on the same test set." />;
   const keys = [...new Set(models.flatMap((m) => Object.keys(m.metrics)))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
   const { best, why } = ranking(models);
   // Open the newest model that has something to check; a click on a row opens another.
   const sel = pick != null && pick < models.length ? pick : Math.max(0, models.map((m) => !!(m.resid || m.coefs?.length)).lastIndexOf(true));
-  const fmt = (k: string, v: number | undefined) => v == null ? "–" : Math.abs(v) >= 1000 ? num(Math.round(v)) : ["r2", "adj_r2", "accuracy", "f1", "auc"].includes(k) ? v.toFixed(3) : v.toPrecision(3);
   return (
     <div className="model-board">
+      <button className="btn sm m-tex" onClick={async () => { await navigator.clipboard.writeText(await lathe.modelsTex()); toast("Copied as a LaTeX table"); }}><Icon.copy />Copy as LaTeX</button>
       <p className="models-lead">{models.length} {models.length === 1 ? "model" : "models"}{models[0].target && models.every((m) => m.target === models[0].target) && <> predicting <code>{models[0].target}</code></>}{models.every((m) => m.resid?.test) ? ", measured on held-out data" : models.every((m) => m.resid && !m.resid.test) ? ", measured on the data they were fit to" : ""}. Pick one to check it.{why && <> The best values aren’t marked because {why}.</>}</p>
       <table className="mt">
         <thead><tr><th>Model</th>{keys.map((k) => <th key={k} className="num">{LABEL[k] ?? k}</th>)}<th className="num">n</th></tr></thead>
@@ -339,7 +337,7 @@ export function ModelsView({ s, onAsk }: { s: State; onAsk: (text: string) => vo
           {models.map((m, i) => (
             <tr key={i} className={i === sel ? "sel" : ""} aria-selected={i === sel} onClick={() => setPick(i)} title={`Step ${m.n0}: ${m.stepTitle}\n${Object.entries(m.params).map(([k, v]) => `${k} = ${v}`).join("\n")}`}>
               <td><div className="m-name"><b>{m.name}</b>{(() => { const c = checks(m); const bad = c.filter((x) => !x.ok).length; return c.length ? <span className={`m-flag ${bad ? "warn" : "ok"}`} title={bad ? `${bad} ${bad === 1 ? "problem" : "problems"} in the checks` : "Checks look fine"}>{bad ? `${bad} to check` : "✓"}</span> : null; })()}</div><small className="dim">{m.params.model ?? m.task} · {m.lang === "r" ? "R" : "Python"}</small></td>
-              {keys.map((k) => <td key={k} className={`num ${m.metrics[k] != null && m.metrics[k] === best[k] ? "best" : ""}`}>{fmt(k, m.metrics[k])}</td>)}
+              {keys.map((k) => <td key={k} className={`num ${m.metrics[k] != null && m.metrics[k] === best[k] ? "best" : ""}`}>{metric(k, m.metrics[k])}</td>)}
               <td className="num dim">{m.n != null ? num(m.n) : "–"}</td>
             </tr>
           ))}

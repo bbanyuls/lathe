@@ -94,7 +94,7 @@ load_table <- function(msg) {
 
 models <- list()  # what log_model() recorded during the current step
 
-# Record a fitted model so Lathe can compare it with the others in the Models tab.
+# Record a fitted model so Lathe can compare it with the others under Results.
 # lm, glm and most models with AIC/BIC work as they are; pass test = list(y = ..., pred = ...) for held-out metrics.
 # At most `most` evenly spaced values, at 4 significant figures: enough to draw and check, small to send.
 thin <- function(x, most = 1500) { x <- as.numeric(x); if (length(x) > most) x <- x[round(seq(1, length(x), length.out = most))]; I(signif(x, 4)) }

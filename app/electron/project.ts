@@ -1,5 +1,6 @@
 // A project is a folder of data. It holds several threads (one per question you are working on) and the
 // databases every thread can query. Only the threads you used last keep their R and Python running.
+import { readNotebook, type Notebook } from "../src/notebook.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import { safeStorage, shell } from "electron";
@@ -126,7 +127,7 @@ export class Project {
   private start(threadId: string) {
     const s = new Session({
       dir: this.dir, work: this.work(threadId), kernelsDir: this.kernelsDir, settings: this.settings(), db: this.host(),
-      runtime: () => env.runtime(this.dir, this.envConfig), envNote: () => this.envNote(),
+      runtime: () => env.runtime(this.dir, this.envConfig), envNote: () => this.envNote(), threads: () => this.meta.threads,
       onChange: (x) => this.changed(threadId, x),
     });
     this.sessions.set(threadId, s);
@@ -182,10 +183,24 @@ export class Project {
 
   newThread() {
     // An empty thread you just made is reused instead of making another.
-    const empty = this.meta.threads.find((t) => t.steps === 0 && !t.titleSet && (this.sessions.get(t.id)?.state.items.length ?? 0) === 0 && t.id !== this.meta.active);
+    const empty = this.meta.threads.find((t) => t.steps === 0 && !t.titleSet && (this.sessions.get(t.id)?.state.items.length ?? (t as any)._items ?? 0) === 0 && t.id !== this.meta.active);
     const t = empty ?? this.blank();
     if (!empty) this.meta.threads.push(t);
     this.open(t.id);
+  }
+
+  /** Open an R Markdown, Quarto, Jupyter or Markdown file as a new thread. The file itself is only read. */
+  openNotebook(file: string): { title?: string; steps?: number; left?: string[]; error?: string } {
+    let nb: Notebook;
+    try { nb = readNotebook(file, readFileSync(file, "utf8")); }
+    catch (e) { return { error: `Couldn't read ${path.basename(file)}. ${e instanceof SyntaxError ? "It isn't a valid notebook." : String((e as Error).message)}` }; }
+    if (!nb.parts.length) return { error: `${path.basename(file)} has no text or code to open.` };
+    const t = this.blank();
+    this.meta.threads.push(t);
+    this.open(t.id);
+    this.active.load(nb.parts);
+    this.rename(t.id, clipTitle(nb.title));
+    return { title: nb.title, steps: nb.parts.filter((p) => p.kind === "step").length, left: nb.left };
   }
 
   rename(threadId: string, title: string) {
@@ -425,7 +440,9 @@ function titleOf(items: Item[], steps: Record<string, Step>) {
   const q = items.find((i) => i.kind === "you") as { text: string } | undefined;
   if (q) return clipTitle(q.text);
   const first = items.find((i) => i.kind === "step") as { id: string } | undefined;
-  return first && steps[first.id] ? clipTitle(steps[first.id].title) : "New thread";
+  if (first && steps[first.id]) return clipTitle(steps[first.id].title);
+  const note = items.find((i) => i.kind === "note") as { text: string } | undefined;
+  return clipTitle(note?.text.split("\n")[0].replace(/^[#>\s*-]+/, "") ?? "") || "New thread";
 }
 
 function clipTitle(t: string) { const one = t.replace(/\s+/g, " ").trim(); return one.length > 60 ? one.slice(0, 58).trimEnd() + "…" : one; }

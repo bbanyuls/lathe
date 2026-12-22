@@ -2,15 +2,17 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { State, StepLang } from "./types";
 import { applyTheme, plotTheme } from "./theme";
 import { Icon } from "./icons";
-import { Dot, IS_MAC, Kbd, Toasts, fileUrl, keys, lathe, modKey, toast, useLocal } from "./ui";
+import { Dot, IS_MAC, Kbd, Toasts, revealInThread, fileUrl, keys, lathe, modKey, toast, useLocal } from "./ui";
 import { Sidebar } from "./Sidebar";
 import { ProjectHome } from "./ProjectHome";
 import { EnvDialog } from "./Environment";
 import { Composer, Thread, type Mode } from "./Thread";
-import { DataView, PaperView, ModelsView, Plots, ScriptView, TableView, type PlotItem, type Tab, type View } from "./Results";
+import { Forms, ModelsView, PaperView, ScriptView, TableView } from "./Results";
+import { CLOSED, Launcher, PanelTabs, StepPane, openIn, paneKey, type Form, type Pane, type PanelState } from "./Panel";
+import { ReportView } from "./Report";
+import { NOTEBOOK } from "./notebook";
+import { target, type Names } from "./links";
 import { AddDatabase, Lightbox, NewProject, Palette, SettingsDialog, type SettingsSection } from "./dialogs";
-
-const TABS: [Tab, string][] = [["plot", "Plots"], ["table", "Table"], ["data", "Data"], ["models", "Models"], ["script", "Script"], ["paper", "LaTeX"]];
 
 function useSystemDark() {
   const [dark, setDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
@@ -25,9 +27,7 @@ function useSystemDark() {
 
 export function App() {
   const [s, setS] = useState<State | null>(null);
-  const [tab, setTab] = useState<Tab>("data");
-  const [plot, setPlot] = useState<string | null>(null);
-  const [view, setView] = useState<View | null>(null);
+  const [panels, setPanels] = useState<Record<string, PanelState>>({}); // what each thread has open on the right
   const [dialog, setDialog] = useState<null | "settings" | "db" | "project" | "palette" | "switch" | "env">(null);
   const [envLang, setEnvLang] = useState<"python" | "r">("python");
   const [section, setSection] = useState<SettingsSection>("appearance");
@@ -37,7 +37,7 @@ export function App() {
   const [drop, setDrop] = useState(false);
   const [homeOn, setHome] = useState(false); // the project overview, in place of the thread and its results
   const [side, setSide] = useLocal("lathe.side", { show: true, w: 248 });
-  const [res, setRes] = useLocal("lathe.results", { show: true, w: 540 });
+  const [res, setRes] = useLocal("lathe.panel", { w: 560 });
   const composer = useRef<HTMLTextAreaElement>(null);
   const systemDark = useSystemDark();
 
@@ -71,10 +71,16 @@ export function App() {
     }
     editing.current = threadKey;
     const saved = drafts.current.get(threadKey);
-    setHome(false); setView(null); setPlot(null);
+    setHome(false);
     setDraft(saved?.draft ?? ""); setMode(saved?.mode ?? "ai");
   }, [threadKey, draft, mode]);
   useEffect(() => { composer.current?.focus(); }, [threadKey]);
+
+  const panel = panels[threadKey] ?? CLOSED;
+  const setPanel = (f: (p: PanelState) => PanelState) => setPanels((all) => ({ ...all, [threadKey]: f(all[threadKey] ?? CLOSED) }));
+  const openPane = (pane: Pane) => { setHome(false); setPanel((p) => openIn(p, pane)); };
+  const openForm = (form: Form) => openPane({ kind: "report", form });
+  const togglePanel = () => { setHome(false); setPanel((p) => ({ ...p, open: homeOn || !p.open })); };
 
   const suggest = (text: string) => {
     if (draft && mode !== "ai") { toast("Finish your code draft before adding a question"); return; }
@@ -84,9 +90,8 @@ export function App() {
   };
   const openEnv = (l: "python" | "r") => { setEnvLang(l); setDialog("env"); };
   const openSettings = (x?: string) => { if (x) setSection(x as SettingsSection); setDialog("settings"); };
-  const openPaper = () => { setTab("paper"); setRes(r => ({ ...r, show: true })); };
-  const openTable = (name: string) => { setHome(false); setView({ kind: "table", name }); setTab("table"); setRes((r) => ({ ...r, show: true })); };
-  const openDb = (conn: string, schema: string, table: string) => { setHome(false); setView({ kind: "db", conn, schema, table }); setTab("table"); setRes((r) => ({ ...r, show: true })); };
+  const openTable = (name: string) => openPane({ kind: "table", view: { kind: "table", name } });
+  const openDb = (conn: string, schema: string, table: string) => openPane({ kind: "table", view: { kind: "db", conn, schema, table } });
   const edit = (lang: StepLang, code: string) => { setMode(lang); setDraft(code); setTimeout(() => composer.current?.focus()); };
   const flipMode = () => s && lathe.settings({ appearance: document.documentElement.dataset.mode === "dark" ? "light" : "dark" });
 
@@ -104,9 +109,9 @@ export function App() {
       else if (m && k === "o") { e.preventDefault(); void lathe.openProject(); }
       else if (m && k === ",") { e.preventDefault(); openSettings(); }
       else if (m && k === "b") { e.preventDefault(); setSide((x) => ({ ...x, show: !x.show })); }
-      else if (m && k === "j") { e.preventDefault(); setRes((x) => ({ ...x, show: !x.show })); }
+      else if (m && k === "j") { e.preventDefault(); togglePanel(); }
       else if (m && k === "l") { e.preventDefault(); setMode("ai"); composer.current?.focus(); }
-      else if (m && ["1", "2", "3", "4", "5", "6"].includes(k)) { e.preventDefault(); setHome(false); setTab(TABS[+k - 1][0]); setRes((x) => ({ ...x, show: true })); }
+      else if (m && !homeOn && /^[1-9]$/.test(k) && panel.panes[+k - 1]) { e.preventDefault(); openPane(panel.panes[+k - 1]); }
       else if (e.key === "Escape") {
         if (zoom) setZoom(null);
         else if (dialog) setDialog(null);
@@ -117,33 +122,31 @@ export function App() {
     return () => removeEventListener("keydown", key);
   });
 
-  // The newest plot opens on its own, unless you are looking at something else on purpose.
-  const plots = useMemo<PlotItem[]>(() => (s ? s.items.flatMap((i) => (i.kind === "step" ? s.steps[i.id].plots.map((p) => ({ p, step: s.steps[i.id] })) : [])) : []), [s]);
-  const lastPlot = plots.at(-1)?.p ?? null;
-  // Plots a thread already had when it opened don't pull you to the Plots tab; new ones do.
-  const seenPlot = useRef<{ thread: string; plot: string | null } | null>(null);
-  const activeThread = s?.workspace.active;
-  useEffect(() => {
-    if (!activeThread) return;
-    if (seenPlot.current?.thread !== activeThread) { seenPlot.current = { thread: activeThread, plot: lastPlot }; if (lastPlot) setPlot(lastPlot); return; }
-    if (lastPlot && lastPlot !== seenPlot.current.plot) {
-      seenPlot.current.plot = lastPlot;
-      // AI figures already appear inline. Keep the current inspection in place.
-      if (plots.at(-1)?.step.by === "ai") return;
-      setPlot(lastPlot);
-      setTab(t => t === "paper" ? t : "plot");
-    }
-  }, [lastPlot, activeThread, plots]);
-
   const building = s?.paper.status === "building";
   useEffect(() => {
-    if (building) { setTab("paper"); setRes(r => ({ ...r, show: true })); }
+    if (building) openForm("pdf");
   }, [building, threadKey]);
 
+  // What [[links]] can name. Kept the same object until a name changes, so answers aren't rendered again for nothing.
+  const nameKey = s ? JSON.stringify([s.items.flatMap((i) => (i.kind === "step" ? [[i.id, s.steps[i.id].n, s.steps[i.id].title]] : [])), Object.keys(s.tables), s.workspace.threads.map((t) => [t.id, t.title]), s.workspace.active]) : "";
+  const names = useMemo<Names>(() => !s ? { steps: [], tables: [], threads: [] } : {
+    steps: s.items.flatMap((i) => (i.kind === "step" ? [{ id: i.id, n: s.steps[i.id].n, title: s.steps[i.id].title }] : [])),
+    tables: Object.keys(s.tables), threads: s.workspace.threads.filter((t) => t.id !== s.workspace.active).map((t) => ({ id: t.id, title: t.title })),
+  }, [nameKey]);
+
   if (!s) return <div className="app" />;
+  const go = (link: string) => {
+    const t = target(link, names);
+    if (t?.kind === "step") revealInThread(`step-${t.id}`);
+    else if (t?.kind === "table") openTable(t.name);
+    else if (t) void lathe.openThread(t.id);
+  };
+  const openNotebook = async (file?: string) => {
+    const r = await lathe.openNotebook(file);
+    if (r.error) toast(r.error);
+    else if (r.title) toast(`Opened ${r.title} as a new thread. ${r.steps ? "Nothing has run yet." : ""}${r.left?.length ? ` Shown as text: ${r.left.join(", ")}.` : ""}`);
+  };
   const thread = s.workspace.threads.find((t) => t.id === s.workspace.active);
-  const tables = Object.values(s.tables);
-  const modelCount = Object.values(s.steps).reduce((n, st) => n + (st.models?.length ?? 0), 0);
   const okDbs = s.workspace.connections.filter((c) => c.status === "ok").length;
 
   const drag = (which: "side" | "res") => (e: React.PointerEvent) => {
@@ -158,10 +161,23 @@ export function App() {
     document.body.classList.add("resizing");
   };
   // Preserve preferred pane widths when a narrow window temporarily constrains them.
-  const resultsOn = res.show && !homeOn;
+  const resultsOn = panel.open && !homeOn;
   const sidebar = side.show ? (resultsOn ? `min(${side.w}px, 100% - 780px)` : `${side.w}px`) : "0px";
   const results = `min(${res.w}px, 100% - ${sidebar} - 420px)`;
   const cols = [side.show && sidebar, "minmax(420px, 1fr)", resultsOn && results].filter(Boolean).join(" ");
+
+  const front = () => {
+    const pane = panel.panes.find((p) => paneKey(p) === panel.at);
+    if (!pane) return <Launcher s={s} open={openPane} onSql={(code) => edit("sql", code)} />;
+    if (pane.kind === "step") return s.steps[pane.id] && <StepPane step={s.steps[pane.id]} zoom={setZoom} onAsk={suggest} openTable={openTable} />;
+    if (pane.kind === "models") return <ModelsView key={pane.start} s={s} start={pane.start} onAsk={suggest} />;
+    if (pane.kind === "table") return <TableView s={s} view={pane.view} pick={(view) => openPane({ kind: "table", view })} onSql={(sql) => edit("sql", sql)}
+      onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`${title}: a new step makes ${name}`); }} onAsk={suggest} />;
+    const forms = <Forms form={pane.form} pick={openForm} />;
+    return pane.form === "report" ? <ReportView s={s} names={names} forms={forms} systemDark={systemDark} />
+      : pane.form === "script" ? <ScriptView s={s} forms={forms} />
+      : <PaperView s={s} source={pane.form === "tex"} toPdf={() => openForm("pdf")} forms={forms} />;
+  };
 
   return (
     <div className="app"
@@ -170,9 +186,12 @@ export function App() {
       onDrop={async (e) => {
         e.preventDefault(); setDrop(false);
         const paths = [...e.dataTransfer.files].map((f) => lathe.pathFor(f)).filter(Boolean);
-        const r = await lathe.addFiles(paths);
+        const docs = paths.filter((p) => NOTEBOOK.test(p)), data = paths.filter((p) => !NOTEBOOK.test(p));
+        for (const d of docs) await openNotebook(d);
+        if (docs.length && !data.length) return;
+        const r = await lathe.addFiles(data);
         const all = [...r.added, ...r.databases];
-        toast(all.length ? `Added ${all.join(", ")}` : "Lathe reads CSV, TSV, Parquet, JSON, Excel and DuckDB or SQLite files");
+        toast(all.length ? `Added ${all.join(", ")}` : "Lathe reads CSV, TSV, Parquet, JSON, Excel, DuckDB and SQLite files, and .Rmd, .qmd, .ipynb and .md notebooks");
       }}>
       <header className="titlebar">
         <button className="lathe-brand" title={keys(homeOn ? "Back to thread  ⌘⇧H" : "Project overview  ⌘⇧H")}
@@ -190,7 +209,7 @@ export function App() {
         <button aria-label="Search or run a command" className="search-pill" onClick={() => setDialog("palette")}><Icon.search /><span>Search or run a command</span><Kbd k="⌘ K" /></button>
         <button className="icon-b" title={keys("Switch light and dark  ⌘⇧L")} onClick={flipMode}>{document.documentElement.dataset.mode === "dark" ? <Icon.sun /> : <Icon.moon />}</button>
         <button className="icon-b" title={keys("Settings  ⌘,")} onClick={() => openSettings()}><Icon.gear /></button>
-        <button className={`icon-b tb-toggle ${res.show ? "on" : ""}`} title={keys("Results  ⌘J")} onClick={() => setRes({ ...res, show: !res.show })}><Icon.panel /></button>
+        <button className={`icon-b tb-toggle ${resultsOn ? "on" : ""}`} title={keys("Side panel  ⌘J")} aria-expanded={resultsOn} onClick={togglePanel}><Icon.panel /></button>
       </header>
 
       <div className="body" style={{ gridTemplateColumns: cols }}>
@@ -204,34 +223,16 @@ export function App() {
           <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} /></main>
         ) : <main className="thread">
           <Thread key={threadKey} s={s} a={{
-            suggest, paper: openPaper, showModels: () => { setTab("models"); setRes(r => ({ ...r, show: true })); }, showPlot: p => { setPlot(p); setTab("plot"); setRes(r => ({ ...r, show: true })); },
-            showTable: openTable, edit, addDb: () => setDialog("db"),
+            names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
+            openStep: (id) => openPane({ kind: "step", id }), showTable: openTable, addDb: () => setDialog("db"),
           }} />
-          <Composer paper={openPaper} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
+          <Composer openNotebook={() => void openNotebook()} report={() => openForm("report")} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
         </main>}
-        {res.show && !homeOn && (
+        {resultsOn && (
           <section className="results pane-wrap">
-            <div className="handle l" onPointerDown={drag("res")} onDoubleClick={() => setRes({ ...res, w: 540 })} />
-            <div className="tabs">
-              {TABS.map(([t, label], i) => (
-                <button key={t} aria-pressed={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)} title={keys(`${label}  ⌘${i + 1}`)}>
-                  {label}
-                  {t === "data" && tables.length + okDbs > 0 && <i>{tables.length + okDbs}</i>}
-                  {t === "plot" && plots.length > 0 && <i>{plots.length}</i>}
-                  {t === "models" && modelCount > 0 && <i>{modelCount}</i>}
-                </button>
-              ))}
-            </div>
-            <div className="pane" key={tab}>
-              {tab === "plot" && <Plots plots={plots} current={plot ?? lastPlot} pick={setPlot} zoom={setZoom} />}
-              {tab === "table" && <TableView key={threadKey} s={s} view={view} pick={setView}
-                onSql={(sql) => { setMode("sql"); setDraft(sql); setTimeout(() => composer.current?.focus()); }}
-                onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`Loading ${name} into this thread`); }}  onAsk={suggest}/>}
-              {tab === "data" && <DataView s={s} open={openTable} openDb={openDb} onSql={(code) => edit("sql", code)} />}
-              {tab === "models" && <ModelsView s={s} onAsk={suggest} />}
-              {tab === "paper" && <PaperView key={threadKey} s={s} />}
-              {tab === "script" && <ScriptView s={s} />}
-            </div>
+            <div className="handle l" onPointerDown={drag("res")} onDoubleClick={() => setRes({ ...res, w: 560 })} />
+            <PanelTabs s={s} p={panel} set={setPanel} />
+            <div className="pane" key={threadKey + panel.at}>{front()}</div>
           </section>
         )}
       </div>
@@ -248,15 +249,15 @@ export function App() {
         <button className="link-b" onClick={() => openSettings("privacy")}><Icon.shield />{s.settings.shareRows ? "AI sees column names + 20 rows" : "AI sees column names only"}</button>
       </footer>
 
-      {drop && <div className="drop"><div><Icon.upload /><b>Drop to add to {s.project.name}</b><small>Data files are copied in. DuckDB and SQLite files are connected where they are.</small></div></div>}
+      {drop && <div className="drop"><div><Icon.upload /><b>Drop to add to {s.project.name}</b><small>Data files are copied in. DuckDB and SQLite files are connected where they are. Notebooks open as a new thread.</small></div></div>}
       {dialog === "settings" && <SettingsDialog s={s} section={section} setSection={setSection} close={() => setDialog(null)} systemDark={systemDark} />}
       {dialog === "db" && <AddDatabase s={s} close={() => setDialog(null)} />}
       {dialog === "env" && <EnvDialog s={s} lang={envLang} setLang={setEnvLang} close={() => setDialog(null)} />}
       {dialog === "project" && <NewProject close={() => setDialog(null)} />}
       {(dialog === "palette" || dialog === "switch") && <Palette key={dialog} projectsOnly={dialog === "switch"} s={s} close={() => setDialog(null)} a={{
-        mode: (m) => { setMode(m); setTimeout(() => composer.current?.focus()); }, tab: (t) => { setHome(false); setTab(t); setRes((r) => ({ ...r, show: true })); },
-        settings: openSettings, switchProject: () => setDialog("switch"), addDb: () => setDialog("db"), newProject: () => setDialog("project"), openDb, openTable, env: openEnv,
-        toggleSide: () => setSide((x) => ({ ...x, show: !x.show })), toggleResults: () => setRes((x) => ({ ...x, show: !x.show })), flipMode, home: () => setHome(true),
+        mode: (m) => { setMode(m); setTimeout(() => composer.current?.focus()); }, open: openPane,
+        thread: () => setHome(false), openNotebook: () => void openNotebook(), settings: openSettings, switchProject: () => setDialog("switch"), addDb: () => setDialog("db"), newProject: () => setDialog("project"), openDb, openTable, env: openEnv,
+        toggleSide: () => setSide((x) => ({ ...x, show: !x.show })), toggleResults: togglePanel, flipMode, home: () => setHome(true),
       }} />}
       {zoom && <Lightbox src={fileUrl(zoom)} close={() => setZoom(null)} />}
       <Toasts />

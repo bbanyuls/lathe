@@ -22,6 +22,7 @@ export function evidence(items: Item[], steps: Record<string, Step>, looks: Look
   const groups: Source[][] = looks.filter((l) => l.at <= items.length).map((l) => numbers(l.text, `the summary of ${l.name}`));
   for (const i of items) {
     if (i.kind === "you") groups.push(numbers(i.text, "your question"));
+    if (i.kind === "note") groups.push(numbers(i.text, "your note"));
     const s = i.kind === "step" ? steps[i.id] : undefined;
     if (s?.status !== "done") continue;
     const at = `step ${s.n}`, g = numbers(s.stdout, `${at}'s output`, s.id);
