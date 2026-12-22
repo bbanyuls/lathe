@@ -40,8 +40,8 @@ function update(event) {
 country.onchange = compare.onchange = year.onchange = update;
 update();
 const shots = [
-  ["conversation", byId("caption").textContent, byId("screen").alt],
-  ["show-3-light", "Review SQL, R and Python steps and inspect their plots in the same thread.", "Code and GDP growth chart in Lathe"],
+  ["show-3-light", byId("caption").textContent, byId("screen").alt],
+  ["conversation", "Ask how Lathe calculated the growth rate and check the formula in the same conversation.", "GDP growth chart and a follow-up question about annual growth"],
   ["chart", "Choose two numeric columns for a scatter plot or explore one with a histogram.", "Chart controls and a scatter plot for 152 countries"],
   ["paper-3-models", "Compare two R models and see why a small sample deserves a closer look.", "Model comparison with coefficients, checks and residuals"],
   ["paper-1-source", "Inspect the generated source and save an independent copy with its figures.", "Generated LaTeX beside the analysis steps"],
