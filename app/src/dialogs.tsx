@@ -7,6 +7,8 @@ import { printTheme } from "./Results";
 import type { Pane } from "./Panel";
 import { IS_MAC, Kbd, MODELS, Seg, Toggle, fileUrl, home, lathe, num, toast } from "./ui";
 import { sqlName } from "./sqlName";
+import { ClaudeRow, useClaude } from "./Setup";
+import { Usage } from "./Usage";
 
 function Modal({ title, close, className = "", children }: { title: string; close: () => void; className?: string; children: React.ReactNode }) {
   return (
@@ -22,12 +24,12 @@ function Modal({ title, close, className = "", children }: { title: string; clos
 
 /* ---------------- settings ---------------- */
 
-export type SettingsSection = "appearance" | "plots" | "ai" | "privacy" | "shortcuts";
+export type SettingsSection = "appearance" | "plots" | "ai" | "usage" | "privacy" | "shortcuts";
 
 export function SettingsDialog({ s, section, setSection, close, systemDark }: { s: State; section: SettingsSection; setSection: (x: SettingsSection) => void; close: () => void; systemDark: boolean }) {
   const set = (patch: Partial<Settings>) => lathe.settings(patch);
   const st = s.settings;
-  const nav: [SettingsSection, string, React.ReactNode][] = [["appearance", "Appearance", <Icon.palette />], ["plots", "Plots", <Icon.plot />], ["ai", "AI", <Icon.sparkle />], ["privacy", "Privacy", <Icon.shield />], ["shortcuts", "Shortcuts", <Icon.command />]];
+  const nav: [SettingsSection, string, React.ReactNode][] = [["appearance", "Appearance", <Icon.palette />], ["plots", "Plots", <Icon.plot />], ["ai", "AI", <Icon.sparkle />], ["usage", "Usage", <Icon.bolt />], ["privacy", "Privacy", <Icon.shield />], ["shortcuts", "Shortcuts", <Icon.command />]];
   const darkNow = st.appearance === "dark" || (st.appearance === "system" && systemDark);
   return (
     <Modal title="Settings" close={close} className="settings">
@@ -88,11 +90,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
           <>
             <h2>AI</h2>
             <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this computer, signed in to your own plan or key.</p>
-            <div className="prov on">
-              <span className="mono-b">C</span>
-              <div className="rt"><b>Claude</b><small>{s.agent.account ? `Connected through Claude Code · ${s.agent.account}` : "Through Claude Code · connects on your first question"}</small></div>
-              {s.agent.account && <span className="state good"><Icon.check />Connected</span>}
-            </div>
+            <ClaudeStatus account={s.agent.account} />
             <div className="models">{MODELS.map(([id, name, sub]) => (
               <button key={id} className={st.model === id ? "on" : ""} onClick={() => set({ model: id })}><b>{name}</b><small>{sub}</small>{st.model === id && <Icon.check />}</button>
             ))}</div>
@@ -105,6 +103,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             <p className="lead">Lathe decides what matters by reading the code. It doesn't fence it in: code that hides what it does could get past.</p>
           </>
         )}
+        {section === "usage" && <Usage s={s} />}
         {section === "privacy" && (
           <>
             <h2>What the AI can see</h2>
@@ -124,6 +123,18 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
       </div>
     </Modal>
   );
+}
+
+function ClaudeStatus({ account }: { account: string }) {
+  const c = useClaude(), ready = c?.installed && c.signedIn;
+  return <>
+    <div className="prov on">
+      <span className="mono-b">C</span>
+      <div className="rt"><b>Claude</b><small>{!c ? "Checking Claude Code…" : !c.installed ? "Claude Code isn’t installed" : !c.signedIn ? "Not signed in" : `Through Claude Code · ${c.plan ? `your ${c.plan[0].toUpperCase() + c.plan.slice(1)} plan` : account || "signed in"}`}</small></div>
+      {ready && <span className="state good"><Icon.check />Connected</span>}
+    </div>
+    {c && !ready && <section className="setup"><ClaudeRow c={c} /></section>}
+  </>;
 }
 
 /** What the next plot will look like, drawn with the colours R and Python are given. */
@@ -418,6 +429,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Settings", text: "Appearance and themes", key: "⌘ ,", run: () => a.settings("appearance") },
     { group: "Settings", text: "Plot colours and grid", run: () => a.settings("plots") },
     { group: "Settings", text: "AI and model", run: () => a.settings("ai") },
+    { group: "Settings", text: "Usage and your plan", run: () => a.settings("usage") },
     { group: "Settings", text: "What the AI can see", run: () => a.settings("privacy") },
     ...LEVELS.filter(([id]) => id !== s.settings.ask).map(([id, name]) => ({ group: "What the AI may do", text: name, run: () => lathe.settings({ ask: id }) })),
   ];

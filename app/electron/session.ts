@@ -8,7 +8,7 @@ import type { Runtime } from "./env.js";
 import { risks, type Risk } from "../src/risk.js";
 import { Kernel, type Lang, type RunReply, type RawBlock } from "./kernel.js";
 import { projectContext } from "../src/projectNotes.js";
-import type { Chart, ChartColumn, ChartSpec, Fact, Block, Trial, Live, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, View } from "../src/types.js";
+import type { Chart, ChartColumn, ChartSpec, Fact, Block, Trial, Live, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, Spent, View } from "../src/types.js";
 import { toQuarto } from "./script.js";
 import { toLatex, compile, table, modelsTable, estimatesTable } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
@@ -61,7 +61,7 @@ export interface DbHost {
 }
 /** What the user chose for a step the AI wants to run. */
 type Decision = { choice: "run" | "skip"; text?: string } | { choice: "change"; text: string };
-export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; onLive?: (l: Omit<Live, "thread">) => void; plotForAI?: (file: string) => Buffer; facts?: () => Fact[]; learn?: (text: string) => Fact | undefined; article?: { read(): string; write(old: string, next: string, steps: Step[]): { error?: string } }; db: DbHost; runtime: () => Runtime; envNote: () => string; threads: () => { id: string; title: string }[]; scratch?: boolean };
+export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; onLive?: (l: Omit<Live, "thread">) => void; plotForAI?: (file: string) => Buffer; facts?: () => Fact[]; learn?: (text: string) => Fact | undefined; article?: { read(): string; write(old: string, next: string, steps: Step[]): { error?: string } }; db: DbHost; runtime: () => Runtime; envNote: () => string; threads: () => { id: string; title: string }[]; scratch?: boolean; onUse?: (u: Spent & { model: string }) => void };
 
 const noteId = () => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
@@ -594,6 +594,7 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
     let requested = false;
     let completed = false;
     if (!fixing) this.state.items.push({ kind: "you", text, ...(this.sessionId && !this.said ? {} : { at: this.said }) });
+    const from = this.state.items.length, model = this.state.settings.model; // what this answer adds, and who gives it
     this.state.agent = { ...this.state.agent, status: "working", error: null, fixing: fixing?.id };
     this.changed();
     const abort = this.abort = new AbortController();
@@ -603,10 +604,11 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
       const q = query({
         prompt: text,
         options: {
-          model: this.state.settings.model,
+          model,
           cwd: this.dir,
           tools: [],
           mcpServers: { lathe: this.server(() => { requested = true; }) },
+          strictMcpConfig: true, // only Lathe's tools: your Claude account's connectors (mail, drive…) are none of its business, and cost 20,000 tokens a question
           allowedTools: this.state.settings.ask === "talk" && !fixing ? TOOLS.filter((t) => !t.includes("run_")) : TOOLS,
           systemPrompt: this.systemPrompt(),
           settingSources: [],
@@ -629,6 +631,10 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
           this.changed();
         } else if (m.type === "result") {
           this.state.agent.turns++;
+          // `usage` is this question's. `modelUsage` would count the whole conversation again each time.
+          const used = { read: m.usage.input_tokens + (m.usage.cache_creation_input_tokens ?? 0), again: m.usage.cache_read_input_tokens ?? 0, wrote: m.usage.output_tokens };
+          const answer = this.state.items.findLast((it, n) => n >= from && it.kind === "say");
+          if (used.read + used.again + used.wrote) { this.opts.onUse?.({ ...used, model }); if (answer?.kind === "say") answer.used = used; }
           completed = m.subtype === "success";
           if (!completed) this.state.agent.error = "The AI stopped before finishing.";
         }

@@ -1289,3 +1289,18 @@ svg.down { transform: rotate(180deg); }
 
 /* Where a number in the article comes from. */
 .art-page .nref { cursor: text; } :root body .cm-tooltip.num-tip { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 11px; border: 1px solid var(--line2); border-radius: 9px; background: var(--pop); color: var(--text2); box-shadow: 0 4px 14px rgb(0 0 0 / .1); font: var(--t-sm)/1.4 var(--sans); }
+
+/* What is missing on this computer, while something is. */
+.setup { margin: 0 0 26px; border: 1px solid var(--line2); border-radius: 12px; background: var(--raised); } .setup h2 { margin: 0; padding: 13px 16px 0; font-size: var(--t-md); font-weight: 600; } .col > .setup, .s-body .setup { margin: 10px 0; }
+.setup-row { display: flex; align-items: flex-start; gap: 16px; padding: 13px 16px; } .setup-row + .setup-row { border-top: 1px solid var(--line); } .setup-row b { font-weight: 500; } .setup-row .rt { min-width: 0; } .setup-row small { line-height: 1.5; } .setup-row > .btn { flex: none; }
+.setup-cmd { display: flex; align-items: center; gap: 8px; margin-top: 9px; padding: 5px 5px 5px 11px; border-radius: 8px; background: var(--raised2); } .setup-cmd code { flex: 1; min-width: 0; font: var(--t-sm)/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
+.setup-cmd button { display: flex; align-items: center; gap: 5px; flex: none; padding: 3px 9px; border-radius: 6px; font-size: var(--t-sm); color: var(--text2); } .setup-cmd button:hover { background: var(--line2); color: var(--text); }
+
+/* What was used of your plan. */
+.used { padding: 3px 8px; font-size: var(--t-sm); color: var(--text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.s-body h3 { margin: 24px 0 4px; } .plan { display: grid; gap: 14px; margin-top: 10px; } .plan > div > div:first-child { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; } .plan b { font-weight: 500; } .plan span { color: var(--text3); font-variant-numeric: tabular-nums; }
+.meter { height: 6px; border-radius: 3px; background: var(--raised2); overflow: hidden; } .meter i { display: block; height: 100%; border-radius: 3px; background: var(--accent); } .meter.high i { background: var(--red); }
+.use-days { display: flex; align-items: stretch; height: 84px; margin-top: 12px; border-bottom: 1px solid var(--line2); } .use-days span { flex: 1; display: flex; align-items: flex-end; padding: 0 1px; } .use-days i { flex: 1; border-radius: 3px 3px 0 0; background: var(--accent); } .use-days span:hover { background: var(--raised2); }
+.use-ends { display: flex; justify-content: space-between; margin-top: 4px; font-size: var(--t-xs); color: var(--text3); }
+.use-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 18px; } .use-sum b { display: block; font-size: var(--t-xl); font-weight: 600; font-variant-numeric: tabular-nums; } .use-sum small { color: var(--text3); line-height: 1.4; }
+.use-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 20px; } .use-lists h4 { margin: 0 0 4px; font-size: var(--t-sm); font-weight: 500; color: var(--text3); } .use-lists p { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 5px 0; border-bottom: 1px solid var(--line); } .use-lists span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .use-lists b { font-weight: 500; font-variant-numeric: tabular-nums; } .s-body .use-tip { margin-top: 20px; }

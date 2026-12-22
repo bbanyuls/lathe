@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 const call = (name: string) => (...args: unknown[]) => ipcRenderer.invoke(name, ...args);
 const names = [
-  "state", "ask", "askAgain", "articleSources", "unqueue", "sendNow", "fix", "stop", "decide", "runCode", "tryCode", "rerun", "settings", "sample", "chart", "script", "saveScript", "paper", "saveLatex", "buildPaper", "readPdf", "rerunStale", "runReady", "addNote", "editNote", "openNotebook", "profile", "check", "keep", "restart", "reveal", "rebuild", "copyPlot", "exportFigure", "holds", "exportTable", "saveResult", "tableTex", "modelsTex", "printFigures", "exportReport", "plotTheme",
+  "state", "claude", "signIn", "usage", "openLink", "ask", "askAgain", "articleSources", "unqueue", "sendNow", "fix", "stop", "decide", "runCode", "tryCode", "rerun", "settings", "sample", "chart", "script", "saveScript", "paper", "saveLatex", "buildPaper", "readPdf", "rerunStale", "runReady", "addNote", "editNote", "openNotebook", "profile", "check", "keep", "restart", "reveal", "rebuild", "copyPlot", "exportFigure", "holds", "exportTable", "saveResult", "tableTex", "modelsTex", "printFigures", "exportReport", "plotTheme",
   "newThread", "overview", "library", "figures", "article", "saveArticle", "addToArticle", "settleArticle", "articleParts", "articlePrints", "articleTex", "star", "addFact", "editFact", "forgetFact", "openThread", "renameThread", "deleteThread", "openProject", "newProject", "addFiles", "saveTable", "interpreters", "setEnv", "packages", "install", "uninstall", "cacheSizes", "clearCache",
   "addDb", "testDb", "dbName", "projectOutline", "forgetProject", "removeDb", "refreshDb", "peekDb", "pickDbFile", "titleBar",
 ];

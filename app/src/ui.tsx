@@ -99,6 +99,7 @@ export function Tag({ lang }: { lang: StepLang }) { return <span className={`tag
 
 /** Shortcuts are written the Mac way (⌘ ⇧); elsewhere they read Ctrl and Shift. */
 export const IS_MAC = navigator.userAgent.includes("Mac");
+export const IS_WIN = navigator.userAgent.includes("Windows");
 export const keys = (s: string) => IS_MAC ? s : s.replace(/⌘ ?⇧ ?/g, "Ctrl+Shift+").replace(/⌘ ?↵/g, "Ctrl+Enter").replace(/⌘ ?/g, "Ctrl+");
 /** The modifier for app shortcuts: ⌘ on a Mac, Ctrl elsewhere. */
 export const modKey = (e: { metaKey: boolean; ctrlKey: boolean }) => (IS_MAC ? e.metaKey : e.ctrlKey);

@@ -8,6 +8,8 @@ import type { Names } from "./links";
 import { toast } from "./ui";
 import { Icon } from "./icons";
 import { AnswerTables, framed } from "./Share";
+import type { Spent } from "./types";
+import { short, spent } from "./Usage";
 
 function render(tex: string, displayMode: boolean, output: "htmlAndMathml" | "mathml") {
   try {
@@ -55,7 +57,7 @@ export function Writing({ text, names }: { text: string; names: Names }) {
 }
 
 /** `brief`: said on the way, with more to come, so it has no buttons of its own. */
-export function Answer({ text, from, suggest, show, names, go, last, brief }: { last: boolean; brief?: boolean; names: Names; go: (link: string) => void; suggest: (text: string) => void; text: string; from: Source[]; show: (step: string, raws: string[], model: boolean) => void }) {
+export function Answer({ text, used, from, suggest, show, names, go, last, brief }: { last: boolean; brief?: boolean; names: Names; used?: Spent; go: (link: string) => void; suggest: (text: string) => void; text: string; from: Source[]; show: (step: string, raws: string[], model: boolean) => void }) {
   const { html, nums } = useMemo(() => { const r = response(text, from, names); return { ...r, html: framed(r.html) }; }, [text, from, names]);
   const lost = [...new Set(nums.filter((n) => !n.source).map((n) => n.text))];
   const numAt = (e: React.SyntheticEvent) => { const el = (e.target as HTMLElement).closest<HTMLElement>("[data-num]"); return el ? { el, n: nums[Number(el.dataset.num)] } : null; };
@@ -79,6 +81,7 @@ export function Answer({ text, from, suggest, show, names, go, last, brief }: { 
           <button onClick={() => suggest(`No step printed ${lost.join(", ")} from your answer. Work ${lost.length === 1 ? "it" : "them"} out in a step so I can see where ${lost.length === 1 ? "it comes" : "they come"} from, and correct the answer if needed.`)}>Ask to show the working</button></>}
     </p>}
       <span className="answer-acts">
+        {used && <span className="used" title={spent(used)}>{short(used.read + used.again + used.wrote)} tokens</span>}
         <button title="Quote the selected text, or the whole answer" onMouseDown={e => e.preventDefault()} onClick={quote}>Quote</button>
         <button title="Copy the answer" onClick={copy}>{copied ? <><Icon.check />Copied</> : "Copy"}</button>
       </span>

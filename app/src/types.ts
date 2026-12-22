@@ -77,7 +77,7 @@ export type Look = { name: string; text: string; at: number };
 export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
 /** A note's `made` is what Lathe itself wrote in it, such as a check's result: numbers from there count as traced. */
-export type Item = { kind: "you"; text: string; at?: string } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "wrote"; id: string } | { kind: "error"; text: string }; // learned: the AI noted a fact
+export type Item = { kind: "you"; text: string; at?: string } | { kind: "say"; text: string; used?: Spent } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "wrote"; id: string } | { kind: "error"; text: string }; // learned: the AI noted a fact
 
 /** A message written while the AI was working. It goes next, in order. */
 export type Queued = { id: string; text: string };
@@ -186,6 +186,13 @@ export type EnvState = {
 };
 export type Voice = { state: "off" | "setup" | "ready" | "error"; detail?: string; model: string };
 
+/** Tokens one answer took. read: sent to the AI and paid in full. again: read again from what it kept, at about a tenth. */
+export type Spent = { read: number; again: number; wrote: number };
+export type Used = Spent & { at: number; project: string; thread: string; model: string };
+export type PlanWindow = { name: string; percent: number; resets?: string };
+export type UsageReport = { plan: PlanWindow[] | null; used: Used[] };
+export type ClaudeState = { installed: boolean; signedIn: boolean; plan?: string };
+
 export type Workspace = {
   threads: ThreadMeta[];
   active: string;
@@ -249,6 +256,10 @@ export type Api = {
   state(): Promise<State>;
   onState(cb: (s: State) => void): () => void;
   onLive(cb: (l: Live) => void): () => void;
+  claude(): Promise<ClaudeState>;
+  signIn(): Promise<void>; // in a terminal
+  usage(): Promise<UsageReport>;
+  openLink(url: string): Promise<void>;
   askAgain(n: number, text: string): Promise<void>; // the question at n, in other words, in a new thread with what came before it
   articleSources(): Promise<ArticleSource[]>; // every number the project's steps produced
   ask(text: string): Promise<void>; // while the AI works, the message waits its turn
