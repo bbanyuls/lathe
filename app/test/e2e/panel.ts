@@ -29,6 +29,7 @@ await shot("1-closed");
 await w.locator(".figure-image").first().click();
 await w.waitForSelector(".step-pane .plot-frame img");
 ok("a figure opens with its code", (await w.locator(".ed textarea").inputValue()).startsWith("# Growth against starting income") && await w.locator(".tab").count() === 1);
+ok("and isn't there twice: the one in the thread steps back", await w.locator(".inline-plot.beside").count() === 1 && await w.locator(".inline-plot.beside img").evaluate((e: Element) => e.getBoundingClientRect().height <= 111));
 const before = (await steps())[2].plots[0];
 await w.locator(".ed textarea").fill((await w.locator(".ed textarea").inputValue()).replace("palette()[2]", "palette()[4]").replace("pch = 19", "pch = 17"));
 ok("a change offers to run or undo", await w.locator('.step-pane >> text="Undo changes"').isVisible());
@@ -73,7 +74,7 @@ ok("PDF without LaTeX", existsSync(pdf) && readFileSync(pdf).subarray(0, 5).toSt
 const n = await w.locator(".tab").count();
 for (let i = 0; i < n; i++) await w.locator(".tab.on .tab-x").click();
 ok("closing the last tab closes the panel", n === 3 && await w.locator(".results").count() === 0);
-await w.keyboard.press(`${MOD}+j`); ok("⌘J shows what can be opened", await w.locator(".tools").isVisible());
+await w.keyboard.press(`${MOD}+j`); ok("⌘J shows what can be opened", await w.locator(".tools").first().isVisible());
 await w.keyboard.press(`${MOD}+j`); ok("and hides it", await w.locator(".results").count() === 0);
 await app.close();
 console.log(bad ? `${bad} FAILED` : "all good");

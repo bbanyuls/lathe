@@ -44,6 +44,9 @@ export function PanelTabs({ s, p, set }: { s: State; p: PanelState; set: (f: (p:
 const TOOLS: { name: string; text: string; icon: React.ReactNode; pane: Pane }[] = [
   { name: "Report", text: "This thread as a document, to export as PDF, web page, LaTeX or Quarto", icon: <Icon.doc />, pane: { kind: "report", form: "report" } },
   { name: "Scratchpad", text: "Try SQL, R or Python on your tables without adding a step", icon: <Icon.terminal />, pane: { kind: "scratch" } },
+];
+/** For looking back over a long thread, so after what is in it. */
+const MORE: typeof TOOLS = [
   { name: "Step map", text: "Which steps build on which, and what a change would affect", icon: <Icon.map />, pane: { kind: "map" } },
 ];
 
@@ -53,7 +56,7 @@ export function Launcher({ s, open }: { s: State; open: (p: Pane) => void }) {
   const all = useRef<HTMLDivElement>(null);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const has = (...text: string[]) => { const t = text.join(" ").toLowerCase(); return words.every((w) => t.includes(w)); };
-  const tools = TOOLS.filter((t) => has(t.name, t.text));
+  const tools = (list: typeof TOOLS) => { const found = list.filter((t) => has(t.name, t.text)); return found.length > 0 && <div className="tools">{found.map((t) => <button key={t.name} onClick={() => open(t.pane)}>{t.icon}<span><b>{t.name}</b><small>{t.text}</small></span></button>)}</div>; };
   const hits = () => [...(all.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
   return <div className="r-list">
     <label className="find"><Icon.search /><input autoFocus value={q} placeholder="Find a figure, model or table" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => {
@@ -62,9 +65,10 @@ export function Launcher({ s, open }: { s: State; open: (p: Pane) => void }) {
       if (e.key === "Escape" && q) { e.stopPropagation(); setQ(""); }
     }} /></label>
     <div ref={all} className="r-all">
-      {tools.length > 0 && <div className="tools">{tools.map((t) => <button key={t.name} onClick={() => open(t.pane)}>{t.icon}<span><b>{t.name}</b><small>{t.text}</small></span></button>)}</div>}
+      {tools(TOOLS)}
       <ResultsList s={s} has={has} openStep={(id) => open({ kind: "step", id })} openModel={(start) => open({ kind: "models", start })} />
       <DataList s={s} has={has} open={(view) => open({ kind: "table", view })} />
+      {tools(MORE)}
       <p className="none">Nothing here matches “{q}”.</p>
     </div>
   </div>;

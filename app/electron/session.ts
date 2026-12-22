@@ -322,6 +322,7 @@ export class Session {
     step.stdout = reply.stdout ?? ""; step.error = reply.error; step.plots = reply.plots ?? []; step.ms = reply.ms ?? 0;
     step.blocks = (reply.blocks ?? []).map(block);
     step.models = (reply.models ?? []).map((m) => ({ ...m, step: step.id }));
+    await this.partFiles(step.code, reply);
     // A copy of a cut table is cut too.
     for (const t of reply.tables ?? []) t.of ??= step.cut.find((c) => c.rows === t.rows)?.of;
     step.made = (reply.tables ?? []).map((t) => ({ name: t.name, rows: t.rows, cols: t.cols, diff: t.diff ?? null, of: t.of }));
@@ -334,6 +335,18 @@ export class Session {
     this.state.kernels[lang].parquet = this.kernels[lang].parquet;
     this.changed();
     return reply;
+  }
+
+  /** `d <- read.csv("a.csv", nrows = 5)`: a table that holds only the first rows of its file. SQL's LIMIT is seen where the query runs. */
+  private async partFiles(code: string, reply: RunReply) {
+    const reads = code.replace(/#.*/g, "").matchAll(/([\w.]+)\s*(?:<-|=)\s*[\w.:]*(?:read|fread)[\w.]*\(\s*(?:file\s*=\s*)?(["'])(.+?)\2[^()]*?\b(?:nrows?|n_max)\s*=\s*(\d+)/g);
+    for (const [, name, , file, n] of reads) {
+      const t = (reply.tables ?? []).find((x) => x.name === name && x.rows === Number(n));
+      if (!t) continue;
+      const all = await this.peek(`select count(*) from '${file.replace(/'/g, "''")}'`);
+      const total = "rows" in all ? Number(all.rows[0]?.[0]) : 0;
+      if (total > t.rows) t.of = total;
+    }
   }
 
   /** A step the AI wants to run waits here until you press Run, Edit or Skip (unless you said not to ask). */
@@ -490,7 +503,7 @@ ${this.state.settings.ask === "talk" ? `The user chose "Talk only": you can't ru
 - Only use packages that are installed. R: ${r.packages.join(", ") || "base R only"}. Python: ${python.packages.join(", ") || "standard library"}. ${this.opts.envNote()} If you need a package that isn't there, say which one in a sentence; the user can install it from the step's error with one click. Never install packages from code.
 - Machine learning: hold out a test set, start from a simple baseline, and after fitting each model call log_model() so the user can compare models under Results. Python: log_model("name", fitted_model, X_test=X_test, y_test=y_test) for scikit-learn (metrics are worked out for you), or log_model("name", statsmodels_result). R: log_model("name", fit) for lm/glm, or log_model("name", fit, test = list(y = y_test, pred = predictions)). For standard errors that allow for uneven spread, Python: fit with .fit(cov_type="HC3"); R: log_model("name", lm_fit, robust = TRUE). Compare models on the same test set.
 - Statistics: call look_at_table before modelling a table, and mention missing values, skew or odd values that matter. Report estimates with their uncertainty (standard errors or 95% intervals) and the size of an effect, not only whether it is significant. Check a model's assumptions with a residual plot when it matters, and say plainly when the data can't answer the question (too few observations, confounding, selection).
-- Read a file before assuming its columns. LIMIT is for looking only: never use it with save_as, and load every row before you analyse. Never print whole large tables; print heads or summaries.
+- Read a file before assuming its columns. LIMIT, nrows and n_max are for looking only: never keep a table cut that way, and load every row before you analyse. Never print whole large tables; print heads or summaries.
 - Talk as you work, the way a colleague would. Before a group of steps, say in one short sentence what you're about to do and why. When something you see changes the plan, say so. Don't narrate every step, and don't repeat a table or model the user can already see.
 - Mark each step with show: true when its output is part of the answer, false when it is only working. Usually one to three results are worth showing.
 - If a step fails, correct it at once: send the whole corrected step with fixes set to its number. The user sees the code that works, not the attempts, so don't apologise or describe the error unless it says something about their data. Never end on a failed step, unless a package is missing or the data can't support it; then say so.

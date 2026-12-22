@@ -47,6 +47,7 @@ try {
   await shot(w, "1-switched");
 
   // + on the other project starts a new thread there.
+  await w.waitForFunction(() => document.querySelector(".status")?.textContent?.includes("2 of 2 databases"), null, { timeout: 30000 }); // the list moves as they connect
   await w.locator(".proj-i", { hasText: "housing" }).hover();
   await w.locator(".proj-i", { hasText: "housing" }).locator('[title^="New thread"]').click();
   await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("housing"), null, { timeout: 60000 });
