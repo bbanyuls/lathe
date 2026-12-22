@@ -76,7 +76,7 @@ export function App() {
     }
     editing.current = threadKey;
     const saved = drafts.current.get(threadKey);
-    setHome(stay.current === s.project.dir); stay.current = ""; setFinding(false);
+    setHome(!!stay.current && stay.current === s?.project.dir); stay.current = ""; setFinding(false);
     setDraft(saved?.draft ?? ""); setMode(saved?.mode ?? "ai");
   }, [threadKey, draft, mode]);
   useEffect(() => { composer.current?.focus(); }, [threadKey]);
