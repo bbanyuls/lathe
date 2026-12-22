@@ -46,7 +46,7 @@ const all = mean(known.map((p) => p.income!)), total = known.reduce((s, p) => s 
 ok("so is the share the groups explain", near(g.share, between / total));
 ok("in words: " + await says(), /The groups account for \d+% of the variation/.test(await says()));
 await w.locator(".chart-preview svg").focus(); await w.keyboard.press("End");
-ok("the keys read out the last group", (await w.innerText(".chart-detail")).includes("98") && (await w.innerText(".chart-detail")).includes("rows"));
+ok("the keys read out the last group", (await w.innerText(".chart-card")).includes("98") && (await w.innerText(".chart-card")).includes("Rows"));
 await shot("groups");
 await field(0).selectOption("sum"); await w.waitForSelector(".chart-preview:not(.busy) h3:has-text('Total')");
 ok("totals are bars from zero", await w.locator(".chart-preview rect").count() === 6);

@@ -2,7 +2,7 @@ import { sqlName } from "./sqlName";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import type { Grid, Model, State, Step, Table } from "./types";
 import { paint } from "./paint";
-import { cells } from "./cells";
+import { cells, readable } from "./cells";
 import { plotTheme } from "./theme";
 const PdfPages = lazy(() => import("./PdfPages").then((m) => ({ default: m.PdfPages })));
 import { paperKey } from "./paperKey";
@@ -147,7 +147,7 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
         {data && "error" in data && <p className="say err">{data.error}</p>}
         {data && "rows" in data && (chart
           ? <ChartPreview key={key} source={t ? `"${t.name}"` : qname} what={t ? `table ${t.name}` : v.kind === "file" ? `file ${qname}` : `database table ${qname}`} table={t?.name} onAsk={onAsk} />
-          : <DataGrid grid={data} total={data.total ?? t?.rows ?? null} keep={(where, order) => {
+          : <DataGrid key={key + data.header.join()} grid={data} total={data.total ?? t?.rows ?? null} source={t ? quoted(t.name) : qname} ask={v.kind === "db"} keep={(where, order) => {
             const base = v.kind === "db" ? v.table : v.kind === "file" ? tableName(v.name) : v.name, taken = new Set(Object.keys(s.tables));
             let name = `${base.replace(/[^A-Za-z0-9_]/g, "_")}_${where ? "filtered" : "sorted"}`;
             for (let i = 2; taken.has(name); i++) name = name.replace(/(_\d+)?$/, `_${i}`);
@@ -158,12 +158,28 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
   );
 }
 
-/** Rows to sort, filter and copy. `keep` offers to turn a filter or sort into a step. */
-export function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: string[][] }>; total: number | null; keep?: (where: string, order: string) => void }) {
+type Rows = Extract<Grid, { rows: string[][] }>;
+const quoted = (c: string) => `"${c.replace(/"/g, '""')}"`;
+/** What a column can be summed up as, and how SQL says it. `n`: only for numbers. */
+const CALCS: { id: string; label: string; n?: boolean; sql: (c: string) => string }[] = [
+  { id: "avg", label: "Average", n: true, sql: (c) => `avg(${c})` }, { id: "median", label: "Median", n: true, sql: (c) => `median(${c})` }, { id: "sum", label: "Total", n: true, sql: (c) => `sum(${c})` },
+  { id: "sd", label: "Std. deviation", n: true, sql: (c) => `stddev_samp(${c})` }, { id: "min", label: "Lowest", n: true, sql: (c) => `min(${c})` }, { id: "max", label: "Highest", n: true, sql: (c) => `max(${c})` },
+  { id: "range", label: "Range", n: true, sql: (c) => `min(${c}) || ' to ' || max(${c})` }, { id: "mode", label: "Most common", sql: (c) => `mode(${c})` },
+  { id: "distinct", label: "Different values", sql: (c) => `count(distinct ${c})` }, { id: "missing", label: "Missing", sql: (c) => `count(*) - count(${c})` },
+];
+const isNumber = (type = "") => /^(u?int\d*|float\d*|double|numeric|integer|u?(big|small|tiny|huge)int|decimal|real)\b/i.test(type);
+const isText = (type = "") => /^(varchar|str|object|character|factor|category|text|enum|char)/i.test(type);
+const usual = (name: string, number: boolean) => (!number || /(^|[^a-z])(id|code|zip)$/i.test(name) ? "distinct" : /(^|[^a-z])year$/i.test(name) ? "range" : "avg");
+
+const said = (v: string) => (/^-?[\d.e+-]+ to -?[\d.e+-]+$/i.test(v) ? v.split(" to ") : [v]).map((x) => readable([""], [[x]]).text(x, 0) ?? "–").join(" to ");
+
+/** Rows to sort, filter and copy. With `source`, its name in SQL, sorting and filtering reach every row and not only the first ones shown,
+ *  and a line below sums up each column. `ask`: that line waits until you choose something. `keep` offers to turn a filter or sort into a step. */
+export function DataGrid({ grid, total, source, ask, keep }: { grid: Rows; total: number | null; source?: string; ask?: boolean; keep?: (where: string, order: string) => void }) {
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null);
   const [q, setQ] = useState("");
   const { numeric, text } = useMemo(() => cells(grid.header, grid.rows), [grid]);
-  const rows = useMemo(() => {
+  const here = useMemo(() => {
     let r = grid.rows;
     if (q.trim()) { const needle = q.trim().toLowerCase(); r = r.filter((row) => row.filter((c) => c !== "" && c !== "NA").join(" ").toLowerCase().includes(needle)); }
     if (sort) {
@@ -177,22 +193,51 @@ export function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: st
     }
     return r;
   }, [grid, q, sort, numeric]);
-  const copy = () => {
-    copyTable(grid.header, rows);
-  };
+  // One "NA" makes DuckDB read a whole column of a CSV as text: its numbers are still numbers, and NA is still missing.
+  const number = grid.header.map((_, j) => isNumber(grid.types?.[j]) || (isText(grid.types?.[j]) && numeric[j] && grid.rows.some((r) => r[j] && r[j] !== "NA")));
+  const value = (j: number) => { const c = quoted(grid.header[j]); return !isText(grid.types?.[j]) ? c : number[j] ? `try_cast(trim(${c}) as double)` : `nullif(${c}::varchar, 'NA')`; };
+  const where = q.trim() ? `where contains(lower(concat_ws(' ', ${grid.header.map((h, j) => (isText(grid.types?.[j]) ? `nullif(${quoted(h)}::varchar, 'NA')` : quoted(h))).join(", ")})), '${q.trim().toLowerCase().replace(/'/g, "''")}')` : "";
+  const order = sort ? `order by ${value(sort.col)}${sort.dir < 0 ? " desc" : ""} nulls last` : "";
+
+  // The page holds the first rows. The highest of those is not the highest there is, so a sort or a filter asks for its own.
+  const part = !!source && (total == null || total > grid.rows.length), wanted = part && (where || order) ? `select * from ${source} ${where} ${order} limit ${grid.rows.length}` : "";
+  const [found, setFound] = useState<{ sql: string; rows?: string[][]; error?: string }>({ sql: "" });
+  useEffect(() => {
+    if (!wanted) return;
+    let on = true;
+    const t = setTimeout(() => void lathe.tryCode("sql", wanted).then((r) => on && setFound({ sql: wanted, rows: r.ok ? (r.grid && "rows" in r.grid ? r.grid.rows : []) : undefined, error: r.error ?? undefined })), 200);
+    return () => { on = false; clearTimeout(t); };
+  }, [wanted, grid]);
+  const looking = !!wanted && found.sql !== wanted, rows = wanted && !looking && found.rows ? found.rows : here;
+
+  const [calc, setCalc] = useState<string[]>(() => grid.header.map((h, j) => (ask ? "" : usual(h, number[j]))));
+  const [sums, setSums] = useState<{ sql: string; n: number; values: string[] } | null>(null);
+  const summing = source && (calc.some(Boolean) || where) ? `select count(*) as n${calc.map((id, j) => { const c = CALCS.find((x) => x.id === id); return c ? `, ${c.sql(value(j))} as c${j}` : ""; }).join("")} from ${source} ${where}` : "";
+  useEffect(() => {
+    if (!summing) { setSums(null); return; }
+    let on = true;
+    const t = setTimeout(() => void lathe.tryCode("sql", summing).then((r) => {
+      if (!on) return;
+      const g = r.grid && "rows" in r.grid ? r.grid : undefined;
+      setSums({ sql: summing, n: Number(g?.rows[0]?.[0] ?? NaN), values: calc.map((_, j) => g?.rows[0]?.[g.header.indexOf(`c${j}`)] ?? "") });
+    }), 200);
+    return () => { on = false; clearTimeout(t); };
+  }, [summing, grid]);
+  const summed = sums?.sql === summing ? sums : null, all = summed && !Number.isNaN(summed.n) ? summed.n : total;
+  const count = q.trim()
+    ? summed || !part ? `${num(summed && !Number.isNaN(summed.n) ? summed.n : rows.length)} match${rows.length < (summed?.n ?? 0) ? ` · first ${num(rows.length)} shown` : ` of ${num(total ?? grid.rows.length)} rows`}` : "Looking in every row"
+    : all != null && all > grid.rows.length ? `${sort ? "" : "first "}${num(grid.rows.length)} of ${num(all)} rows` : `${num(grid.rows.length)} rows`;
   return (
     <>
       <div className="g-tools">
         <label className="filter"><Icon.search /><input value={q} placeholder="Filter rows" onChange={(e) => setQ(e.target.value)} /></label>
-        <span className="dim">{q ? `${num(rows.length)} match · ` : ""}{total != null && total > grid.rows.length ? `first ${num(grid.rows.length)} of ${num(total)}` : num(grid.rows.length)} rows</span>
+        <span className="dim" role="status">{count}</span>
         <span className="grow" />
-        {keep && (q.trim() || sort) && <button className="btn sm" title="Run this on every row and keep the result as a table" onClick={() => {
-          const id = (c: string) => `"${c.replace(/"/g, '""')}"`;
-          keep(q.trim() ? `where contains(lower(concat_ws(' ', ${grid.header.map(id).join(", ")})), '${q.trim().toLowerCase().replace(/'/g, "''")}')` : "", sort ? `order by ${id(grid.header[sort.col])}${sort.dir < 0 ? " desc nulls last" : ""}` : "");
-        }}>Keep as a step</button>}
-        <button className="icon-btn" title="Copy as tab-separated text (pastes into Excel)" onClick={copy}><Icon.copy /></button>
+        {keep && (q.trim() || sort) && <button className="btn sm" title="Run this on every row and keep the result as a table" onClick={() => keep(where, order)}>Keep as a step</button>}
+        <button className="icon-btn" title="Copy these rows, to paste in a spreadsheet or a document" onClick={() => copyTable(grid.header, rows)}><Icon.copy /></button>
       </div>
-      <div className="dt-wrap">
+      {wanted && !looking && found.error && <p className="cut">Only the first {num(grid.rows.length)} rows are sorted and filtered here: {found.error}</p>}
+      <div className={`dt-wrap ${looking ? "looking" : ""}`}>
         <table className="dt">
           <thead><tr>
             <th className="ix">#</th>
@@ -205,6 +250,18 @@ export function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: st
             ))}
           </tr></thead>
           <tbody>{rows.map((r, i) => <tr key={i}><td className="ix">{i + 1}</td>{r.map((c, j) => <td key={j} className={numeric[j] ? "n" : ""}>{text(c, j) ?? <span className="na">NA</span>}</td>)}</tr>)}</tbody>
+          {source && <tfoot><tr title={where ? "Worked out from every row that matches" : "Worked out from every row"}>
+            <td className="ix" />
+            {grid.header.map((h, j) => {
+              const c = CALCS.find((x) => x.id === calc[j]), v = sums?.values[j] ?? "";
+              return <td key={j} className={numeric[j] ? "n" : ""}><label className={`calc ${c ? "" : "none"} ${summed ? "" : "old"}`}>
+                <small>{c?.label ?? "Calculate"}</small>{c && <b>{!sums ? "…" : said(v)}</b>}
+                <select aria-label={`Calculate from ${h}`} value={calc[j]} onChange={(e) => setCalc(calc.map((x, i) => (i === j ? e.target.value : x)))}>
+                  {CALCS.filter((x) => !x.n || number[j]).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}<option value="">Nothing</option>
+                </select>
+              </label></td>;
+            })}
+          </tr></tfoot>}
         </table>
       </div>
     </>
