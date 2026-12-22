@@ -31,6 +31,7 @@ import numpy as np
 with contextlib.suppress(Exception):
     np.set_printoptions(legacy="1.25")  # print 0.9, not np.float64(0.9)
 
+sys.stdin.reconfigure(encoding="utf-8")  # Lathe writes UTF-8; Windows would read it as cp1252 and break "é"
 OUT = sys.stdout
 sys.stdout = sys.stderr  # stray prints from libraries must never break the protocol
 WORK = sys.argv[1]

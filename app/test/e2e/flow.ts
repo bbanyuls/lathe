@@ -12,7 +12,7 @@ const FILE = "l'enquête sur les ménages, résidences secondaires (définitif) 
 writeFileSync(`${P}/data/${FILE}`, ["région,revenu,part", `"${long}",1234567.891,0.0000213`, `Jo,,0.5`, ...Array.from({ length: 300 }, (_, i) => `Région ${i},${i * 1000},0.1`)].join("\n"));
 writeFileSync(`${P}/data/wide.csv`, [cols.join(","), ...Array.from({ length: 4 }, (_, i) => cols.map((_, j) => i * j).join(","))].join("\n"));
 const start = async () => {
-  const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env: { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U } });
+  const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env: { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U, PYTHONIOENCODING: "cp1252" } }); // as Python reads on Windows
   const w = await app.firstWindow();
   await w.setViewportSize({ width: 1440, height: 960 });
   w.on("pageerror", (e: Error) => { bad++; console.log("FAIL page error", e.message); });
