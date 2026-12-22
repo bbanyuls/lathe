@@ -9,13 +9,13 @@ import { LANG, Menu, fileUrl, keys, lathe, num, revealInThread, saved, toast } f
 
 export type Form = "report" | "pdf" | "tex" | "script";
 /** Something open on the right. Each is a tab; closing the last one closes the panel. */
-export type Pane = { kind: "step"; id: string } | { kind: "table"; view: View } | { kind: "models"; start: number | null } | { kind: "report"; form: Form } | { kind: "scratch" } | { kind: "map" } | { kind: "projectNotes" } | { kind: "article" };
+export type Pane = { kind: "step"; id: string } | { kind: "table"; view: View } | { kind: "models"; start: number | null } | { kind: "report"; form: Form } | { kind: "scratch" } | { kind: "map" } | { kind: "projectNotes" } | { kind: "article" } | { kind: "github" };
 export type PanelState = { open: boolean; panes: Pane[]; at: string | null }; // at: the pane in front, or null for the list of what can be opened
 export const CLOSED: PanelState = { open: false, panes: [], at: null };
 
 export const paneKey = (p: Pane) => p.kind === "step" ? `step:${p.id}` : p.kind === "table" ? (p.view.kind !== "db" ? `${p.view.kind}:${p.view.name}` : `db:${p.view.conn}:${p.view.schema}.${p.view.table}`) : p.kind;
 
-const NAMES = { models: "Models", scratch: "Scratchpad", map: "Step map", projectNotes: "Project notes", article: "Article" };
+const NAMES = { models: "Models", scratch: "Scratchpad", map: "Step map", projectNotes: "Project notes", article: "Article", github: "GitHub" };
 
 export function openIn(p: PanelState, pane: Pane): PanelState {
   const k = paneKey(pane), has = p.panes.some((x) => paneKey(x) === k);
@@ -29,7 +29,7 @@ export function closeIn(p: PanelState, k: string): PanelState {
 
 export function PanelTabs({ s, p, set }: { s: State; p: PanelState; set: (f: (p: PanelState) => PanelState) => void }) {
   const label = (x: Pane) => x.kind === "step" ? s.steps[x.id]?.title ?? "Step" : x.kind === "table" ? (x.view.kind === "db" ? x.view.table : x.view.name.split("/").pop()!) : x.kind === "report" ? "Report" : NAMES[x.kind];
-  const icon = (x: Pane) => x.kind === "step" ? (s.steps[x.id]?.plots.length ? <Icon.plot /> : <Icon.terminal />) : x.kind === "table" ? <Icon.table /> : x.kind === "models" ? <Icon.models /> : x.kind === "scratch" ? <Icon.terminal /> : x.kind === "map" ? <Icon.map /> : x.kind === "article" ? <Icon.pencil /> : <Icon.doc />;
+  const icon = (x: Pane) => x.kind === "step" ? (s.steps[x.id]?.plots.length ? <Icon.plot /> : <Icon.terminal />) : x.kind === "table" ? <Icon.table /> : x.kind === "models" ? <Icon.models /> : x.kind === "scratch" ? <Icon.terminal /> : x.kind === "map" ? <Icon.map /> : x.kind === "github" ? <Icon.branch /> : x.kind === "article" ? <Icon.pencil /> : <Icon.doc />;
   return <div className="tabs" role="tablist">
     {p.panes.map((x) => { const k = paneKey(x); return (
       <div key={k} className={`tab ${p.at === k ? "on" : ""}`} onAuxClick={(e) => { if (e.button === 1) set((o) => closeIn(o, k)); }}>
@@ -49,6 +49,7 @@ const TOOLS: { name: string; text: string; icon: React.ReactNode; pane: Pane }[]
 ];
 /** Less often needed, so after what is in the thread. */
 const MORE: typeof TOOLS = [
+  { name: "GitHub", text: "Keep versions of this project, and put it in a private repository", icon: <Icon.branch />, pane: { kind: "github" } },
   { name: "Project notes", text: "Definitions and units shared across threads", icon: <Icon.doc />, pane: { kind: "projectNotes" } },
   { name: "Step map", text: "Which steps build on which, and what a change would affect", icon: <Icon.map />, pane: { kind: "map" } },
 ];

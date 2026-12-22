@@ -6,6 +6,7 @@ import { Dot, IS_MAC, Kbd, Toasts, revealInThread, fileUrl, keys, lathe, modKey,
 import { Sidebar } from "./Sidebar";
 import { ProjectHome } from "./ProjectHome";
 import { EnvDialog } from "./Environment";
+import { GitHubPane } from "./GitHubPane";
 import { Composer, Thread, type Mode } from "./Thread";
 import { Forms, ModelsView, PaperView, ScriptView, TableView, printTheme } from "./Results";
 import { CLOSED, Launcher, PanelTabs, StepPane, openIn, paneKey, type Form, type Pane, type PanelState } from "./Panel";
@@ -193,6 +194,7 @@ export function App() {
     if (pane.kind === "scratch") return <Scratchpad s={s} id={threadKey} zoom={setZoom} />;
     if (pane.kind === "map") return <MapView s={s} openStep={(id) => openPane({ kind: "step", id })} />;
     if (pane.kind === "projectNotes") return <ProjectNotesView s={s} />;
+    if (pane.kind === "github") return <GitHubPane s={s} />;
     if (pane.kind === "article") return <ArticleView s={s} onAsk={suggest} openPart={(p) => openFigure({ step: p.step, thread: p.thread })} />;
     if (pane.kind === "models") return <ModelsView key={pane.start} s={s} start={pane.start} onAsk={suggest} />;
     if (pane.kind === "table") return <TableView s={s} view={pane.view} pick={(view) => openPane({ kind: "table", view })} onSql={(sql) => edit("sql", sql)}
