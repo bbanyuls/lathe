@@ -25,6 +25,8 @@ apply_style <- function(msg) {
       panel.grid = ggplot2::element_line(colour = msg$grid), text = ggplot2::element_text(colour = msg$fg),
       axis.text = ggplot2::element_text(colour = msg$fg2))
     ggplot2::theme_set(g)
+    # ggplot2 has its own colours and ignores palette(). With more groups than these it falls back to its own.
+    options(ggplot2.discrete.colour = unlist(msg$cycle), ggplot2.discrete.fill = unlist(msg$cycle))
   }
   list(id = msg$id, ok = TRUE)
 }

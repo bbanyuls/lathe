@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DbKind, DbTable, NewConnection, Settings, State } from "./types";
-import { ACCENTS, CODE_FONTS, THEMES, type Theme } from "./theme";
+import { ACCENTS, CODE_FONTS, PLOT_COLORS, THEMES, plotTheme, type Theme } from "./theme";
 import { Icon } from "./icons";
 import { LEVELS } from "./Permissions";
 import { printTheme } from "./Results";
@@ -22,12 +22,12 @@ function Modal({ title, close, className = "", children }: { title: string; clos
 
 /* ---------------- settings ---------------- */
 
-export type SettingsSection = "appearance" | "ai" | "privacy" | "shortcuts";
+export type SettingsSection = "appearance" | "plots" | "ai" | "privacy" | "shortcuts";
 
 export function SettingsDialog({ s, section, setSection, close, systemDark }: { s: State; section: SettingsSection; setSection: (x: SettingsSection) => void; close: () => void; systemDark: boolean }) {
   const set = (patch: Partial<Settings>) => lathe.settings(patch);
   const st = s.settings;
-  const nav: [SettingsSection, string, React.ReactNode][] = [["appearance", "Appearance", <Icon.palette />], ["ai", "AI", <Icon.sparkle />], ["privacy", "Privacy", <Icon.shield />], ["shortcuts", "Shortcuts", <Icon.command />]];
+  const nav: [SettingsSection, string, React.ReactNode][] = [["appearance", "Appearance", <Icon.palette />], ["plots", "Plots", <Icon.plot />], ["ai", "AI", <Icon.sparkle />], ["privacy", "Privacy", <Icon.shield />], ["shortcuts", "Shortcuts", <Icon.command />]];
   const darkNow = st.appearance === "dark" || (st.appearance === "system" && systemDark);
   return (
     <Modal title="Settings" close={close} className="settings">
@@ -58,9 +58,6 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
                 ))}
               </div>
             </div>
-            <div className="s-row"><div className="rt"><b>Plots</b><small>Theme draws new plots in these colours. White is for pasting into documents</small></div>
-              <Seg value={st.plotStyle} set={(v) => set({ plotStyle: v })} options={[["theme", "Match theme"], ["white", "White paper"]] as const} />
-            </div>
             <div className="s-row"><div className="rt"><b>Text size</b></div>
               <Seg value={st.fontSize} set={(v) => set({ fontSize: v })} options={[[12, "Small"], [13, "Default"], [14, "Large"], [15, "Larger"]] as const} />
             </div>
@@ -70,6 +67,21 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             <div className="s-row"><div className="rt"><b>Code font</b></div>
               <Seg value={st.codeFont} set={(v) => set({ codeFont: v })} options={Object.entries(CODE_FONTS).map(([k, f]) => [k, <span style={{ fontFamily: f.css }}>{f.name}</span>] as const)} />
             </div>
+          </>
+        )}
+        {section === "plots" && (
+          <>
+            <h2>Plots</h2>
+            <p className="lead">How R and Python draw from now on. Run a step again to redraw its figure.</p>
+            <PlotSample s={s} systemDark={systemDark} />
+            <div className="models plot-colors">{(Object.keys(PLOT_COLORS) as Settings["plotColors"][]).map((id) => { const p = PLOT_COLORS[id]; return (
+              <button key={id} className={st.plotColors === id ? "on" : ""} aria-pressed={st.plotColors === id} onClick={() => set({ plotColors: id })}>
+                <span className="chips">{p[darkNow && st.plotStyle === "theme" ? "dark" : "light"].slice(0, 6).map((c) => <i key={c} style={{ background: c }} />)}</span>
+                <b>{p.name}</b><small>{p.about}</small></button>); })}</div>
+            <div className="s-row"><div className="rt"><b>Background</b><small>White is for pasting into documents</small></div>
+              <Seg value={st.plotStyle} set={(v) => set({ plotStyle: v })} options={[["theme", "Match theme"], ["white", "White paper"]] as const} />
+            </div>
+            <div className="s-row"><div className="rt"><b>Grid lines</b></div><Toggle on={st.plotGrid} set={(v) => set({ plotGrid: v })} label="Grid lines" /></div>
           </>
         )}
         {section === "ai" && (
@@ -112,6 +124,17 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
       </div>
     </Modal>
   );
+}
+
+/** What the next plot will look like, drawn with the colours R and Python are given. */
+function PlotSample({ s, systemDark }: { s: State; systemDark: boolean }) {
+  const t = plotTheme(s.settings, systemDark), up = [[14, 30, 22, 46], [24, 38, 40, 58], [34, 52, 49, 70]];
+  return <svg className="plot-sample" viewBox="0 0 420 130" role="img" aria-label="A sample plot in these colours" style={{ background: t.bg }}>
+    {[25, 50, 75, 100].map((y) => <path key={y} d={`M24 ${y}H404`} stroke={t.grid} />)}
+    <path d="M24 12V112H404" fill="none" stroke={t.line} />
+    {up.map((row, g) => row.map((h, i) => <rect key={`${g}${i}`} x={36 + i * 46 + g * 11} y={112 - h * 1.2} width="9.5" height={h * 1.2} fill={t.cycle[g]} />))}
+    {[0, 1, 2, 3].map((g) => <path key={g} fill="none" stroke={t.cycle[g]} strokeWidth="2" d={`M232 ${96 - g * 10}C270 ${90 - g * 22} 300 ${100 - g * 10} 330 ${74 - g * 14}S380 ${70 - g * 18} 398 ${62 - g * 14}`} />)}
+  </svg>;
 }
 
 export const SHORTCUTS: [string, string][] = [
@@ -381,6 +404,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Sessions", text: "Restart R", run: () => lathe.restart("r") },
     { group: "Sessions", text: "Restart Python", run: () => lathe.restart("python") },
     { group: "Settings", text: "Appearance and themes", key: "⌘ ,", run: () => a.settings("appearance") },
+    { group: "Settings", text: "Plot colours and grid", run: () => a.settings("plots") },
     { group: "Settings", text: "AI and model", run: () => a.settings("ai") },
     { group: "Settings", text: "What the AI can see", run: () => a.settings("privacy") },
     ...LEVELS.filter(([id]) => id !== s.settings.ask).map(([id, name]) => ({ group: "What the AI may do", text: name, run: () => lathe.settings({ ask: id }) })),

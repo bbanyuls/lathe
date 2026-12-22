@@ -67,10 +67,20 @@ const CYCLE = {
   light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
 };
 
+/** Other colours for plots. Okabe and Ito's set stays apart for every kind of colour blindness; greys survive any printer. */
+export const PLOT_COLORS: Record<Settings["plotColors"], { name: string; about: string; dark: string[]; light: string[] }> = {
+  lathe: { name: "Lathe", about: "Bright and well apart", ...CYCLE },
+  safe: { name: "Okabe–Ito", about: "Safe for colour blindness, asked for by many journals",
+    dark: ["#56b4e9", "#e69f00", "#009e73", "#f0e442", "#d55e00", "#cc79a7", "#0072b2", "#b8bcc4"],
+    light: ["#0072b2", "#e69f00", "#009e73", "#d55e00", "#cc79a7", "#56b4e9", "#1d1f22", "#8a857c"] },
+  greys: { name: "Greys", about: "For print. Best with up to four groups",
+    dark: ["#f2f2f2", "#a8a8a8", "#6f6f6f", "#cfcfcf"], light: ["#1a1a1a", "#7a7a7a", "#b5b5b5", "#4a4a4a"] },
+};
+
 export function plotTheme(s: Settings, systemDark: boolean): PlotTheme {
   const t = resolveTheme(s, systemDark);
-  if (s.plotStyle === "white") return { bg: "#ffffff", fg: "#1d1f22", fg2: "#575b61", line: "#b9bcc2", grid: "#ececec", cycle: CYCLE.light };
-  return { bg: t.surface, fg: t.text, fg2: t.text2, line: t.line2, grid: t.line, cycle: CYCLE[t.mode] };
+  if (s.plotStyle === "white") return { bg: "#ffffff", fg: "#1d1f22", fg2: "#575b61", line: "#b9bcc2", grid: s.plotGrid ? "#ececec" : "#ffffff", cycle: PLOT_COLORS[s.plotColors].light };
+  return { bg: t.surface, fg: t.text, fg2: t.text2, line: t.line2, grid: s.plotGrid ? t.line : t.surface, cycle: PLOT_COLORS[s.plotColors][t.mode] };
 }
 
 export function applyTheme(s: Settings, systemDark: boolean) {
