@@ -94,7 +94,9 @@ ok("the script links to the step", qmd.includes("## Slope {#step-3}") && qmd.inc
 const again = readNotebook("b.qmd", qmd), stepsOf = (parts: any[]) => parts.filter((p) => p.kind === "step").map((p) => [p.lang, p.title, p.code, p.saveAs ?? null]);
 ok("an exported script opens again the same", JSON.stringify(stepsOf(again.parts)) === JSON.stringify(stepsOf(rmd.parts)) && again.parts.at(-1).text.includes("[[step 3]]"));
 const tex: string = await w.evaluate(() => (window as any).lathe.paper());
-ok("the paper cross-references it", tex.includes("Section~\\ref{step:3}") && tex.includes("\\begin{quote}"));
+const inPaper = (what: string) => tex.includes(what) ? "" : ": " + JSON.stringify({ items: (after.items as any[]).map((i) => i.text ?? i.id), steps: (Object.values(after.steps) as any[]).map((x) => [x.n, x.status, x.kept]) }), after = await state();
+ok("the paper cross-references it" + inPaper("Section~\\ref{step:3}"), tex.includes("Section~\\ref{step:3}"));
+ok("and keeps the quote" + inPaper("\\begin{quote}"), tex.includes("\\begin{quote}"));
 await w.click(".paper-link"); await w.click('.pane .seg >> text="Quarto"'); await w.waitForTimeout(400); await shot("notes-4-quarto");
 const first: string = await w.evaluate(() => (window as any).lathe.saveScript());
 writeFileSync(first, "mine now");
