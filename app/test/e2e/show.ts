@@ -80,7 +80,7 @@ try {
   const tex = readFileSync(paper.tex, "utf8");
   ok("chat math is typeset in the paper", tex.includes(String.raw`\[g = \left(\frac{Y_T}{Y_0}`) && tex.includes(String.raw`\(T = 33\)`));
   await page.click('[title="Next page"]');
-  await page.locator(".card-t").last().click();
+  await page.locator(".card-h").last().click();
   await page.locator(".answer").last().scrollIntoViewIfNeeded();
   await page.waitForTimeout(500);
   await page.mouse.move(0, 0);
@@ -104,7 +104,7 @@ try {
     window.getSelection()?.removeAllRanges();
     window.getSelection()?.addRange(range);
   });
-  await page.locator(".quote").last().click({ timeout: 5000 });
+  await page.locator(".answer.last .answer-acts button").first().click({ timeout: 5000 });
   const draft = await page.locator(".composer textarea").inputValue();
   ok("quote appends just the selection and keeps the draft", draft.includes("step 3") && draft.endsWith("> compound annual growth rate\n\n"));
 } finally { await replay.close(); }

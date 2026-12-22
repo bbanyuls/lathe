@@ -3,28 +3,39 @@
 import { response } from "./MathView";
 import { target, type Names } from "./links";
 import { paint } from "./paint";
+import { nonZero, printed, results } from "./cells";
+import { coefRows, factTexts } from "./stats";
 import { STARS, estimates } from "./estimates";
 import { checks, ranking } from "./modelChecks";
-import type { Grid, Model, PlotTheme, State, Step } from "./types";
+import type { Grid, Model, PlotTheme, State, Stats, Step } from "./types";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-export const SMALL = 40; // tables up to this many rows are results; bigger ones are working data
+const COLS = 10; // more than this doesn't fit a page
 const LANG = { r: "R", python: "Python", sql: "SQL" };
 const LABEL: Record<string, string> = { r2: "R²", adj_r2: "Adj. R²", accuracy: "Accuracy", f1: "F1", auc: "AUC", rmse: "RMSE", mae: "MAE", aic: "AIC", bic: "BIC" };
 const ORDER = Object.keys(LABEL);
 
 export const keptSteps = (s: State): Step[] => s.items.flatMap((i) => (i.kind === "step" && s.steps[i.id].kept && s.steps[i.id].status === "done" ? [s.steps[i.id]] : []));
 /** The result tables a report prints. */
-export const reportTables = (s: State) => [...new Set(keptSteps(s).flatMap((x) => x.made.filter((t) => t.rows <= SMALL).map((t) => t.name)))];
+export const reportTables = (s: State) => [...new Set(keptSteps(s).flatMap((x) => results(x).map((t) => t.name)))];
 
 const numeric = (v: string) => v !== "" && !Number.isNaN(Number(v));
-function cells(g: Extract<Grid, { rows: string[][] }>) {
+function cells(all: { header: string[]; rows: string[][] }) {
+  const g = { header: all.header.slice(0, COLS), rows: all.rows }, more = all.header.length - g.header.length;
   const num = g.header.map((_, j) => g.rows.some((r) => numeric(r[j] ?? "")) && g.rows.every((r) => !r[j] || r[j] === "NA" || numeric(r[j])));
   const need = (v: string) => { const n = Math.abs(Number(v)); return !numeric(v) || Number.isInteger(n) || n >= 1000 ? 0 : Math.min(/e/i.test(v) ? 9 : v.split(".")[1]?.length ?? 0, Math.max(0, 3 - Math.floor(Math.log10(n || 1)))); }; // never more digits than the data has
   const dec = g.header.map((_, j) => (num[j] ? Math.min(4, Math.max(0, ...g.rows.map((r) => need(r[j] ?? "")))) : 0));
   const years = g.header.map((_, j) => num[j] && g.rows.every((r) => /^(1[5-9]|20)\d\d$/.test(r[j] ?? "")));
-  const show = (v: string | undefined, j: number) => !v || v === "NA" ? "–" : !num[j] ? esc(v) : years[j] ? v : Number(v).toLocaleString("en-US", { minimumFractionDigits: dec[j], maximumFractionDigits: dec[j] });
-  return `<table><thead><tr>${g.header.map((h, j) => `<th${num[j] ? ' class="n"' : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${g.rows.map((r) => `<tr>${g.header.map((_, j) => `<td${num[j] ? ' class="n"' : ""}>${show(r[j], j)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const show = (v: string | undefined, j: number) => !v || v === "NA" ? "–" : !num[j] ? esc(v) : years[j] ? v : nonZero(Number(v), Number(v).toLocaleString("en-US", { minimumFractionDigits: dec[j], maximumFractionDigits: dec[j] }));
+  return `<table><thead><tr>${g.header.map((h, j) => `<th${num[j] ? ' class="n"' : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${g.rows.map((r) => `<tr>${g.header.map((_, j) => `<td${num[j] ? ' class="n"' : ""}>${show(r[j], j)}</td>`).join("")}</tr>`).join("")}</tbody></table>${more > 0 ? `<p class="fine">The first ${COLS} of ${all.header.length} columns.</p>` : ""}`;
+}
+
+/** A fitted model or a test: what it is, its estimates, and the facts on one line. */
+function statsHtml(s: Stats) {
+  const t = coefRows(s), facts = factTexts(s).map(([k, v]) => `${esc(k)}${/^[<]/.test(v) ? " " : " = "}${esc(v)}`).join(", ");
+  return `<p class="res"><b>${esc(s.title)}</b>${s.about ? ` <code>${esc(s.about)}</code>` : ""}</p>`
+    + (t ? `<div class="t"><table><thead><tr>${t.header.map((h, j) => `<th${j ? ' class="n"' : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.map((r) => `<tr>${r.map((c, j) => `<td${j ? ' class="n"' : ""}>${j ? esc(c) : `<code>${esc(c)}</code>`}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "")
+    + `<p class="fine">${facts}.${s.note ? ` ${esc(s.note)}.` : ""}</p>`;
 }
 
 function modelTable(models: Model[]) {
@@ -64,9 +75,11 @@ export function reportHtml(s: State, o: ReportOptions): string {
     const x = s.steps[i.id], out: string[] = [];
     if (o.code) out.push(`<h4>${esc(x.title)}</h4><pre class="code">${paint(x.code.trim(), x.lang)}</pre>`);
     for (const p of x.plots) out.push(`<figure><img src="${esc(o.image(p))}" alt="${esc(x.title)}"><figcaption><b>Figure ${++fig}.</b> ${esc(x.title)}${x.plots.length > 1 ? ` (${x.plots.indexOf(p) + 1} of ${x.plots.length})` : ""}</figcaption></figure>`);
-    for (const t of x.made) { const g = o.samples[t.name]; if (g && "rows" in g && t.rows <= SMALL) out.push(`<figure class="t"><figcaption><b>Table ${++tab}.</b> ${esc(x.title)}</figcaption>${cells(g)}</figure>`); }
-    const plain = x.stdout.trim();
-    if (plain && (o.code || (!x.plots.length && !x.made.length && !x.models?.length)) && plain.split("\n").length <= 25) out.push(`${o.code ? "" : `<h4>${esc(x.title)}</h4>`}<pre class="out">${esc(plain)}</pre>`);
+    const tables = results(x);
+    for (const t of tables) { const g = o.samples[t.name]; if (g && "rows" in g) out.push(`<figure class="t"><figcaption><b>Table ${++tab}.</b> ${esc(x.title)}${tables.length > 1 ? ` (<code>${esc(t.name)}</code>)` : ""}</figcaption>${cells(g)}</figure>`); }
+    const shown = printed(x, o.code);
+    if (shown.length && !o.code) out.push(`<h4>${esc(x.title)}</h4>`);
+    for (const b of shown) out.push(b.kind === "stats" ? statsHtml(b.stats) : b.kind === "table" ? cells(b.table) : `<pre class="out">${esc(b.text)}</pre>`);
     return `<section id="step-${x.n}" data-step="${x.id}">${out.join("")}</section>`;
   }).join("\n");
   const models = kept.flatMap((x) => x.models ?? []);
@@ -87,8 +100,8 @@ h2, h3, h4 { line-height: 1.3; margin: 1.7em 0 .5em; } h2 { font-size: 1.4em; } 
 p { margin: .7em 0; } .meta, .fine, figcaption { color: ${c.fg2}; font-size: .86em; } .meta { margin: 0 0 2em; }
 .q { font-size: 1.12em; color: ${c.fg2}; margin: 1.6em 0 .6em; } a { color: inherit; text-underline-offset: 3px; }
 section { scroll-margin: 20px; } figure { margin: 1.6em 0; break-inside: avoid; } img { display: block; max-width: 100%; margin: 0 auto .5em; }
-.t { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: .9em; margin: .5em 0 1em; font-variant-numeric: tabular-nums; }
-th { text-align: left; font-weight: 600; border-top: 1.5px solid ${c.fg}; border-bottom: 1px solid ${c.fg2}; padding: 6px 10px 6px 0; } td { padding: 5px 10px 5px 0; border-bottom: 1px solid ${c.grid}; } tbody tr:last-child td { border-bottom: 1.5px solid ${c.fg}; } .n { text-align: right; padding-right: 0; padding-left: 10px; }
+.t { overflow-x: auto; } table { border-collapse: collapse; max-width: 100%; font-size: .9em; margin: .5em 0 1em; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 600; border-top: 1.5px solid ${c.fg}; border-bottom: 1px solid ${c.fg2}; padding: 6px 20px 6px 0; } td { padding: 5px 20px 5px 0; border-bottom: 1px solid ${c.grid}; } tbody tr:last-child td { border-bottom: 1.5px solid ${c.fg}; } .n { text-align: right; } tr > :last-child { padding-right: 0; }
 .est th { vertical-align: bottom; } .est small { font-weight: 400; } .est td { border: 0; vertical-align: top; padding-top: 4px; line-height: 1.35; } .est small { color: ${c.fg2}; } .est sup { display: inline-block; width: 0; line-height: 0; } .est .foot td { border-top: 1px solid ${c.fg2}; padding-top: 7px; } .est .n { padding-right: 16px; }
 pre { font: 13px/1.6 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin: .6em 0 1.2em; } .code { border-left: 2px solid ${c.line}; padding-left: 14px; } .code i { font-style: normal; } .code .cm { color: ${c.fg2}; }
 .out { color: ${c.fg2}; overflow-x: auto; white-space: pre; } code { font: .9em ui-monospace, Menlo, Consolas, monospace; } blockquote { margin: 1em 0; padding-left: 14px; border-left: 2px solid ${c.line}; color: ${c.fg2}; }

@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Project } from "./project.js";
+import { cacheSizes, clearCache } from "./env.js";
 import { NOTEBOOK } from "../src/notebook.js";
 import type { NewConnection, PlotTheme, Settings, State, Workspace } from "../src/types.js";
 
@@ -30,6 +31,7 @@ function usePathFromShell() {
 
 /** Use the Claude Code the user already installed and signed in to, like T3 Code does. */
 function findClaude() {
+  if (process.env.LATHE_CLAUDE) return; // chosen by whoever started Lathe
   const found = IS_WIN ? findOnPath("claude.exe") ?? findOnPath("claude") : findOnPath("claude");
   if (found) process.env.LATHE_CLAUDE = found;
 }
@@ -73,14 +75,14 @@ const handle = (name: string, fn: (...args: any[]) => unknown) => ipcMain.handle
 handle("titleBar", (o: { color: string; symbolColor: string }) => { if (!IS_MAC) win?.setTitleBarOverlay({ ...o, height: 44 }); });
 
 handle("state", () => ({ ...thread().state, workspace: need().workspace() }));
-handle("ask", (text: string) => {
-  const owner = need();
-  const id = owner.workspace().active;
-  return owner.active.ask(text, () => owner.workspace().threads.find(t => t.id === id)?.title || "Analysis");
-});
+/** The open thread's title, read when it's needed: it may be renamed while the AI works. */
+const titleNow = () => { const owner = need(), id = owner.workspace().active; return () => owner.workspace().threads.find((t) => t.id === id)?.title || "Analysis"; };
+handle("ask", (text: string) => thread().ask(text, titleNow()));
+handle("fix", (id: string) => thread().fix(id, titleNow()));
 handle("stop", () => thread().stop());
-handle("decide", (id: string, choice: "run" | "skip", code?: string) => thread().decide(id, choice, code));
+handle("decide", (id: string, choice: "run" | "allow" | "skip" | "change", text?: string) => thread().decide(id, choice, text));
 handle("runCode", (lang, code: string, saveAs?: string, title?: string) => thread().runCode(lang, code, saveAs, title));
+handle("tryCode", (lang, code: string) => thread().tryCode(lang, code));
 handle("rerun", (id: string, code?: string) => thread().rerun(id, code));
 handle("settings", (patch: Partial<Settings>) => {
   settings = { ...settings, ...patch };
@@ -174,7 +176,7 @@ handle("openProject", async (dir?: string, startAt?: string) => {
   if (dir === project?.dir) { if (startAt === "new") need().newThread(); else if (startAt) need().open(startAt); return; }
   if (canLeaveProject()) open(dir, startAt || undefined);
 });
-handle("projectThreads", (dir: string) => Project.threadsIn(dir));
+handle("projectOutline", (dir: string) => Project.outline(dir));
 handle("forgetProject", (dir: string) => { recent = recent.filter((r) => r.dir !== dir); saveRecent(); need().push(); });
 handle("newProject", (name: string) => {
   const clean = name.trim().replace(/[/\\:]/g, "-");
@@ -226,6 +228,8 @@ handle("interpreters", (lang: "r" | "python") => need().interpreters(lang));
 handle("setEnv", (lang: "r" | "python", choice: any) => need().setEnv(lang, choice));
 handle("packages", (lang: "r" | "python") => need().packages(lang));
 handle("install", (lang: "r" | "python", names: string[]) => need().install(lang, names));
+handle("cacheSizes", () => cacheSizes());
+handle("clearCache", (lang: "r" | "python") => clearCache(lang));
 handle("uninstall", (lang: "r" | "python", name: string) => need().uninstall(lang, name));
 handle("addDb", (c: NewConnection) => need().addDb(c));
 handle("testDb", (c: NewConnection) => need().testDb(c));
@@ -244,6 +248,8 @@ if (process.env.LATHE_USER_DATA) app.setPath("userData", process.env.LATHE_USER_
 // Keep automated windows out of the user's workspace, including the macOS Dock.
 const hiddenTest = !!process.env.LATHE_USER_DATA && process.env.LATHE_HIDDEN === "1";
 if (hiddenTest && IS_MAC) app.setActivationPolicy("prohibited");
+// Nobody sees the usual error dialog of a hidden window, and it would block the app: say what happened and stop.
+if (hiddenTest) process.on("uncaughtException", (e) => { console.error("MAIN PROCESS ERROR", e); app.exit(1); });
 
 app.whenReady().then(() => {
   usePathFromShell();
@@ -260,8 +266,10 @@ app.whenReady().then(() => {
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0f11" : "#f3f3ef",
     webPreferences: { backgroundThrottling: !hiddenTest, preload: path.join(root, "dist-electron", "preload.cjs"), plugins: true }, // plugins: the built-in PDF viewer, for the paper preview
   });
+  // Stop with the window: R or Python may still be starting, and would report to a window that is gone.
+  win.on("closed", () => { win = null; project?.dispose(); });
   open(process.env.LATHE_PROJECT ? demoProject() : recent[0]?.dir ?? demoProject());
   win.loadFile(path.join(root, "dist", "index.html"));
 });
 
-app.on("window-all-closed", () => { project?.dispose(); app.quit(); });
+app.on("window-all-closed", () => app.quit());

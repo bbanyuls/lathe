@@ -10,8 +10,6 @@ export const modelName = (id: string) => MODELS.find(([m]) => m === id)?.[1] ?? 
 // Windows paths (D:\a\b.png) become file:///D:/a/b.png; the drive letter's colon must stay as it is.
 export const fileUrl = (p: string) => "file://" + (/^[A-Za-z]:/.test(p) ? "/" : "") + p.replace(/\\/g, "/").split("/").map((x, i) => (i <= 1 && /^[A-Za-z]:$/.test(x) ? x : encodeURIComponent(x))).join("/");
 export const num = (n: number) => n.toLocaleString("en-US");
-/** The same rule main uses to turn a name into a SQL identifier. */
-export const sqlName = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "_$1") || "db";
 export const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~");
 export const bytes = (n: number) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " kB");
 
@@ -36,7 +34,6 @@ export function Toasts() {
   useEffect(() => {
     const add = (t: ToastMsg) => {
       setList((l) => [...l.slice(-2), t]);
-      setTimeout(() => setList((l) => l.filter((x) => x.id !== t.id)), 3200);
     };
     listeners.add(add);
     return () => { listeners.delete(add); };
@@ -44,13 +41,27 @@ export function Toasts() {
   return (
     <div className="toasts" aria-live="polite">
       {list.map((t) => (
-        <div className="toast" key={t.id}>
-          <Icon.check /><span>{t.text}</span>
-          {t.action && <button onClick={t.action.run}>{t.action.label}</button>}
-        </div>
+        <Toast key={t.id} t={t} gone={() => setList((l) => l.filter((x) => x.id !== t.id))} />
       ))}
     </div>
   );
+}
+
+/** One message. Its time stops while you point at it, focus it, or look at another window. */
+function Toast({ t, gone }: { t: ToastMsg; gone: () => void }) {
+  const [held, setHeld] = useState(false);
+  const [away, setAway] = useState(!document.hasFocus());
+  const left = useRef(t.action ? 6000 : 4000);
+  useEffect(() => { const on = () => setAway(false), off = () => setAway(true); addEventListener("focus", on); addEventListener("blur", off); return () => { removeEventListener("focus", on); removeEventListener("blur", off); }; }, []);
+  useEffect(() => {
+    if (held || (away && document.hidden)) return;
+    const from = Date.now(), timer = setTimeout(gone, left.current);
+    return () => { clearTimeout(timer); left.current -= Date.now() - from; };
+  }, [held, away]);
+  return <div className="toast" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+    <Icon.check /><span>{t.text}</span>
+    {t.action && <button onClick={() => { t.action!.run(); gone(); }}>{t.action.label}</button>}
+  </div>;
 }
 
 /* ---------- controls ---------- */
@@ -93,9 +104,9 @@ export function Menu({ button, children, className = "", align = "left" }: { but
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    addEventListener("mousedown", down); addEventListener("keydown", key);
-    return () => { removeEventListener("mousedown", down); removeEventListener("keydown", key); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } }; // closes the menu only, and doesn't stop the AI too
+    addEventListener("mousedown", down); document.addEventListener("keydown", key, true);
+    return () => { removeEventListener("mousedown", down); document.removeEventListener("keydown", key, true); };
   }, [open]);
   return (
     <div className="menu-anchor" ref={ref}>
@@ -116,7 +127,8 @@ export function useLocal<T>(key: string, initial: T): [T, (v: T | ((old: T) => T
 export function revealInThread(id: string) {
   const item = document.getElementById(id);
   if (!item) return;
-  item.scrollIntoView({ block: "center", behavior: "smooth" });
+  item.closest(".work")?.querySelector<HTMLElement>('.work-h[aria-expanded="false"]')?.click(); // folded with other working steps
+  requestAnimationFrame(() => item.scrollIntoView({ block: "center", behavior: "smooth" }));
   item.animate([{ backgroundColor: "color-mix(in srgb, var(--accent) 15%, transparent)" }, { backgroundColor: "transparent" }], { duration: 1300 });
 }
 

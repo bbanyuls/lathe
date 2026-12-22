@@ -90,7 +90,7 @@ const chips = await w.locator(".next-asks button").allInnerTexts();
 ok("ideas for what to ask next: " + chips.join(" / "), chips.length > 0 && chips.length <= 3 && chips.includes("Explain the estimates"));
 ok("a model of a log is a different outcome", (await w.locator(".models-lead").innerText()).includes("different outcomes"));
 await run("R", "# Breaks\nstop('no such column')");
-ok("after an error, the one idea is to fix it", (await w.locator(".next-asks button").allInnerTexts()).join() === "Fix step 5");
+ok("after an error, the only thing offered is to fix it, beside the error", await w.locator(".next-asks button").count() === 0 && await w.locator("#step-" + (await w.evaluate(async () => { const s = await (window as any).lathe.state(); return Object.values(s.steps as any[]).find((x: any) => x.n === 5).id; })) + " .fix-l").count() === 1);
 
 console.log(bad, "failures"); await app.close();
 process.exit(bad ? 1 : 0);

@@ -5,11 +5,13 @@ import os from "node:os";
 import { z } from "zod";
 import { query, tool, createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
 import type { Runtime } from "./env.js";
-import { Kernel, type Lang, type RunReply } from "./kernel.js";
-import type { State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds } from "../src/types.js";
+import { risks, type Risk } from "../src/risk.js";
+import { Kernel, type Lang, type RunReply, type RawBlock } from "./kernel.js";
+import type { Block, Trial, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, View } from "../src/types.js";
 import { toQuarto } from "./script.js";
-import { toLatex, compile, SMALL, table, modelsTable, estimatesTable } from "./paper.js";
+import { toLatex, compile, table, modelsTable, estimatesTable } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
+import { results } from "../src/cells.js";
 import { stepTitle } from "../src/stepTitle.js";
 import type { Names } from "../src/links.js";
 import type { Part } from "../src/notebook.js";
@@ -34,6 +36,18 @@ const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + `\n… ($
 const fileName = (title: string) => title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "analysis";
 const NEEDS = "% Needs \\usepackage{booktabs} in the preamble\n";
 
+/** The data in a project's folder or in data/; tables saved from threads are in data/derived/. */
+export function dataFiles(root: string) {
+  return ["", "data", "data/derived"].flatMap((sub) => {
+    const dir = path.join(root, sub);
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir).filter((f) => DATA_FILE.test(f) && !NOT_DATA.has(f)).map((f) => {
+      const name = sub ? `${sub}/${f}` : f;
+      return { name, size: statSync(path.join(root, name)).size };
+    });
+  });
+}
+
 export type ThreadState = Omit<State, "workspace">;
 export type AttachSpec = { id: string; name: string; kind: DbKind; target: string };
 /** What a thread needs from its project: the databases to attach, and somewhere to report what they hold. */
@@ -43,6 +57,8 @@ export interface DbHost {
   prompt(): string;
   saved(): string;
 }
+/** What the user chose for a step the AI wants to run. */
+type Decision = { choice: "run" | "skip"; text?: string } | { choice: "change"; text: string };
 export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; db: DbHost; runtime: () => Runtime; envNote: () => string; threads: () => { id: string; title: string }[]; scratch?: boolean };
 
 export class Session {
@@ -50,7 +66,7 @@ export class Session {
   private kernels: Record<Lang, Kernel>;
   private work: string;
   private loaded: Record<Lang, Record<string, number>> = { r: {}, python: {} }; // table versions each kernel holds
-  private decisions = new Map<string, (d: { choice: "run" | "skip"; code?: string }) => void>();
+  private decisions = new Map<string, (d: Decision) => void>();
   private sessionId: string | undefined;
   private abort: AbortController | null = null;
   private steps = 0;
@@ -67,7 +83,7 @@ export class Session {
     this.work = scratch ? path.join(os.tmpdir(), "lathe", path.basename(dir) + "-" + Date.now()) : opts.work;
     mkdirSync(this.work, { recursive: true });
     this.state = {
-      project: { name: path.basename(dir), dir, files: this.files() },
+      project: { name: path.basename(dir), dir, files: dataFiles(dir) },
       items: [], steps: {}, tables: {},
       kernels: { r: { status: "starting", version: "", packages: [] }, python: { status: "starting", version: "", packages: [] } },
       agent: { status: "idle", account: "", error: null, turns: 0 },
@@ -150,6 +166,12 @@ export class Session {
       this.state.items = (saved.items ?? []).filter((i: Item) => i.kind !== "note" || i.text.trim());
       this.state.steps = saved.steps ?? {};
       this.state.looks = saved.looks;
+      // Threads saved before output was kept in blocks have one table at most, and what came before it.
+      for (const st of Object.values(this.state.steps) as (Step & { view?: View & { before: string } })[]) if (st.view) {
+        const { before, ...table } = st.view;
+        st.blocks = [...(before.trim() ? [{ kind: "text" as const, text: before }] : []), { kind: "table", text: st.stdout, table }];
+        delete st.view;
+      }
       for (const st of Object.values(this.state.steps)) if (st.status === "proposed" || st.status === "running") st.status = "skipped";
       this.sessionId = saved.sessionId;
       if (saved.paper?.pdf && existsSync(saved.paper.pdf)) this.state.paper = saved.paper;
@@ -166,19 +188,7 @@ export class Session {
 
   get busy() { return this.state.paper.status === "building" || this.state.agent.status === "working" || Object.values(this.state.steps).some((s) => s.status === "running" || s.status === "proposed"); }
 
-  refreshFiles() { this.state.project.files = this.files(); this.changed(); }
-
-  private files() {
-    // Data sits in the project folder or in data/; tables saved from threads in data/derived/.
-    return ["", "data", "data/derived"].flatMap((sub) => {
-      const dir = path.join(this.dir, sub);
-      if (!existsSync(dir)) return [];
-      return readdirSync(dir).filter((f) => DATA_FILE.test(f) && !NOT_DATA.has(f)).map((f) => {
-        const name = sub ? `${sub}/${f}` : f;
-        return { name, size: statSync(path.join(this.dir, name)).size };
-      });
-    });
-  }
+  refreshFiles() { this.state.project.files = dataFiles(this.dir); this.changed(); }
 
   private syncKernels() {
     for (const lang of ["r", "python"] as Lang[]) {
@@ -266,6 +276,19 @@ export class Session {
     return step;
   }
 
+  private broken: Step | null = null; // the AI's step that just failed: its next one is the correction
+  /** The step a call from the AI is about: a failed one it corrects, which keeps its place and number, or a new one. */
+  private stepFor(lang: StepLang, args: { title: string; save_as?: string; fixes?: number; show?: boolean }, code: string): Step {
+    const named = args.fixes === undefined ? undefined : Object.values(this.state.steps).find((s) => s.n === args.fixes && s.status === "error");
+    const step = named ?? this.broken;
+    this.broken = null;
+    if (!step) { const made = this.newStep(lang, args.title, code, "ai", args.save_as); made.show = args.show; return made; }
+    step.tries = [...(step.tries ?? []), { code: step.code, error: step.error ?? "" }].slice(-5);
+    Object.assign(step, { lang, code, saveAs: args.save_as ?? step.saveAs, status: "proposed" }, step.by === "ai" ? { title: args.title, show: args.show } : {});
+    this.changed();
+    return step;
+  }
+
   /** Give a kernel every table the other language changed since it last saw it. */
   private async shareTables(lang: Lang, code: string) {
     const uses: string[] = [];
@@ -294,6 +317,7 @@ export class Session {
     for (const p of old) if (!(reply.plots ?? []).includes(p)) rmSync(p, { force: true });
     step.status = reply.ok ? "done" : "error";
     step.stdout = reply.stdout ?? ""; step.error = reply.error; step.plots = reply.plots ?? []; step.ms = reply.ms ?? 0;
+    step.blocks = (reply.blocks ?? []).map(block);
     step.models = (reply.models ?? []).map((m) => ({ ...m, step: step.id }));
     step.made = (reply.tables ?? []).map((t) => ({ name: t.name, rows: t.rows, cols: t.cols, diff: t.diff ?? null }));
     for (const t of reply.tables ?? []) {
@@ -301,25 +325,50 @@ export class Session {
       this.state.tables[t.name] = { name: t.name, rows: t.rows, cols: t.cols, columns: t.columns, owner: lang, version, madeBy: step.id };
       this.loaded[lang][t.name] = version;
     }
-    this.state.project.files = this.files();
+    this.state.project.files = dataFiles(this.dir);
     this.state.kernels[lang].parquet = this.kernels[lang].parquet;
     this.changed();
     return reply;
   }
 
   /** A step the AI wants to run waits here until you press Run, Edit or Skip (unless you said not to ask). */
-  private async approve(step: Step) {
-    if (this.state.settings.ask === "never") return { choice: "run" as const };
-    return new Promise<{ choice: "run" | "skip"; code?: string }>((resolve) => this.decisions.set(step.id, resolve));
+  private async approve(step: Step): Promise<Decision> {
+    const { ask } = this.state.settings;
+    if (ask === "never") return { choice: "run" };
+    step.risks = risks(step.code, step.lang);
+    if (ask === "risky" && step.risks.every((r) => this.allowed.has(r))) return { choice: "run" };
+    this.changed();
+    return new Promise<Decision>((resolve) => this.decisions.set(step.id, resolve));
   }
 
-  decide(id: string, choice: "run" | "skip", code?: string) {
-    this.decisions.get(id)?.({ choice, code });
+  private allowed = new Set<Risk>(); // what you said not to ask about again in this thread, until it's closed
+  /** `text`: the code to run, or what the user wants instead. "allow" also stops asking for what this step does. */
+  decide(id: string, choice: Decision["choice"] | "allow", text = "") {
+    if (choice === "allow") { for (const r of this.state.steps[id]?.risks ?? []) this.allowed.add(r); choice = "run"; }
+    this.decisions.get(id)?.(choice === "change" ? { choice, text } : { choice, text: text || undefined });
     this.decisions.delete(id);
   }
 
   async runCode(lang: StepLang, code: string, saveAs?: string, title?: string) {
-    await this.runStep(this.newStep(lang, title ?? stepTitle(code), code, "you", saveAs));
+    const step = this.newStep(lang, title ?? stepTitle(code), code, "you", saveAs);
+    step.typed = true;
+    await this.runStep(step);
+  }
+
+  private tried: Partial<Record<StepLang, string[]>> = {}; // figures from the last try in each language, deleted by the next
+  /** Run code on this thread's tables without keeping anything: no step, and the kernel puts its state back. */
+  async tryCode(lang: StepLang, code: string): Promise<Trial> {
+    const k = kernelFor(lang);
+    await this.shareTables(k, code);
+    const r = await this.kernels[k].run(`try-${Date.now().toString(36)}`, code, { lang, trial: true });
+    for (const p of this.tried[lang] ?? []) rmSync(p, { force: true });
+    this.tried[lang] = r.plots ?? [];
+    // The last table can be sorted and filtered, so it comes whole and apart from the rest.
+    const at = (r.blocks ?? []).findLastIndex((b) => b.kind === "table"), raw = r.blocks?.[at], table = raw?.kind === "table" ? raw.table : undefined;
+    const lines = table ? parseCsv(table.sample) : [];
+    return { ok: r.ok, stdout: r.stdout ?? "", error: r.error, plots: r.plots ?? [], ms: r.ms ?? 0,
+      blocks: (r.blocks ?? []).filter((_, i) => i !== at).map(block),
+      grid: table ? { header: lines[0] ?? [], types: table.columns.map((c) => c.type), rows: lines.slice(1), total: table.rows } : undefined };
   }
 
   /** Run a step again where it is, in the same sessions (after you changed something it reads). */
@@ -355,7 +404,7 @@ export class Session {
   private toolResult(step: Step, reply: RunReply) {
     const made = step.made.map((t) => `${t.name} (${t.rows} rows × ${t.cols} columns${t.diff ? `, was ${t.diff.rows_before} rows` : ""})`).join(", ");
     const text = [
-      reply.ok ? `Ran in ${reply.ms} ms.` : `Error: ${reply.error}`,
+      reply.ok ? `Step ${step.n} ran in ${reply.ms} ms.` : `Step ${step.n} failed: ${reply.error}\nSend the corrected code of the whole step now, with fixes: ${step.n}. It takes this one's place.`,
       reply.stdout ? `Output:\n${clip(reply.stdout, 6000)}` : "No printed output.",
       made ? `Tables made or changed: ${made}. Every language can now use them by name.` : "",
       step.plots.length ? `Made ${step.plots.length} plot(s); the first is attached and shown to the user.` : "",
@@ -368,27 +417,37 @@ export class Session {
   }
 
   private server(queuePaper: () => void) {
-    const runner = (lang: StepLang) => async (args: { title: string; code?: string; query?: string; save_as?: string }) => {
-      const step = this.newStep(lang, args.title, args.code ?? args.query ?? "", "ai", args.save_as);
+    const runner = (lang: StepLang) => async (args: { title: string; code?: string; query?: string; save_as?: string; fixes?: number; show?: boolean }) => {
+      if (this.state.settings.ask === "talk" && !this.state.agent.fixing) return { content: [{ type: "text" as const, text: "The user chose to talk only, so no code runs. Answer in words." }], isError: true };
+      const step = this.stepFor(lang, args, args.code ?? args.query ?? ""), failed = step.tries?.at(-1), was = step.error;
       const decision = await this.approve(step);
-      if (decision.choice === "skip") {
-        step.status = "skipped"; step.kept = false; this.changed();
+      if (decision.choice !== "run") {
+        if (failed && was !== null) { step.code = failed.code; step.status = "error"; step.tries!.pop(); if (step.by === "ai") this.broken = step; } // the correction wasn't wanted: back to how it was
+        else { step.status = "skipped"; step.kept = false; }
+        if (decision.choice === "change") this.state.items.push({ kind: "you", text: decision.text });
+        this.changed();
+        if (decision.choice === "change") return { content: [{ type: "text" as const, text: `The user didn't run this step. They want something else instead: ${decision.text}` }] };
         return { content: [{ type: "text" as const, text: "The user skipped this step. Don't run it again unless they ask; suggest another way or stop." }] };
       }
-      if (decision.code !== undefined && decision.code !== step.code) step.code = decision.code;
-      return this.toolResult(step, await this.runStep(step));
+      if (decision.text !== undefined && decision.text !== step.code) step.code = decision.text;
+      const reply = await this.runStep(step);
+      if (!reply.ok && step.by === "ai") this.broken = step;
+      return this.toolResult(step, reply);
     };
     const title = z.string().describe("A short plain title for the step, at most 6 words, e.g. 'Load the GDP panel'.");
+    const about = { title,
+      show: z.boolean().optional().describe("true if the user should see this step's output as part of the answer: a result table, a model, a figure. false for working: loading, looking, checking, preparing."),
+      fixes: z.number().optional().describe("The number of the failed step this corrects. Send the whole step's code, not a patch: it takes that step's place.") };
     return createSdkMcpServer({
       name: "lathe",
       timeout: 24 * 3600 * 1000, // a step can wait a long time for the user's approval
       tools: [
         tool("run_sql", "Run one DuckDB SQL query. It can read project files by name (FROM 'gdp.csv'), every table in the session, and the attached databases (FROM name.table, read-only). Use save_as to keep the result as a table so R and Python can use it.",
-          { title, query: z.string(), save_as: z.string().optional().describe("Name for the result table, e.g. 'panel'.") }, runner("sql")),
+          { ...about, query: z.string(), save_as: z.string().optional().describe("Name for the result table, e.g. 'panel'.") }, runner("sql")),
         tool("run_r", "Run R code in the session's R process. State persists between steps. Data frames you create are shared with Python and SQL by name.",
-          { title, code: z.string() }, runner("r")),
+          { ...about, code: z.string() }, runner("r")),
         tool("run_python", "Run Python code in the session's Python process. State persists; pandas is imported as pd; matplotlib figures are captured. DataFrames are shared with R and SQL by name.",
-          { title, code: z.string() }, runner("python")),
+          { ...about, code: z.string() }, runner("python")),
         tool("prepare_paper", "Queue a PDF from the kept results after the final answer. Only use when the user requests a paper or PDF. This will not rerun code.", {}, async () => {
           if (!this.kept().length || this.state.paper.status === "building") {
             return { content: [{ type: "text" as const, text: this.kept().length ? "A paper is already building." : "You need a completed, kept analysis step first." }], isError: true };
@@ -416,16 +475,19 @@ export class Session {
     const { r, python } = this.state.kernels;
     const tables = Object.values(this.state.tables).map((t) => `- ${t.name}: ${t.rows} × ${t.cols} (${t.columns.slice(0, 12).map((c) => c.name).join(", ")}${t.cols > 12 ? ", …" : ""})`).join("\n");
     const files = this.state.project.files.map((f) => `- ${f.name}`).join("\n");
-    return `You are the analyst inside Lathe, a desktop app for data analysis in R, SQL and Python. The user watches each step appear as a card and may approve, edit or skip it.
+    return `You are the analyst inside Lathe, a desktop app for data analysis in R, SQL and Python. It is a conversation: the user asks, you answer, and the work you do to get there is folded away under your words. They may approve, edit or skip each step.
 
-How to work:
+${this.state.settings.ask === "talk" ? `The user chose "Talk only": you can't run code now. Answer in words: explain, plan, interpret what is already in the thread. If a question needs code, say what you would do and that they can allow it under the message box.\n\n` : ""}How to work:
 - Do the analysis in small steps. Each tool call is one step that does one thing, with a short plain title.
 - Choose the language for each step yourself. Never ask the user to pick a language. Respect an explicit choice. Use SQL (DuckDB) to load, filter, join and summarise files; R for statistics and econometrics; Python for everything else and for plots. Tables move between languages by name on their own.
 - Only use packages that are installed. R: ${r.packages.join(", ") || "base R only"}. Python: ${python.packages.join(", ") || "standard library"}. ${this.opts.envNote()} If you need a package that isn't there, say which one in a sentence; the user can install it from the step's error with one click. Never install packages from code.
 - Machine learning: hold out a test set, start from a simple baseline, and after fitting each model call log_model() so the user can compare models under Results. Python: log_model("name", fitted_model, X_test=X_test, y_test=y_test) for scikit-learn (metrics are worked out for you), or log_model("name", statsmodels_result). R: log_model("name", fit) for lm/glm, or log_model("name", fit, test = list(y = y_test, pred = predictions)). For standard errors that allow for uneven spread, Python: fit with .fit(cov_type="HC3"); R: log_model("name", lm_fit, robust = TRUE). Compare models on the same test set.
 - Statistics: call look_at_table before modelling a table, and mention missing values, skew or odd values that matter. Report estimates with their uncertainty (standard errors or 95% intervals) and the size of an effect, not only whether it is significant. Check a model's assumptions with a residual plot when it matters, and say plainly when the data can't answer the question (too few observations, confounding, selection).
 - Read a file before assuming its columns. Never print whole large tables; print heads or summaries.
-- If a step fails, read the error and fix it in the next step. Don't repeat a step the user skipped.
+- Talk as you work, the way a colleague would. Before a group of steps, say in one short sentence what you're about to do and why. When something you see changes the plan, say so. Don't narrate every step, and don't repeat a table or model the user can already see.
+- Mark each step with show: true when its output is part of the answer, false when it is only working. Usually one to three results are worth showing.
+- If a step fails, correct it at once: send the whole corrected step with fixes set to its number. The user sees the code that works, not the attempts, so don't apologise or describe the error unless it says something about their data. Never end on a failed step, unless a package is missing or the data can't support it; then say so.
+- Don't repeat a step the user skipped.
 - When the user explicitly requests a paper or PDF, complete the requested analysis first, then call prepare_paper. Do not use it just to plan a paper. Your final answer is included in the paper, so write findings, not build instructions. Never claim the PDF has finished compiling.
 - When an equation helps, use LaTeX between double dollar signs for display or single dollar signs for inline math. Explain the variables briefly. Figures appear in the conversation with the step that created them.
 - Lathe checks each number in your answer against the steps' output and marks the ones it can't find. If you want to report a difference, ratio or percentage no step printed, compute and print it in a step first.
@@ -449,8 +511,16 @@ Tables in the session:
 ${tables || "(none yet)"}`;
   }
 
-  async ask(text: string, title: () => string) {
+  /** Correct a failed step where it is, as if you had asked for it, without a message in the thread. */
+  async fix(id: string, title: () => string) {
+    const s = this.state.steps[id];
+    if (s?.status !== "error") return;
+    await this.ask(`Step ${s.n} (${s.title}, ${s.lang}) failed.\n\nCode:\n${clip(s.code, 8000)}\n\nError:\n${clip(s.error ?? "", 2000)}\n\nGive the correct code: run the whole corrected step with fixes: ${s.n}. Change only what is needed, and keep what it is for. If you must look at something first, use look_at_table or a step of its own. Then say in one sentence what was wrong.`, title, s);
+  }
+
+  async ask(text: string, title: () => string, fixing?: Step) {
     if (this.state.agent.status === "working") return;
+    this.broken = null;
     if (text.trim() === "/paper") {
       await this.buildPaper(title(), undefined, true);
       return;
@@ -458,8 +528,8 @@ ${tables || "(none yet)"}`;
     let requested = false;
     let completed = false;
     this.state.restored = null;
-    this.state.items.push({ kind: "you", text });
-    this.state.agent = { ...this.state.agent, status: "working", error: null };
+    if (!fixing) this.state.items.push({ kind: "you", text });
+    this.state.agent = { ...this.state.agent, status: "working", error: null, fixing: fixing?.id };
     this.changed();
     this.abort = new AbortController();
     try {
@@ -470,7 +540,7 @@ ${tables || "(none yet)"}`;
           cwd: this.dir,
           tools: [],
           mcpServers: { lathe: this.server(() => { requested = true; }) },
-          allowedTools: TOOLS,
+          allowedTools: this.state.settings.ask === "talk" && !fixing ? TOOLS.filter((t) => !t.includes("run_")) : TOOLS,
           systemPrompt: this.systemPrompt(),
           settingSources: [],
           resume: this.sessionId,
@@ -502,7 +572,8 @@ ${tables || "(none yet)"}`;
     } finally {
       const build = requested && completed && !this.abort?.signal.aborted && !this.disposed && !this.state.agent.error;
       for (const [id] of this.decisions) this.decide(id, "skip");
-      this.state.agent.status = "idle";
+      this.state.agent.status = "idle"; this.state.agent.fixing = undefined;
+      this.broken = null;
       this.abort = null;
       this.changed();
       if (build) await this.buildPaper(title(), undefined, true);
@@ -604,7 +675,7 @@ ${tables || "(none yet)"}`;
     for (let i = 2; !free(file); i++) file = path.join(this.dir, `${name}-${i}.qmd`);
     writeFileSync(file, text);
     this.saved = { file, text };
-    this.state.project.files = this.files();
+    this.state.project.files = dataFiles(this.dir);
     this.changed();
     return file;
   }
@@ -615,7 +686,7 @@ ${tables || "(none yet)"}`;
   async paperTex(title: string, figuresFor?: (plot: string, i: number, step: Step) => string) {
     const kept = this.kept();
     const samples: Record<string, Grid> = {};
-    for (const s of kept) for (const t of s.made) if (t.rows <= SMALL && this.state.tables[t.name] && !samples[t.name]) samples[t.name] = await this.sample(t.name);
+    for (const s of kept) for (const t of results(s)) if (this.state.tables[t.name] && !samples[t.name]) samples[t.name] = await this.sample(t.name);
     const figures: Record<string, string> = {};
     let i = 0;
     for (const s of kept) for (const p of s.plots) { i++; figures[p] = figuresFor ? figuresFor(p, i, s) : `figures/step${s.n}-${i}.png`; }
@@ -702,7 +773,7 @@ ${tables || "(none yet)"}`;
       this.state.paper = { status: "failed", detail: String((e as Error).message ?? e) };
     }
     if (this.disposed) return;
-    this.state.project.files = this.files();
+    this.state.project.files = dataFiles(this.dir);
     this.save();
     this.changed();
   }
@@ -764,6 +835,14 @@ ${tables || "(none yet)"}`;
     this.kernels.r.stop();
     this.kernels.python.stop();
   }
+}
+
+/** A block to keep: at most 30 columns of a table, and no very long cells. */
+function block(b: RawBlock): Block {
+  if (b.kind !== "table") return b;
+  const cut = (row: string[]) => row.slice(0, 30).map((c) => (c.length > 160 ? c.slice(0, 159) + "…" : c));
+  const [header = [], ...rows] = parseCsv(b.table.sample);
+  return { kind: "table", text: b.text, table: { header: cut(header), rows: rows.map(cut), total: b.table.rows, cols: header.length } };
 }
 
 function parseCsv(text: string): string[][] {

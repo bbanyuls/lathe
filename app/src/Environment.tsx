@@ -94,9 +94,25 @@ function Side({ s, lang }: { s: State; lang: Lang }) {
             </div>
           ))}
         </div>
+        <Shared lang={lang} job={job?.status} />
       </section>
     </div>
   );
+}
+
+const size = (n: number) => (n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`);
+
+/** The one copy of each package that projects share, how much it takes, and a way to clear it. */
+function Shared({ lang, job }: { lang: Lang; job?: string }) {
+  const [n, setN] = useState<number | null>(null);
+  const read = () => lathe.cacheSizes().then((c) => setN(c[lang]));
+  useEffect(() => { if (job !== "running") void read(); }, [lang, job]);
+  if (!n || n < 1e6) return null;
+  return <p className="pk-shared">
+    <span>Projects share one copy of each package: {size(n)} on this computer, not per project.</span>
+    <button className="link-b" title={lang === "r" ? "Projects keep their packages. New ones download theirs again." : "Removes what no environment uses any more (uv cache prune)"}
+      onClick={async () => { const r = await lathe.clearCache(lang); toast(r.ok ? (lang === "r" ? "Cleared. Projects keep their packages." : "Removed what nothing uses any more.") : r.error ?? "Couldn't clear it"); void read(); }}>{lang === "r" ? "Clear" : "Clear unused"}</button>
+  </p>;
 }
 
 /** Where the packages come from: this project's own environment, or one shared with the rest of the computer. */
@@ -209,3 +225,29 @@ export function missingPackage(error: string | null): { lang: Lang; name: string
 
 /** Shorten a path in the middle, so both the root and the file name stay visible. */
 function middle(p: string, n: number) { return p.length <= n ? p : p.slice(0, Math.ceil(n / 2) - 1) + "…" + p.slice(p.length - Math.floor(n / 2)); }
+
+/** Code failed because a package isn't installed: offer to install it into this project's environment and run the code again. */
+export function InstallMissing({ error: from, again }: { error: string | null; again: () => Promise<void> }) {
+  const m = missingPackage(from);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!m) return null;
+  // Homebrew's and macOS's own Python refuse packages: the way on is one that belongs to the project.
+  const refused = m.lang === "python" && !!error?.startsWith("This Python is managed");
+  const install = async () => {
+    setBusy(true); setError(null);
+    const own = refused ? await lathe.setEnv("python", { mode: "uv", version: (await lathe.state()).kernels.python.version.split(".").slice(0, 2).join(".") }) : {};
+    const r = own.error ? { ok: false, error: own.error } : await lathe.install(m.lang, [m.name]);
+    if (!r.ok) setError(r.error ?? "The install failed.");
+    else if (refused) await lathe.rebuild(); // a new Python starts empty: run what came before, too
+    if (r.ok) await again();
+    setBusy(false);
+  };
+  return (
+    <div className="fix">
+      <Icon.bolt />
+      <span>{refused ? <>This computer's own Python doesn't take packages. The project can have its own, which shares files with your other projects and takes little space.</> : error ?? <><code>{m.name}</code> isn't installed in this project's {m.lang === "r" ? "R" : "Python"}.</>}</span>
+      <button className="btn sm pri" disabled={busy} onClick={install}>{busy ? <><span className="spin" />Installing {m.name}</> : refused ? "Give it its own Python" : `Install ${m.name} and run again`}</button>
+    </div>
+  );
+}

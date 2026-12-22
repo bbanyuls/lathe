@@ -1,6 +1,7 @@
 // The few places where macOS, Windows and Linux differ: finding programs, virtualenv layout and R installs.
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 export const IS_WIN = process.platform === "win32";
@@ -14,6 +15,9 @@ export function findOnPath(cmd: string): string | null {
   if (first && IS_WIN && /\\WindowsApps\\/i.test(first) && /python/i.test(cmd)) return null;
   return first?.trim() || null;
 }
+
+/** Where this system keeps files that can be made again. */
+export const cacheDir = () => path.join(IS_WIN ? process.env.LOCALAPPDATA ?? os.homedir() : IS_MAC ? path.join(os.homedir(), "Library", "Caches") : process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"), "lathe");
 
 /** Python is `python3` on macOS and Linux, `python` (or the `py` launcher) on Windows. */
 export const PYTHON = IS_WIN ? "python" : "python3";

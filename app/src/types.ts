@@ -1,4 +1,6 @@
 // Shapes shared by the main process and the window.
+import type { Risk } from "./risk";
+
 export type StepLang = "r" | "python" | "sql";
 
 export type Table = {
@@ -28,9 +30,25 @@ export type Step = {
   ms: number;
   kept: boolean;
   edited?: boolean; // you changed its code after it first ran
+  typed?: boolean; // you wrote it in the thread, so it reads as your message
+  show?: boolean; // the AI said whether its output is part of the answer or only working
+  risks?: Risk[]; // what its code could do beyond analysis, while it waits for you
+  tries?: { code: string; error: string }[]; // code that failed before the AI corrected it
   models?: Model[]; // logged with log_model() during the step
+  blocks?: Block[]; // the same output as `stdout`, in order, with tables and statistical results told apart from text
   read?: Record<string, number>; // version of each table the step read when it last ran
 };
+
+/** The first rows of a table a step printed. */
+export type View = { header: string[]; rows: string[][]; total: number; cols: number };
+/** A fitted model or a test a step printed: its estimates and what else a reader looks for. */
+export type Stats = {
+  title: string; about?: string; note?: string;
+  coefs?: (Coef & { stat?: number | null })[]; stat?: "t" | "z";
+  facts: { label: string; value: number | number[] }[];
+};
+/** One piece of a step's output. `text`: how it was printed. */
+export type Block = { kind: "text"; text: string } | { kind: "table"; text: string; table: View } | { kind: "stats"; text: string; stats: Stats };
 
 /** A fitted model a step logged with log_model(), so models can be compared across steps. */
 export type Coef = { term: string; est: number | null; se?: number | null; lo: number | null; hi: number | null; p?: number | null };
@@ -61,7 +79,7 @@ export type Item = { kind: "you"; text: string } | { kind: "say"; text: string }
 export type Appearance = "system" | "light" | "dark";
 export type Settings = {
   model: string;
-  ask: "always" | "never";
+  ask: "talk" | "always" | "risky" | "never"; // what the AI may do on its own; see Permissions.tsx
   shareRows: boolean;
   shareWholeTables: false;
   appearance: Appearance;
@@ -102,6 +120,9 @@ export type Connection = {
   tables: DbTable[];
 };
 export type NewConnection = { name: string; kind: DbKind; path?: string; host?: string; port?: string; database?: string; user?: string; password?: string };
+
+/** What a project that isn't open holds, read from disk. */
+export type Outline = { threads: ThreadMeta[]; data: { name: string; kind: "file" | "database"; size?: number }[] };
 
 /** A thread's table kept as project data, in data/derived/, with where it came from. */
 export type SavedTable = { name: string; file: string; thread: string; step: string; stepId: string; rows: number; cols: number; columns: string[]; saved: number };
@@ -151,7 +172,7 @@ export type State = {
   looks?: Look[];
   tables: Record<string, Table>;
   kernels: Record<"r" | "python", { status: string; version: string; packages: string[]; parquet?: boolean; missing?: string[]; problem?: string | null }>;
-  agent: { status: "idle" | "working"; account: string; error: string | null; turns: number };
+  agent: { status: "idle" | "working"; account: string; error: string | null; turns: number; fixing?: string }; // fixing: the step you asked it to correct
   settings: Settings;
   check: { status: "idle" | "running" | "same" | "different" | "failed"; detail: string };
   paper: Paper;
@@ -174,13 +195,18 @@ export type Profile = { rows: number; columns: ColumnProfile[] } | { error: stri
 
 export type Grid = { header: string[]; types?: string[]; rows: string[][]; total?: number | null } | { error: string };
 
+/** What code tried in the scratchpad gave. */
+export type Trial = { ok: boolean; stdout: string; error: string | null; plots: string[]; ms: number; blocks: Block[]; grid?: Grid }; // grid: the last table it showed, with up to 200 rows
+
 export type Api = {
   state(): Promise<State>;
   onState(cb: (s: State) => void): () => void;
   ask(text: string): Promise<void>;
   stop(): Promise<void>;
-  decide(id: string, choice: "run" | "skip", code?: string): Promise<void>;
+  decide(id: string, choice: "run" | "allow" | "skip" | "change", text?: string): Promise<void>;
   runCode(lang: StepLang, code: string, saveAs?: string, title?: string): Promise<void>;
+  tryCode(lang: StepLang, code: string): Promise<Trial>; // run it and put everything back: no step, no changed tables
+  fix(id: string): Promise<void>; // the AI corrects a failed step, in place
   rerun(id: string, code?: string): Promise<void>; // code: run this instead, and keep it
   holds(step: string, index: number, term: string): Promise<Holds | { error: string; gone?: boolean }>; // gone: the model isn't in memory, run its step again
   exportFigure(file: string, title: string, print?: PlotTheme): Promise<string>; // exports go to the project's exports/ folder and return the file
@@ -219,7 +245,7 @@ export type Api = {
   deleteThread(id: string): Promise<void>;
   // projects
   openProject(dir?: string, startAt?: string): Promise<void>; // startAt: a thread id, or "new"
-  projectThreads(dir: string): Promise<ThreadMeta[]>;
+  projectOutline(dir: string): Promise<Outline>;
   forgetProject(dir: string): Promise<void>;
   newProject(name: string): Promise<{ error?: string }>;
   saveTable(name: string): Promise<{ file?: string; error?: string; updated?: boolean }>;
@@ -230,6 +256,8 @@ export type Api = {
   setEnv(lang: "r" | "python", choice: EnvConfig["python"] | EnvConfig["r"]): Promise<{ error?: string }>;
   packages(lang: "r" | "python"): Promise<Pkg[] | { error: string }>;
   install(lang: "r" | "python", names: string[]): Promise<{ ok: boolean; error?: string }>;
+  cacheSizes(): Promise<{ python: number | null; r: number }>; // bytes of the shared package copies
+  clearCache(lang: "r" | "python"): Promise<{ ok: boolean; error?: string }>;
   uninstall(lang: "r" | "python", name: string): Promise<{ ok: boolean; error?: string }>;
   // voice
   voice(): Promise<Voice>;

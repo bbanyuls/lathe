@@ -1,0 +1,34 @@
+// Stands in for Claude Code in tests: speaks its line-by-line protocol, so the whole path from a question to an
+// answer runs with no plan and no network. What the "AI" does is written in the question itself, as JSON lines:
+// {"run_python": {"title": "…", "code": "…"}} calls one of Lathe's tools, {"say": "…"} answers.
+// Each tool's reply is appended to the file in LATHE_CLAUDE_LOG.
+import { appendFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+const send = (m) => process.stdout.write(JSON.stringify(m) + "\n");
+const session_id = "11111111-1111-4111-8111-111111111111";
+const waiting = new Map();
+let n = 0;
+const rpc = (method, params) => new Promise((done) => {
+  const request_id = `t${++n}`;
+  waiting.set(request_id, done);
+  send({ type: "control_request", request_id, request: { subtype: "mcp_message", server_name: "lathe", message: { jsonrpc: "2.0", id: n, method, params } } });
+});
+let begun = false;
+async function turn(text) {
+  send({ type: "system", subtype: "init", session_id, apiKeySource: "none", tools: [], mcp_servers: [], model: "test", cwd: process.cwd(), permissionMode: "default", slash_commands: [], output_style: "default", uuid: crypto.randomUUID() });
+  if (!begun) { begun = true; await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } }); }
+  for (const line of text.split("\n").filter((l) => l.startsWith("{"))) {
+    const [[what, args]] = Object.entries(JSON.parse(line));
+    if (what === "say") { send({ type: "assistant", session_id, uuid: crypto.randomUUID(), parent_tool_use_id: null, message: { id: "m", type: "message", role: "assistant", model: "test", content: [{ type: "text", text: args }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } } }); continue; }
+    const r = await rpc("tools/call", { name: what, arguments: args });
+    if (process.env.LATHE_CLAUDE_LOG) appendFileSync(process.env.LATHE_CLAUDE_LOG, JSON.stringify(r) + "\n");
+  }
+  send({ type: "result", subtype: "success", is_error: false, session_id, uuid: crypto.randomUUID(), result: "", duration_ms: 1, duration_api_ms: 1, num_turns: 1, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] });
+}
+createInterface({ input: process.stdin }).on("line", (line) => {
+  if (!line.trim()) return;
+  const m = JSON.parse(line);
+  if (m.type === "control_request") send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: {} } });
+  else if (m.type === "control_response") { waiting.get(m.response.request_id)?.(m.response.response?.mcp_response ?? m.response); waiting.delete(m.response.request_id); }
+  else if (m.type === "user") void turn(typeof m.message.content === "string" ? m.message.content : m.message.content.map((c) => c.text ?? "").join("\n"));
+}).on("close", () => process.exit(0));

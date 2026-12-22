@@ -15,7 +15,9 @@ export type TableInfo = {
   diff?: import("../src/types.js").Diff;
 };
 
-export type RunReply = { ok: boolean; stdout: string; error: string | null; plots: string[]; tables: TableInfo[]; ms: number; models?: import("../src/types.js").Model[] };
+export type RunReply = { ok: boolean; stdout: string; error: string | null; plots: string[]; tables: TableInfo[]; ms: number; models?: import("../src/types.js").Model[]; blocks?: RawBlock[] };
+/** A block as a kernel sends it: a table still as CSV. */
+export type RawBlock = { kind: "text"; text: string } | { kind: "stats"; text: string; stats: import("../src/types.js").Stats } | { kind: "table"; text: string; table: TableInfo & { sample: string } };
 
 /** An app opened from the Dock or a launcher gets no locale, and R then can't read or draw "é" or "–". Windows R is UTF-8 already. */
 const utf8 = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv =>
@@ -59,6 +61,7 @@ export class Kernel {
       });
     });
     proc.stderr.on("data", () => {}); // library noise; errors come back in replies
+    proc.stdin.on("error", () => {}); // it stopped while being written to; "exit" says so
     proc.on("exit", () => {
       if (!current()) return;
       this.status = "stopped";
