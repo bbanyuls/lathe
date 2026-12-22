@@ -1,6 +1,6 @@
 // Figures in the sidebar: every thread's, one click from the thread that drew it, starred ones first; and how new ones are drawn.
 import { APP, ELECTRON, S, SHOTS, _electron } from "../lib.ts";
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
 const P = S + "/Rainfall study", U = S + "/ud-plots";
 for (const d of [P, U]) rmSync(d, { recursive: true, force: true });
@@ -80,4 +80,12 @@ ok("and ggplot2: " + out("Colours in ggplot2").stdout.trim(), /^(#0072b2 #e69f00
 ok("more groups than greys still draw", !out("Six greys in R").error);
 await w.waitForTimeout(400); await app.close();
 ok("the star is saved with the project", JSON.parse(readFileSync(P + "/.lathe/project.json", "utf8")).stars.length === 1);
+// Rename the project's folder, as anyone might: its figures come along, in the open thread and the others.
+const MOVED = S + "/Rainfall study, renamed"; rmSync(MOVED, { recursive: true, force: true }); renameSync(P, MOVED);
+const again = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env: { ...process.env, LATHE_PROJECT: MOVED, LATHE_USER_DATA: U } }), v = await again.firstWindow();
+await v.waitForSelector(".fig", { timeout: 15000 }).catch(() => {}); const names = await v.locator(".fig-open").evaluateAll((all: Element[]) => all.map((e) => e.getAttribute("aria-label")));
+ok("a renamed project keeps every thread's figures", names.includes("Open Rain by month") && names.includes("Open Trend since 1970"));
+const st = await v.evaluate(() => (window as any).lathe.state()), files = Object.values(st.steps).flatMap((x: any) => x.plots) as string[];
+ok("and the thread finds them where they are now", files.length > 0 && files.every((f) => existsSync(f)));
+await again.close();
 console.log(bad, "failures"); process.exit(bad ? 1 : 0);
