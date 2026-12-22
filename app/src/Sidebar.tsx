@@ -4,7 +4,7 @@ import { Icon } from "./icons";
 import { Dot, ago, bytes, home, keys, lathe, num, toast, useLocal } from "./ui";
 
 export type SideActions = {
-  openTable: (name: string) => void;
+  openTable: (name: string) => void; openFile: (name: string) => void;
   openDb: (conn: string, schema: string, table: string) => void;
   addDb: () => void;
   newProject: () => void;
@@ -51,11 +51,11 @@ function Data({ s, a }: { s: State; a: SideActions }) {
   }}><Icon.upload /></button>}>
     {s.project.files.length === 0 && ws.connections.length === 0 && <div className="item t-sub hint">Drop CSV, Parquet or database files here</div>}
     {s.project.files.filter((f) => !f.name.startsWith("data/derived/")).map((f) => (
-      <div className="item t-sub" key={f.name} title={f.name}><Icon.file /><span className="ell">{f.name.replace(/^data\//, "")}</span><span className="meta">{bytes(f.size)}</span></div>
+      <button className="item t-sub" key={f.name} title={`Look at ${f.name}`} onClick={() => a.openFile(f.name)}><Icon.file /><span className="ell">{f.name.replace(/^data\//, "")}</span><span className="meta">{bytes(f.size)}</span></button>
     ))}
     <Saved s={s} />
     {ws.connections.map((c) => <Database key={c.id} c={c} a={a} />)}
-    <button className="item t-sub add" onClick={a.addDb}><Icon.plus />Connect a database</button>
+    <button className="item t-sub add" onClick={a.addDb}><Icon.plus /><span className="ell">Connect a database</span></button>
   </Part>;
 }
 
@@ -68,7 +68,7 @@ function Environment({ s, a }: { s: State; a: SideActions }) {
       const where = l === "python" ? (c.python.mode === "uv" ? "uv" : "system") : c.r.mode === "project" ? "project library" : "shared";
       return (
         <button className="item t-sub kernel" key={l} onClick={() => a.env(l)} title={`${l === "r" ? "R" : "Python"} packages and where they come from`}>
-          <Dot status={k.problem ? "error" : k.status} />{l === "r" ? "R" : "Python"} <span className="dim">{k.version}</span>
+          <Dot status={k.problem ? "error" : k.status} />{l === "r" ? "R" : "Python"} <span className="dim ver-n">{k.version}</span>
           <span className="meta">{k.problem ? "needs packages" : k.status === "idle" ? where : k.status}</span>
         </button>
       );

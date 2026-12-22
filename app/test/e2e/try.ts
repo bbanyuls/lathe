@@ -74,7 +74,7 @@ await w.keyboard.press(`${MOD}+j`); await shot("1-open");
 await w.fill(".find input", "catch"); ok("finding a model by name", await w.locator(".r-all button").count() === 1);
 await w.fill(".find input", "zzz"); ok("says when nothing matches", await w.locator(".r-all .none").isVisible());
 await w.fill(".find input", "scratch"); await w.keyboard.press("Enter"); await w.waitForSelector(".scratch");
-ok("starts from a query on the newest table", /^select \*\nfrom rich/.test(await w.locator(".scratch textarea").inputValue()));
+ok("starts from a query on the newest table: " + await w.locator(".scratch textarea").inputValue(), /^select \*\nfrom rich/.test(await w.locator(".scratch textarea").inputValue()));
 await w.fill(".scratch textarea", "select country, round(growth_pct, 2) as growth\nfrom growth\nwhere start < 1000\norder by growth desc"); await w.keyboard.press(`${MOD}+Enter`);
 await w.waitForSelector(".tried .dt tbody tr"); await shot("2-sql");
 await w.click('.scratch .seg >> text="R"'); await w.fill(".scratch textarea", "hist(growth$growth_pct, breaks = 20, col = palette()[2], border = NA, main = '', xlab = 'Growth, % a year')"); await w.keyboard.press(`${MOD}+Enter`);

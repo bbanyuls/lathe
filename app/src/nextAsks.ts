@@ -13,7 +13,7 @@ export function nextAsks(s: State): Ask[] {
   const steps = s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : []));
   const last = steps.at(-1);
   if (!last || s.restored || s.agent.status === "working" || steps.some((x) => x.status === "running" || x.status === "proposed")) return [];
-  if (last.status === "error") return [{ label: `Fix step ${last.n}`, text: `Step ${last.n} (${last.title}) failed. Find out why and fix it.` }];
+  if (last.status === "error") return []; // the error itself offers the way on
 
   const out: Ask[] = [];
   const done = steps.filter((x) => x.status === "done");

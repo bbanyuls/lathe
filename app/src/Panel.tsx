@@ -1,9 +1,8 @@
 import { useRef, useState } from "react";
 import type { PlotTheme, State, Step } from "./types";
 import { Editor } from "./Editor";
-import { StepOutput } from "./StepOutput";
+import { StepError, StepOutput } from "./StepOutput";
 import { Icon } from "./icons";
-import { InstallMissing } from "./Environment";
 import { DataList, ResultsList, type View } from "./Results";
 import { LANG, Menu, fileUrl, keys, lathe, num, revealInThread, saved, toast } from "./ui";
 
@@ -13,7 +12,7 @@ export type Pane = { kind: "step"; id: string } | { kind: "table"; view: View } 
 export type PanelState = { open: boolean; panes: Pane[]; at: string | null }; // at: the pane in front, or null for the list of what can be opened
 export const CLOSED: PanelState = { open: false, panes: [], at: null };
 
-export const paneKey = (p: Pane) => p.kind === "step" ? `step:${p.id}` : p.kind === "table" ? (p.view.kind === "table" ? `table:${p.view.name}` : `db:${p.view.conn}:${p.view.schema}.${p.view.table}`) : p.kind;
+export const paneKey = (p: Pane) => p.kind === "step" ? `step:${p.id}` : p.kind === "table" ? (p.view.kind !== "db" ? `${p.view.kind}:${p.view.name}` : `db:${p.view.conn}:${p.view.schema}.${p.view.table}`) : p.kind;
 
 const NAMES = { models: "Models", scratch: "Scratchpad", map: "Step map" };
 
@@ -28,7 +27,7 @@ export function closeIn(p: PanelState, k: string): PanelState {
 }
 
 export function PanelTabs({ s, p, set }: { s: State; p: PanelState; set: (f: (p: PanelState) => PanelState) => void }) {
-  const label = (x: Pane) => x.kind === "step" ? s.steps[x.id]?.title ?? "Step" : x.kind === "table" ? (x.view.kind === "table" ? x.view.name : x.view.table) : x.kind === "report" ? "Report" : NAMES[x.kind];
+  const label = (x: Pane) => x.kind === "step" ? s.steps[x.id]?.title ?? "Step" : x.kind === "table" ? (x.view.kind === "db" ? x.view.table : x.view.name.split("/").pop()!) : x.kind === "report" ? "Report" : NAMES[x.kind];
   const icon = (x: Pane) => x.kind === "step" ? (s.steps[x.id]?.plots.length ? <Icon.plot /> : <Icon.terminal />) : x.kind === "table" ? <Icon.table /> : x.kind === "models" ? <Icon.models /> : x.kind === "scratch" ? <Icon.terminal /> : x.kind === "map" ? <Icon.map /> : <Icon.doc />;
   return <div className="tabs" role="tablist">
     {p.panes.map((x) => { const k = paneKey(x); return (
@@ -49,7 +48,7 @@ const TOOLS: { name: string; text: string; icon: React.ReactNode; pane: Pane }[]
 ];
 
 /** What there is to open: the report, then what the thread found, then its data. */
-export function Launcher({ s, open, onSql }: { s: State; open: (p: Pane) => void; onSql: (code: string) => void }) {
+export function Launcher({ s, open }: { s: State; open: (p: Pane) => void }) {
   const [q, setQ] = useState("");
   const all = useRef<HTMLDivElement>(null);
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -65,7 +64,7 @@ export function Launcher({ s, open, onSql }: { s: State; open: (p: Pane) => void
     <div ref={all} className="r-all">
       {tools.length > 0 && <div className="tools">{tools.map((t) => <button key={t.name} onClick={() => open(t.pane)}>{t.icon}<span><b>{t.name}</b><small>{t.text}</small></span></button>)}</div>}
       <ResultsList s={s} has={has} openStep={(id) => open({ kind: "step", id })} openModel={(start) => open({ kind: "models", start })} />
-      <DataList s={s} has={has} open={(view) => open({ kind: "table", view })} onSql={onSql} />
+      <DataList s={s} has={has} open={(view) => open({ kind: "table", view })} />
       <p className="none">Nothing here matches “{q}”.</p>
     </div>
   </div>;
@@ -104,8 +103,7 @@ export function StepPane({ step, print, zoom, onAsk, openTable }: { step: Step; 
       <button className={`btn sm ${changed || step.status === "ready" ? "pri" : ""}`} disabled={running} onClick={run} title={keys("Run  ⌘↵")}>{running ? <><span className="spin" />Running</> : step.status === "ready" ? "Run" : "Run again"}</button>
     </div>
     <Editor lang={step.lang} code={code} edit={edit} run={run} label={`Code of step ${step.n}`} />
-    {step.error && <pre className="out error">{step.error}</pre>}
-    {step.status === "error" && <InstallMissing error={step.error} again={() => lathe.rerun(step.id)} />}
+    <StepError step={step} ask={onAsk} />
     <StepOutput step={step} open={openTable} />
     {step.made.length > 0 && <div className="vars">{step.made.map((t) => <button className="var" key={t.name} onClick={() => openTable(t.name)}><Icon.table /><code>{t.name}</code><span className="dim">{num(t.rows)} × {t.cols}</span></button>)}</div>}
   </div>;

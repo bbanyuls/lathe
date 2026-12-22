@@ -4,7 +4,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import type { Grid, Item, Model, State, Step } from "../src/types.js";
 import { checks, ranking } from "../src/modelChecks.js";
-import { whole } from "../src/cells.js";
+import { nonZero, results, SMALL, whole } from "../src/cells.js";
 import { estimates, type Below } from "../src/estimates.js";
 import { relink, type Names } from "../src/links.js";
 
@@ -18,8 +18,6 @@ export type PaperInput = {
   names: Names; // what [[links]] can point at
 };
 
-/** Tables up to this many rows are results worth printing; bigger ones are working data and only get mentioned. */
-export const SMALL = 40;
 const ROWS = 12, COLS = 7;
 
 const esc = (s: string) => s
@@ -115,7 +113,7 @@ export function table(name: string, g: Grid, rows: number, caption: string): str
     return Number.isInteger(n) || n >= 1000 ? 0 : Math.min(has, Math.max(0, 3 - Math.floor(Math.log10(n || 1))));
   };
   const dec = cols.map((_, j) => (numeric[j] ? Math.min(3, Math.max(0, ...body.map((r) => need(r[j])))) : 0));
-  const cell = (v: string | undefined, j: number) => (v === undefined || v === "" || v === "NA" ? "--" : numeric[j] ? (dec[j] ? Number(v).toFixed(dec[j]) : fmtNum(v)) : esc(v));
+  const cell = (v: string | undefined, j: number) => (v === undefined || v === "" || v === "NA" ? "--" : numeric[j] ? (dec[j] ? nonZero(Number(v), Number(v).toFixed(dec[j])) : fmtNum(v)) : esc(v));
   const more = [rows > body.length ? `${rows - body.length} more rows` : "", g.header.length > COLS ? `${g.header.length - COLS} more columns` : ""].filter(Boolean).join(", ");
   return [
     "\\begin{table}[htbp]", "\\centering\\small",
@@ -262,7 +260,7 @@ export function toLatex(p: PaperInput): string {
     out.push(`\\subsection{${esc(s.title)}}`, `\\label{step:${s.n}}`, "");
     if (notes.length) { out.push(notes.join("\n\n"), ""); notes = []; }
     const big = s.made.filter((t) => t.rows > SMALL);
-    const small = s.made.filter((t) => t.rows <= SMALL && samples[t.name]);
+    const small = results(s).filter((t) => samples[t.name]);
     const say = [
       `Step ${s.n} (${LANG[s.lang]}, code in Appendix~\\ref{app:code})`,
       big.length ? ` made ${big.map((t) => `\\texttt{${esc(t.name)}} (${t.rows.toLocaleString("en-US")} rows $\\times$ ${t.cols} columns)`).join(", ")}` : "",

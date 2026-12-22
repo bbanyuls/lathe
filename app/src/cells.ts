@@ -10,11 +10,17 @@ export function cells(header: string[], rows: string[][]) {
     if (c === "" || c === "NA" || c == null) return null;
     const n = Number(c);
     if (!numeric[j] || !decimals[j] || Number.isNaN(n)) return c;
-    const t = n.toFixed(decimals[j]);
-    return n !== 0 && Number(t) === 0 ? String(Number(n.toPrecision(3))) : t; // 0.00002 must not read 0.0000
+    return nonZero(n, n.toFixed(decimals[j])); // 0.00002 must not read 0.0000
   };
   return { numeric, text };
 }
+
+/** Tables up to this many rows are results worth printing; bigger ones are working data. */
+export const SMALL = 40;
+/** The tables of a step that a document prints. A loop that leaves dozens behind is working data too, so then none of them. */
+export const results = (step: Step) => { const small = step.made.filter((t) => t.rows <= SMALL); return small.length > 6 ? [] : small; };
+/** Rounding must not turn a small number into zero. */
+export const nonZero = (n: number, text: string) => (n !== 0 && Number(text.replace(/,/g, "")) === 0 ? String(Number(n.toPrecision(3))) : text);
 
 /** A step whose whole output is one small table, for documents to print as a table and not as text. */
 export function whole(step: Step) {

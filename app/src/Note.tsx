@@ -2,10 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { response, told } from "./MathView";
 import type { Names } from "./links";
 import type { Source } from "./trace";
+import { Picks, match, type Pick } from "./Picks";
 import { Icon } from "./icons";
 import { lathe } from "./ui";
-
-type Option = { insert: string; name: string; detail: string };
 
 /** Your own Markdown in the thread. Click to write; it saves as you type and an emptied note goes away. */
 export function Note({ id, text, from, names, go, show }: { id: string; text: string; from: Source[]; names: Names; go: (link: string) => void; show: (step: string, raws: string[], model: boolean) => void }) {
@@ -32,19 +31,17 @@ export function Note({ id, text, from, names, go, show }: { id: string; text: st
     return () => clearTimeout(t);
   }, [draft]);
 
-  const starts = (o: Option) => o.name.toLowerCase().startsWith(link?.q.toLowerCase() ?? "");
-  const options: Option[] = !link ? [] : [
+  const options = !link ? [] : match([
     ...names.steps.map((s) => ({ insert: `step ${s.n}`, name: `Step ${s.n}`, detail: s.title })),
     ...names.tables.map((t) => ({ insert: t, name: t, detail: "table" })),
     ...names.threads.map((t) => ({ insert: t.title, name: t.title, detail: "thread" })),
-  ].filter((o) => `${o.name} ${o.detail}`.toLowerCase().includes(link.q.toLowerCase()))
-    .sort((a, b) => Number(starts(b)) - Number(starts(a))).slice(0, 7);
+  ], link.q);
   const type = (el: HTMLTextAreaElement) => {
     setDraft(el.value);
     const open = /\[\[([^[\]\n]*)$/.exec(el.value.slice(0, el.selectionStart));
     setLink(open ? { from: open.index, q: open[1] } : null); setAt(0);
   };
-  const choose = (o: Option) => {
+  const choose = (o: Pick) => {
     const el = area.current!, end = el.selectionStart, rest = el.value.slice(end).replace(/^\]\]/, "");
     const head = el.value.slice(0, link!.from) + `[[${o.insert}]]`;
     caret.current = head.length;
@@ -64,9 +61,7 @@ export function Note({ id, text, from, names, go, show }: { id: string; text: st
           else if (e.key === "Escape") { e.stopPropagation(); if (link) setLink(null); else close(); }
           else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); close(); }
         }} />
-      {options.length > 0 && <div className="link-menu" role="listbox">{options.map((o, i) => (
-        <button key={o.insert + i} role="option" aria-selected={i === at} className={i === at ? "on" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(o)}><b>{o.name}</b><span className="ell">{o.detail}</span></button>
-      ))}</div>}
+      <Picks options={options} at={at} choose={choose} />
       <small>Goes into the script and the paper. The AI reads your notes too.</small>
     </div>
   );

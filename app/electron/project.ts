@@ -1,5 +1,6 @@
 // A project is a folder of data. It holds several threads (one per question you are working on) and the
 // databases every thread can query. Only the threads you used last keep their R and Python running.
+import { sqlName } from "../src/sqlName.js";
 import { readNotebook, type Notebook } from "../src/notebook.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import path from "node:path";
@@ -15,7 +16,6 @@ const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6
 type ConnConfig = { id: string; name: string; kind: DbKind; path?: string; host?: string; port?: string; database?: string; user?: string; secret?: string };
 type Meta = { version: 2; active?: string; threads: ThreadMeta[]; connections: ConnConfig[]; saved: SavedTable[]; env?: EnvConfig };
 
-export const sqlName = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "_$1") || "db";
 
 export class Project {
   readonly dir: string;
@@ -452,7 +452,8 @@ function titleOf(items: Item[], steps: Record<string, Step>) {
   return clipTitle(note?.text.split("\n")[0].replace(/^[#>\s*-]+/, "") ?? "") || "New thread";
 }
 
-function clipTitle(t: string) { const one = t.replace(/\s+/g, " ").trim(); return one.length > 60 ? one.slice(0, 58).trimEnd() + "…" : one; }
+/** Lists cut a long title to fit; the report prints it whole, so only a very long question is cut here, between words. */
+function clipTitle(t: string) { const one = t.replace(/\s+/g, " ").trim(); return one.length > 140 ? one.slice(0, 138).replace(/\s+\S*$/, "") + "…" : one; }
 
 /** Database errors in words an analyst can act on. The original stays at the end for searching. */
 function friendly(e: string, kind: DbKind) {

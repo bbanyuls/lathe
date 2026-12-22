@@ -195,8 +195,8 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .n { font: 500 var(--t-xs) var(--mono); color: var(--text3); min-width: 16px; text-align: left; font-variant-numeric: tabular-nums; }
 .card-t { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto !important; min-width: 0; }
 .card-h:hover .card-t { color: var(--text); }
-.uses { display: inline-flex; gap: 4px; flex: 0 1 auto !important; min-width: 0; overflow: hidden; }
-.uses code { color: var(--text3); font-size: var(--t-xs); background: var(--raised2); padding: 1px 6px; border-radius: 4px; }
+.uses { display: inline-flex; gap: 4px; flex: 0 1000000 auto !important; min-width: 0; overflow: hidden; } /* gives way before the title does */
+.uses code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text3); font-size: var(--t-xs); background: var(--raised2); padding: 1px 6px; border-radius: 4px; }
 /* Shown over the step's details on hover, so a title never gives up room for buttons you can't see. */
 .card-h { position: relative; }
 .acts { position: absolute; right: 0; top: 3px; display: flex; gap: 2px; padding-left: 14px; background: var(--surface); opacity: 0; transition: opacity .12s; }
@@ -310,7 +310,7 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .tab > button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 2px 5px 9px; font-size: var(--t-md); }
 .tab > button svg { flex: none; }
 .tab:hover { background: var(--raised); color: var(--text); }
-.tab.on { background: var(--raised2); color: var(--text); }
+.tab.on { background: var(--raised2); color: var(--text); flex-shrink: 0; } /* the open one is always readable; the others give way */
 .tab-x { flex: none; padding: 4px; margin-right: 3px; border-radius: 5px; color: var(--text3); opacity: 0; }
 .tab-x svg { width: 11px; height: 11px; display: block; }
 .tab:hover .tab-x, .tab.on .tab-x, .tab-x:focus-visible { opacity: 1; }
@@ -330,8 +330,9 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 
 .tv { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .t-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-.t-pick { position: relative; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line2); border-radius: 8px; padding: 4px 8px; background: var(--raised); color: var(--text3); }
-.t-pick select { appearance: none; background: none; border: 0; outline: none; font: 500 var(--t-md) var(--mono); color: var(--text); padding-right: 14px; max-width: 240px; }
+.t-head > .grow { flex: 1 1 0; }
+.t-pick { flex: 1000 1 150px; max-width: max-content; min-width: 0; position: relative; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line2); border-radius: 8px; padding: 4px 8px; background: var(--raised); color: var(--text3); }
+.t-pick select { appearance: none; background: none; border: 0; outline: none; font: 500 var(--t-md) var(--mono); color: var(--text); padding-right: 14px; max-width: 240px; width: 100%; min-width: 0; text-overflow: ellipsis; }
 .t-pick > svg:last-child { position: absolute; right: 7px; pointer-events: none; }
 .t-meta { font-size: var(--t-sm); }
 .g-tools { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: var(--t-sm); }
@@ -1080,3 +1081,16 @@ svg.down { transform: rotate(180deg); }
 .rt-t th { font-weight: 500; color: var(--text2); border-bottom-color: var(--line2); }
 .rt-t .num { text-align: right; } .rt-t tr > :last-child { padding-right: 2px; }
 .rt-f { margin: 6px 0 0; font-size: var(--t-sm); color: var(--text3); } .rt-f button { margin-left: 10px; color: var(--accent); } .rt-f button:hover { text-decoration: underline; }
+
+.link-menu.above { bottom: calc(100% + 8px); left: 0; right: 0; } .composer { position: relative; }
+.find-bar { position: absolute; top: 10px; right: 18px; z-index: 6; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border: 1px solid var(--line2); border-radius: 10px; background: var(--pop); box-shadow: 0 6px 20px color-mix(in srgb, #000 16%, transparent); color: var(--text3); }
+.find-bar input { width: 190px; margin-left: 4px; border: 0; outline: none; background: none; color: var(--text); } .find-bar .dim { min-width: 62px; text-align: right; margin-right: 4px; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.find-bar button:disabled { opacity: .4; } .icon-b .down { transform: rotate(180deg); }
+.thread { position: relative; }
+::highlight(found) { background: color-mix(in srgb, var(--amber) 38%, transparent); } ::highlight(found-at) { background: var(--accent); color: var(--ink-on); }
+.fix-l { display: block; margin: 6px 0 2px var(--in, 0); }
+.side .item.kernel .ver-n { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.side .item.kernel .meta { flex: none; }
+.next:focus { outline: none; } /* its border already sets it apart, and its keys are on the buttons */
+.next { scroll-margin: 16px; }
+.next .ed { margin: 0 12px 12px; }

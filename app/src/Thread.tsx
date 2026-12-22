@@ -1,16 +1,17 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Item, State, Step, StepLang } from "./types";
 import { Answer } from "./MathView";
 import { paint } from "./paint";
+import { Editor } from "./Editor";
 import { Icon } from "./icons";
-import { InstallMissing } from "./Environment";
 import { LANG, MODELS, Tag, Menu, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
 import { staleSteps } from "./stale";
 import { nextAsks } from "./nextAsks";
 import { evidence, facts, type Source } from "./trace";
 import { Note } from "./Note";
-import { StepOutput } from "./StepOutput";
+import { StepError, StepOutput } from "./StepOutput";
 import type { Names } from "./links";
+import { Picks, match, type Pick } from "./Picks";
 
 export type Mode = "ai" | StepLang;
 export type ThreadActions = { names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; showTable: (n: string) => void; addDb: () => void };
@@ -215,8 +216,7 @@ function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: numbe
       )}
       {isOpen && step.status !== "skipped" && <Code code={step.code} lang={step.lang} whole={shown === true} />}
       <StepOutput key={spot?.k} step={step} raws={spot?.raws} open={a.showTable} />
-      {step.error && <pre className="out error">{step.error}</pre>}
-      {step.status === "error" && <InstallMissing error={step.error} again={() => lathe.rerun(step.id)} />}
+      <StepError step={step} ask={a.suggest} />
       {step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} open={() => a.openStep(step.id)}
         ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}
       {step.made.length > 0 && (
@@ -272,29 +272,36 @@ function Proposal({ step }: { step: Step }) {
   const [code, setCode] = useState(step.code);
   const [editing, setEditing] = useState(false);
   const run = () => lathe.decide(step.id, "run", code);
+  const card = useRef<HTMLDivElement>(null), since = useRef(Date.now());
+  // After a question the message box still has the focus, so the keys on the buttons would type into it. Take it, unless something is being written.
+  useEffect(() => { const at = document.activeElement; if (at === document.body || (at instanceof HTMLTextAreaElement && at.closest(".composer") && !at.value)) card.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { if (editing) card.current?.scrollIntoView({ block: "nearest" }); }, [editing]);
+  const change = () => document.querySelector<HTMLTextAreaElement>(".composer textarea")?.focus();
   useEffect(() => {
     if (editing) return;
     const key = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement)?.closest?.("textarea, input");
-      if (typing) return;
+      if (typing || modKey(e) || document.querySelector("dialog, [role=dialog]")) return;
+      if (Date.now() - since.current < 400) { e.preventDefault(); return; } // a key meant for what was on screen before
       if (e.key === "Enter") { e.preventDefault(); run(); }
       if (e.key === "e") { e.preventDefault(); setEditing(true); }
       if (e.key === "s") { e.preventDefault(); void lathe.decide(step.id, "skip"); }
+      if (e.key === "c") { e.preventDefault(); change(); }
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   });
   return (
-    <div className="next">
+    <div className="next" ref={card} tabIndex={-1}>
       <div className="next-t"><span className="n">{step.n}</span><Tag lang={step.lang} /><b>{step.title}</b><span className="grow" /><span className="dim">The AI wants to run this</span></div>
       {editing
-        ? <textarea className="code edit" value={code} spellCheck={false} autoFocus rows={Math.min(16, code.split("\n").length + 1)}
-            onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && modKey(e)) run(); if (e.key === "Escape") setEditing(false); }} />
+        ? <div onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setEditing(false); card.current?.focus(); } }}><Editor lang={step.lang} code={code} edit={setCode} run={run} label="Code to run" focus /></div>
         : <pre className="code" dangerouslySetInnerHTML={{ __html: paint(code, step.lang) }} />}
       <div className="btns">
         <button className="btn pri" onClick={run}>Run <kbd>{editing ? keys("⌘↵") : "↵"}</kbd></button>
-        {!editing && <button className="btn" onClick={() => setEditing(true)}>Edit <kbd>E</kbd></button>}
-        <button className="btn ghost" onClick={() => lathe.decide(step.id, "skip")}>Skip <kbd>S</kbd></button>
+        {!editing && <button className="btn" onClick={() => setEditing(true)}>Edit code <kbd>E</kbd></button>}
+        <button className="btn" title="Say what it should do instead" onClick={change}>Ask for a change {!editing && <kbd>C</kbd>}</button>
+        <button className="btn ghost" onClick={() => lathe.decide(step.id, "skip")}>Skip {!editing && <kbd>S</kbd>}</button>
       </div>
     </div>
   );
@@ -303,8 +310,29 @@ function Proposal({ step }: { step: Step }) {
 export function Composer({ s, openNotebook, report, paper, mode, setMode, draft, setDraft, inputRef }: {
   s: State; openNotebook: () => void; report: () => void; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
+  const [mention, setMention] = useState<{ from: number; q: string } | null>(null); // an @ being typed
+  const [at, setAt] = useState(0);
+  const options = !mention ? [] : match([
+    ...Object.values(s.tables).reverse().map((t) => ({ insert: t.name, name: t.name, detail: `table, ${num(t.rows)} × ${t.cols}` })),
+    ...s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : [])).reverse().map((x) => ({ insert: `step ${x.n} (${x.title})`, name: `Step ${x.n}`, detail: x.title })),
+    ...s.project.files.map((f) => ({ insert: f.name, name: f.name.replace(/^data\//, ""), detail: "file" })),
+    ...s.workspace.connections.flatMap((c) => c.tables.map((t) => { const name = `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`; return { insert: name, name, detail: c.kind }; })),
+  ], mention.q);
+  const type = (el: HTMLTextAreaElement) => {
+    setDraft(el.value);
+    const open = mode === "ai" ? /(?:^|\s)@([\w./ -]{0,40})$/.exec(el.value.slice(0, el.selectionStart)) : null;
+    setMention(open ? { from: el.selectionStart - open[1].length - 1, q: open[1] } : null); setAt(0);
+  };
+  const caret = useRef<number | null>(null);
+  const choose = (o: Pick) => {
+    const el = inputRef.current!, head = draft.slice(0, mention!.from) + o.insert + " ";
+    caret.current = head.length;
+    setDraft(head + draft.slice(el.selectionStart).replace(/^ /, "")); setMention(null);
+  };
+  // Placed before the next key press can land in the wrong spot.
+  useLayoutEffect(() => { if (caret.current != null) { inputRef.current?.focus(); inputRef.current?.setSelectionRange(caret.current, caret.current); caret.current = null; } }, [draft]);
   const working = s.agent.status === "working";
-  const blocked = s.items.some((i) => i.kind === "step" && s.steps[i.id].status === "proposed");
+  const waiting = s.items.find((i) => i.kind === "step" && s.steps[i.id].status === "proposed"); // a step the AI wants to run
   const send = () => {
     const t = draft.trim();
     if (!t) return;
@@ -315,12 +343,12 @@ export function Composer({ s, openNotebook, report, paper, mode, setMode, draft,
         return;
       }
     }
-    if (mode === "ai") { if (working) return; void lathe.ask(t); } else { void lathe.runCode(mode, t); setMode("ai"); }
+    if (mode === "ai") { if (waiting?.kind === "step") void lathe.decide(waiting.id, "change", t); else if (working) return; else void lathe.ask(t); } else { void lathe.runCode(mode, t); setMode("ai"); }
     setDraft("");
   };
   useEffect(() => { const el = inputRef.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(260, el.scrollHeight) + "px"; } }, [draft, mode]);
   const placeholder = mode === "ai"
-    ? working ? (blocked ? "Run or skip the step above to continue" : "Working… press Esc to stop") : s.items.length ? "Ask a follow-up" : "Ask about your data"
+    ? working ? (waiting ? "Say what to do instead, or run the step above" : "Working… press Esc to stop") : s.items.length ? "Ask a follow-up. @ points at a table, step or file" : "Ask about your data. @ points at a table or file"
     : `Write ${LANG[mode]} · ${keys("⌘↵")} runs it in this thread`;
   return (
     <div className="composer-wrap">
@@ -329,9 +357,19 @@ export function Composer({ s, openNotebook, report, paper, mode, setMode, draft,
           <button className="slash-paper" onClick={() => { setDraft("/paper"); inputRef.current?.focus(); }}>
             <Icon.doc /><b>/paper</b> Build a PDF from the current results
           </button>}
+        <Picks options={options} at={at} choose={choose} above />
         <textarea ref={inputRef} value={draft} placeholder={placeholder} spellCheck={mode === "ai"} rows={mode === "ai" ? 1 : 3}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => type(e.currentTarget)} onBlur={() => setMention(null)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (options.length) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setAt((at + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length); return; }
+              if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); choose(options[at]); return; }
+              if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMention(null); return; }
+            }
+            // As in a shell: up, in an empty box, brings back the last question to change and ask again.
+            const asked = s.items.findLast((i) => i.kind === "you");
+            if (e.key === "ArrowUp" && !draft && mode === "ai" && asked?.kind === "you") { e.preventDefault(); caret.current = asked.text.length; setDraft(asked.text); return; }
             if (!e.nativeEvent.isComposing && e.key === "Enter" && (mode === "ai" ? !e.shiftKey : modKey(e))) { e.preventDefault(); send(); }
           }} />
         <div className="cbar">
@@ -357,7 +395,7 @@ export function Composer({ s, openNotebook, report, paper, mode, setMode, draft,
               <Icon.down />
             </label>
           )}
-          {mode === "ai" && working
+          {mode === "ai" && working && !(waiting && draft.trim())
             ? <button className="send stop" onClick={() => lathe.stop()} title="Stop  Esc"><Icon.stop /></button>
             : <button className="send" onClick={send} disabled={!draft.trim()} title={mode === "ai" ? "Send  ↵" : keys("Run  ⌘↵")}><Icon.send /></button>}
         </div>

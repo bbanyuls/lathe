@@ -30,6 +30,7 @@ function usePathFromShell() {
 
 /** Use the Claude Code the user already installed and signed in to, like T3 Code does. */
 function findClaude() {
+  if (process.env.LATHE_CLAUDE) return; // chosen by whoever started Lathe
   const found = IS_WIN ? findOnPath("claude.exe") ?? findOnPath("claude") : findOnPath("claude");
   if (found) process.env.LATHE_CLAUDE = found;
 }
@@ -79,7 +80,7 @@ handle("ask", (text: string) => {
   return owner.active.ask(text, () => owner.workspace().threads.find(t => t.id === id)?.title || "Analysis");
 });
 handle("stop", () => thread().stop());
-handle("decide", (id: string, choice: "run" | "skip", code?: string) => thread().decide(id, choice, code));
+handle("decide", (id: string, choice: "run" | "skip" | "change", text?: string) => thread().decide(id, choice, text));
 handle("runCode", (lang, code: string, saveAs?: string, title?: string) => thread().runCode(lang, code, saveAs, title));
 handle("tryCode", (lang, code: string) => thread().tryCode(lang, code));
 handle("rerun", (id: string, code?: string) => thread().rerun(id, code));

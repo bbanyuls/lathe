@@ -186,7 +186,7 @@ export type Api = {
   onState(cb: (s: State) => void): () => void;
   ask(text: string): Promise<void>;
   stop(): Promise<void>;
-  decide(id: string, choice: "run" | "skip", code?: string): Promise<void>;
+  decide(id: string, choice: "run" | "skip" | "change", text?: string): Promise<void>;
   runCode(lang: StepLang, code: string, saveAs?: string, title?: string): Promise<void>;
   tryCode(lang: StepLang, code: string): Promise<Trial>; // run it and put everything back: no step, no changed tables
   rerun(id: string, code?: string): Promise<void>; // code: run this instead, and keep it

@@ -11,6 +11,7 @@ import { Forms, ModelsView, PaperView, ScriptView, TableView, printTheme } from 
 import { CLOSED, Launcher, PanelTabs, StepPane, openIn, paneKey, type Form, type Pane, type PanelState } from "./Panel";
 import { Scratchpad } from "./Scratch";
 import { MapView } from "./MapView";
+import { Find } from "./Find";
 import { ReportView } from "./Report";
 import { NOTEBOOK } from "./notebook";
 import { target, type Names } from "./links";
@@ -37,6 +38,7 @@ export function App() {
   const [mode, setMode] = useState<Mode>("ai");
   const [draft, setDraft] = useState("");
   const [drop, setDrop] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [homeOn, setHome] = useState(false); // the project overview, in place of the thread and its results
   const [side, setSide] = useLocal("lathe.side", { show: true, w: 248 });
   const [res, setRes] = useLocal("lathe.panel", { w: 560 });
@@ -73,7 +75,7 @@ export function App() {
     }
     editing.current = threadKey;
     const saved = drafts.current.get(threadKey);
-    setHome(false);
+    setHome(false); setFinding(false);
     setDraft(saved?.draft ?? ""); setMode(saved?.mode ?? "ai");
   }, [threadKey, draft, mode]);
   useEffect(() => { composer.current?.focus(); }, [threadKey]);
@@ -107,6 +109,7 @@ export function App() {
       else if (m && e.shiftKey && k === "d") { e.preventDefault(); setDialog("db"); }
       else if (m && e.shiftKey && k === "l") { e.preventDefault(); flipMode(); }
       else if (m && e.shiftKey && k === "h") { e.preventDefault(); setHome((h) => !h); }
+      else if (m && !e.shiftKey && k === "f" && !homeOn) { e.preventDefault(); setFinding(true); dispatchEvent(new Event("lathe-find")); }
       else if (m && k === "n") { e.preventDefault(); void lathe.newThread(); }
       else if (m && k === "o") { e.preventDefault(); void lathe.openProject(); }
       else if (m && k === ",") { e.preventDefault(); openSettings(); }
@@ -171,13 +174,13 @@ export function App() {
 
   const front = () => {
     const pane = panel.panes.find((p) => paneKey(p) === panel.at);
-    if (!pane) return <Launcher s={s} open={openPane} onSql={(code) => edit("sql", code)} />;
+    if (!pane) return <Launcher s={s} open={openPane} />;
     if (pane.kind === "step") return s.steps[pane.id] && <StepPane step={s.steps[pane.id]} print={printTheme(s)} zoom={setZoom} onAsk={suggest} openTable={openTable} />;
     if (pane.kind === "scratch") return <Scratchpad s={s} id={threadKey} zoom={setZoom} />;
     if (pane.kind === "map") return <MapView s={s} openStep={(id) => openPane({ kind: "step", id })} />;
     if (pane.kind === "models") return <ModelsView key={pane.start} s={s} start={pane.start} onAsk={suggest} />;
     if (pane.kind === "table") return <TableView s={s} view={pane.view} pick={(view) => openPane({ kind: "table", view })} onSql={(sql) => edit("sql", sql)}
-      onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`${title}: a new step makes ${name}`); }} onAsk={suggest} />;
+      onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`A new step makes ${name}`); }} onAsk={suggest} />;
     const forms = <Forms form={pane.form} pick={openForm} />;
     return pane.form === "report" ? <ReportView s={s} names={names} forms={forms} systemDark={systemDark} />
       : pane.form === "script" ? <ScriptView s={s} forms={forms} />
@@ -220,13 +223,14 @@ export function App() {
       <div className="body" style={{ gridTemplateColumns: cols }}>
         {side.show && (
           <div className="pane-wrap">
-            <Sidebar s={s} a={{ openTable, openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, home: homeOn, showHome: setHome }} />
+            <Sidebar s={s} a={{ openTable, openFile: (name) => openPane({ kind: "table", view: { kind: "file", name } }), openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, home: homeOn, showHome: setHome }} />
             <div className="handle r" onPointerDown={drag("side")} onDoubleClick={() => setSide({ ...side, w: 248 })} />
           </div>
         )}
         {homeOn ? (
           <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} /></main>
         ) : <main className="thread">
+          {finding && <Find changed={s.items} close={() => { setFinding(false); composer.current?.focus(); }} />}
           <Thread key={threadKey} s={s} a={{
             names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
             showMap: () => openPane({ kind: "map" }), openStep: (id) => openPane({ kind: "step", id }), showTable: openTable, addDb: () => setDialog("db"),
@@ -260,7 +264,7 @@ export function App() {
       {dialog === "env" && <EnvDialog s={s} lang={envLang} setLang={setEnvLang} close={() => setDialog(null)} />}
       {dialog === "project" && <NewProject close={() => setDialog(null)} />}
       {(dialog === "palette" || dialog === "switch") && <Palette key={dialog} projectsOnly={dialog === "switch"} s={s} close={() => setDialog(null)} a={{
-        mode: (m) => { setMode(m); setTimeout(() => composer.current?.focus()); }, open: openPane,
+        find: () => { setHome(false); setFinding(true); }, mode: (m) => { setMode(m); setTimeout(() => composer.current?.focus()); }, open: openPane,
         thread: () => setHome(false), openNotebook: () => void openNotebook(), settings: openSettings, switchProject: () => setDialog("switch"), addDb: () => setDialog("db"), newProject: () => setDialog("project"), openDb, openTable, env: openEnv,
         toggleSide: () => setSide((x) => ({ ...x, show: !x.show })), toggleResults: togglePanel, flipMode, home: () => setHome(true),
       }} />}

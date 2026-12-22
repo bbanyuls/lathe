@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import type { Step } from "./types";
 import { cells } from "./cells";
-import { num } from "./ui";
+import { InstallMissing, missingPackage } from "./Environment";
+import { lathe, num } from "./ui";
 
 /** What a step printed, with a table on its last line drawn as a table. `raws`: numbers to point at, in the printed text. */
 export function StepOutput({ step, raws = [], open }: { step: Step; raws?: string[]; open?: (table: string) => void }) {
@@ -38,5 +39,15 @@ function Output({ out, raws = [] }: { out: string; raws?: string[] }) {
   return <>
     <pre className={`out ${all ? "all" : ""}`}>{cut ? rows.slice(0, 10).join("\n") : out}</pre>
     {cut && <button className="more" onClick={() => setAll(true)}>Show all {num(rows.length)} lines</button>}
+  </>;
+}
+
+/** What went wrong, and the way on: install the missing package, or ask the AI. */
+export function StepError({ step, ask }: { step: Step; ask: (text: string) => void }) {
+  if (!step.error) return null;
+  return <>
+    <pre className="out error">{step.error}</pre>
+    {step.status === "error" && (missingPackage(step.error) ? <InstallMissing error={step.error} again={() => lathe.rerun(step.id)} />
+      : <button className="link-b fix-l" onClick={() => ask(`Step ${step.n} (${step.title}) failed. Find out why and fix it.`)}>Ask the AI to fix it</button>)}
   </>;
 }

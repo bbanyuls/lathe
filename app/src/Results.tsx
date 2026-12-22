@@ -1,3 +1,4 @@
+import { sqlName } from "./sqlName";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import type { Grid, Model, State, Step, Table } from "./types";
 import { paint } from "./paint";
@@ -14,14 +15,14 @@ import { checks, ranking } from "./modelChecks";
 import type { Form } from "./Panel";
 import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
-import { useLocal, Menu, saved, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
+import { bytes, useLocal, Menu, saved, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
 
 const FORMS: [Form, string][] = [["report", "Report"], ["pdf", "Paper"], ["tex", "LaTeX"], ["script", "Quarto"]];
 /** The same document four ways. */
 export const Forms = ({ form, pick }: { form: Form; pick: (f: Form) => void }) => (
   <div className="seg mini">{FORMS.map(([f, name]) => <button key={f} aria-pressed={f === form} className={f === form ? "on" : ""} onClick={() => pick(f)}>{name}</button>)}</div>
 );
-export type View = { kind: "table"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
+export type View = { kind: "table"; name: string } | { kind: "file"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
 
 const modelsOf = (s: State) => s.items.flatMap((i) => (i.kind === "step" ? (s.steps[i.id].models ?? []).map((m, at) => ({ ...m, at, stepTitle: s.steps[i.id].title, n0: s.steps[i.id].n })) : []));
 
@@ -50,6 +51,25 @@ export function ResultsList({ s, has, openStep, openModel }: { s: State; has: (.
   </>;
 }
 
+/** A table's name for a file: "data/House prices.csv" becomes House_prices. */
+const tableName = (file: string) => sqlName(file.split("/").pop()!.replace(/\.[^.]+$/, ""), "data");
+/** A name no other table has, unless that table came from this same code. */
+function freeName(s: State, base: string, code: string) {
+  const taken = (n: string) => n in s.tables && !Object.values(s.steps).some((x) => x.saveAs === n && x.code === code);
+  let name = base;
+  for (let i = 2; taken(name); i++) name = `${base}_${i}`;
+  return name;
+}
+
+/** The first rows of a data file, and how many there are. Nothing is loaded into the thread. */
+async function peekFile(name: string): Promise<Grid> {
+  const from = `'${name.replace(/'/g, "''")}'`;
+  const rows = await lathe.tryCode("sql", `select * from ${from} limit 200`);
+  if (!rows.grid || "error" in rows.grid) return { error: rows.error ?? "This file couldn't be read." };
+  const count = await lathe.tryCode("sql", `select count(*) as n from ${from}`);
+  return { ...rows.grid, total: count.grid && "rows" in count.grid ? Number(count.grid.rows[0]?.[0]) : null };
+}
+
 export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; view: View | null; pick: (v: View) => void; onSql: (sql: string) => void; onLoad: (sql: string, name: string, title: string) => void; onAsk: (text: string) => void }) {
   const [show, setShow] = useState<"rows" | "columns" | "chart">(() => (localStorage.getItem("lathe.tableShow") === "chart" ? "chart" : localStorage.getItem("lathe.tableShow") === "columns" ? "columns" : "rows"));
   const pickShow = (x: "rows" | "columns" | "chart") => { localStorage.setItem("lathe.tableShow", x); setShow(x); };
@@ -58,30 +78,32 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
   const t = v?.kind === "table" ? s.tables[v.name] : undefined;
   const conn = v?.kind === "db" ? s.workspace.connections.find((c) => c.id === v.conn) : undefined;
   const dbt = v?.kind === "db" ? conn?.tables.find((x) => x.schema === v.schema && x.name === v.table) : undefined;
-  const key = v ? (v.kind === "table" ? `t:${v.name}:${t?.version}` : `d:${v.conn}:${v.schema}.${v.table}`) : "";
+  const key = v ? (v.kind === "file" ? `f:${v.name}` : v.kind === "table" ? `t:${v.name}:${t?.version}` : `d:${v.conn}:${v.schema}.${v.table}`) : "";
   const [data, setData] = useState<Grid | null>(null);
   useEffect(() => {
     setData(null);
     if (!v) return;
     let live = true;
-    (v.kind === "table" ? (t ? lathe.sample(v.name) : Promise.resolve({ error: `${v.name} isn't in this thread any more.` })) : lathe.peekDb(v.conn, v.schema, v.table)).then((d) => live && setData(d));
+    (v.kind === "file" ? peekFile(v.name) : v.kind === "table" ? (t ? lathe.sample(v.name) : Promise.resolve({ error: `${v.name} isn't in this thread any more.` })) : lathe.peekDb(v.conn, v.schema, v.table)).then((d) => live && setData(d));
     return () => { live = false; };
   }, [key]);
 
   if (!v) return <Empty icon={<Icon.table />} title="No tables yet" text="Tables that steps make show up here, whichever language made them. Database tables open here too." />;
-  const qname = v.kind === "db" && conn ? (v.schema === "main" ? `${conn.name}.${v.table}` : `${conn.name}.${v.schema}.${v.table}`) : "";
+  const qname = v.kind === "file" ? `'${v.name.replace(/'/g, "''")}'` : v.kind === "db" && conn ? (v.schema === "main" ? `${conn.name}.${v.table}` : `${conn.name}.${v.schema}.${v.table}`) : "";
   const options = [
     ...tables.map((x) => ({ id: `t:${x.name}`, label: x.name, view: { kind: "table", name: x.name } as View })),
+    ...s.project.files.map((f) => ({ id: `f:${f.name}`, label: f.name.replace(/^data\//, ""), view: { kind: "file", name: f.name } as View })),
     ...s.workspace.connections.flatMap((c) => c.tables.map((x) => ({ id: `d:${c.id}:${x.schema}.${x.name}`, label: x.schema === "main" ? `${c.name}.${x.name}` : `${c.name}.${x.schema}.${x.name}`, view: { kind: "db", conn: c.id, schema: x.schema, table: x.name } as View }))),
   ];
-  const cur = v.kind === "table" ? `t:${v.name}` : `d:${v.conn}:${v.schema}.${v.table}`;
+  const cur = v.kind === "file" ? `f:${v.name}` : v.kind === "table" ? `t:${v.name}` : `d:${v.conn}:${v.schema}.${v.table}`;
   return (
     <div className="tv">
       <div className="t-head">
         <label className="t-pick">
-          {v.kind === "db" ? <Icon.db /> : <Icon.table />}
+          {v.kind === "db" ? <Icon.db /> : v.kind === "file" ? <Icon.file /> : <Icon.table />}
           <select value={cur} onChange={(e) => { const o = options.find((x) => x.id === e.target.value); if (o) pick(o.view); }}>
             {tables.length > 0 && <optgroup label="In this thread">{options.filter((o) => o.id.startsWith("t:")).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>}
+            {s.project.files.length > 0 && <optgroup label="Files">{options.filter((o) => o.id.startsWith("f:")).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>}
             {s.workspace.connections.map((c) => <optgroup key={c.id} label={`${c.name} (${c.kind})`}>{options.filter((o) => o.id.startsWith(`d:${c.id}:`)).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</optgroup>)}
           </select>
           <Icon.down />
@@ -104,10 +126,14 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
           <div className="m-sep" />
           <button className="m-i" title="Written to data/derived/ as Parquet, so every thread in the project can use it" onClick={() => { close(); void saveTable(t.name); }}>{s.workspace.saved.some((x) => x.name === t.name && x.thread === s.workspace.active) ? "Save to project again" : "Save to project"}</button>
         </>}</Menu>}
+        {v.kind === "file" && <>
+          <button className="btn sm" onClick={() => onSql(`select *\nfrom ${qname}\nlimit 100`)}>Query in SQL</button>
+          <button className="btn sm pri" onClick={() => { const code = `select * from ${qname}`; onLoad(code, freeName(s, tableName(v.name), code), `Load ${v.name.split("/").pop()}`); }}>Load into thread</button>
+        </>}
         {v.kind === "db" && conn && (
           <>
             <button className="btn sm" onClick={() => onSql(`select *\nfrom ${qname}\nlimit 100`)}>Query in SQL</button>
-            <button className="btn sm pri" onClick={() => onLoad(`select * from ${qname}`, v.table.replace(/[^A-Za-z0-9_]/g, "_"), `Load ${v.table} from ${conn.name}`)}>Load into thread</button>
+            <button className="btn sm pri" onClick={() => { const code = `select * from ${qname}`; onLoad(code, freeName(s, v.table.replace(/[^A-Za-z0-9_]/g, "_"), code), `Load ${v.table} from ${conn.name}`); }}>Load into thread</button>
           </>
         )}
       </div>
@@ -117,7 +143,7 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
         {data && "rows" in data && (t && show === "chart"
           ? <ChartPreview key={key} grid={data} name={t.name} onAsk={onAsk} />
           : <DataGrid grid={data} total={data.total ?? t?.rows ?? null} keep={(where, order) => {
-            const base = v.kind === "table" ? v.name : v.table, taken = new Set(Object.keys(s.tables));
+            const base = v.kind === "db" ? v.table : v.kind === "file" ? tableName(v.name) : v.name, taken = new Set(Object.keys(s.tables));
             let name = `${base.replace(/[^A-Za-z0-9_]/g, "_")}_${where ? "filtered" : "sorted"}`;
             for (let i = 2; taken.has(name); i++) name = name.replace(/(_\d+)?$/, `_${i}`);
             onLoad(["select *", `from ${v.kind === "table" ? v.name : qname}`, where, order].filter(Boolean).join("\n"), name, `${where ? "Filter" : "Sort"} ${base}`);
@@ -177,7 +203,7 @@ export function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: st
 }
 
 /** Tables in memory, databases and files: whatever can be looked into. */
-export function DataList({ s, has, open, onSql }: { s: State; has: (...text: string[]) => boolean; open: (v: View) => void; onSql: (code: string) => void }) {
+export function DataList({ s, has, open }: { s: State; has: (...text: string[]) => boolean; open: (v: View) => void }) {
   const tables = Object.values(s.tables).filter((t) => has(t.name, "table"));
   const files = s.project.files.filter((f) => /\.(csv|tsv|parquet|json|xlsx?)$/i.test(f.name) && has(f.name, "file"));
   const databases = s.workspace.connections.map((c) => ({ ...c, tables: c.tables.filter((t) => has(c.name, t.name, "database")) })).filter((c) => c.tables.length || has(c.name, "database"));
@@ -204,8 +230,8 @@ export function DataList({ s, has, open, onSql }: { s: State; has: (...text: str
     {files.length > 0 && <section>
       <h4>Files</h4>
       <div className="vars">{files.map((f) => (
-        <button className="var" key={f.name} onClick={() => onSql(`select *\nfrom '${f.name}'\nlimit 100`)}>
-          <span className="f-name">{f.name}</span><span className="grow" /><span className="go-l">Open in SQL</span>
+        <button className="var" key={f.name} onClick={() => open({ kind: "file", name: f.name })}>
+          <span className="f-name">{f.name}</span><span className="grow" /><span className="dim">{bytes(f.size)}</span>
         </button>
       ))}</div>
     </section>}

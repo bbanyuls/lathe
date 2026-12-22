@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import type { State, StepLang, Trial } from "./types";
 import { Editor } from "./Editor";
 import { InstallMissing } from "./Environment";
@@ -36,7 +36,7 @@ export function Scratchpad({ s, id, zoom }: { s: State; id: string; zoom: (p: st
     toast(name ? `Added as a step that makes ${name}` : "Added to the thread as a step");
   };
   const tables = Object.keys(s.tables), shown = results.get(id)?.[pad.lang];
-  useEffect(() => { if (!code && tables.length && pad.lang === "sql") edit(`select *\nfrom ${tables.at(-1)}\nlimit 100`); }, []);
+  useLayoutEffect(() => { if (!code && tables.length && pad.lang === "sql") edit(`select *\nfrom ${tables.at(-1)}\nlimit 100`); }, []);
   return <div className="scratch">
     <p className="models-lead">Try something on this thread’s tables. Nothing here changes them or joins your script until you keep it.</p>
     <div className="ed-h">

@@ -49,7 +49,8 @@ export function stepMap(order: Step[], files: string[], databases: string[]): St
   const tableBy = new Map<string, string>(), variableBy = new Map<string, string>(); // name -> the last step above that made it
   for (const s of order) {
     if (s.status === "skipped" || s.status === "proposed") continue;
-    for (const f of files) if (new RegExp(`(?<![\\w-])${escape(f)}(?![\\w])`).test(s.code)) { used.set(f, "file"); link(f, s.id, f); }
+    const code = s.code.replace(/''|\\'/g, "'"); // a quote inside a file's name, as SQL or R and Python write it
+    for (const f of files) if (new RegExp(`(?<![\\w-])${escape(f)}(?![\\w])`).test(code)) { used.set(f, "file"); link(f, s.id, f); }
     if (s.lang === "sql") for (const d of databases) if (new RegExp(`(?<![\\w.])"?${escape(d)}"?\\.`).test(s.code)) { used.set(d, "database"); link(d, s.id, d); }
     const tables = new Set([...tableBy.keys()].filter((t) => s.lang === "sql" ? new RegExp(`(?<![\\w.])"?${escape(t)}"?(?![\\w])`, "i").test(bare(s.code, "sql")) : reads(s, t)));
     for (const t of tables) link(tableBy.get(t)!, s.id, t);

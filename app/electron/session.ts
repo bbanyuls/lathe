@@ -8,8 +8,9 @@ import type { Runtime } from "./env.js";
 import { Kernel, type Lang, type RunReply } from "./kernel.js";
 import type { Trial, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds } from "../src/types.js";
 import { toQuarto } from "./script.js";
-import { toLatex, compile, SMALL, table, modelsTable, estimatesTable } from "./paper.js";
+import { toLatex, compile, table, modelsTable, estimatesTable } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
+import { results } from "../src/cells.js";
 import { stepTitle } from "../src/stepTitle.js";
 import type { Names } from "../src/links.js";
 import type { Part } from "../src/notebook.js";
@@ -55,6 +56,8 @@ export interface DbHost {
   prompt(): string;
   saved(): string;
 }
+/** What the user chose for a step the AI wants to run. */
+type Decision = { choice: "run" | "skip"; text?: string } | { choice: "change"; text: string };
 export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; db: DbHost; runtime: () => Runtime; envNote: () => string; threads: () => { id: string; title: string }[]; scratch?: boolean };
 
 export class Session {
@@ -62,7 +65,7 @@ export class Session {
   private kernels: Record<Lang, Kernel>;
   private work: string;
   private loaded: Record<Lang, Record<string, number>> = { r: {}, python: {} }; // table versions each kernel holds
-  private decisions = new Map<string, (d: { choice: "run" | "skip"; code?: string }) => void>();
+  private decisions = new Map<string, (d: Decision) => void>();
   private sessionId: string | undefined;
   private abort: AbortController | null = null;
   private steps = 0;
@@ -313,11 +316,12 @@ export class Session {
   /** A step the AI wants to run waits here until you press Run, Edit or Skip (unless you said not to ask). */
   private async approve(step: Step) {
     if (this.state.settings.ask === "never") return { choice: "run" as const };
-    return new Promise<{ choice: "run" | "skip"; code?: string }>((resolve) => this.decisions.set(step.id, resolve));
+    return new Promise<Decision>((resolve) => this.decisions.set(step.id, resolve));
   }
 
-  decide(id: string, choice: "run" | "skip", code?: string) {
-    this.decisions.get(id)?.({ choice, code });
+  /** `text`: the code to run, or what the user wants instead. */
+  decide(id: string, choice: Decision["choice"], text = "") {
+    this.decisions.get(id)?.(choice === "change" ? { choice, text } : { choice, text: text || undefined });
     this.decisions.delete(id);
   }
 
@@ -387,11 +391,14 @@ export class Session {
     const runner = (lang: StepLang) => async (args: { title: string; code?: string; query?: string; save_as?: string }) => {
       const step = this.newStep(lang, args.title, args.code ?? args.query ?? "", "ai", args.save_as);
       const decision = await this.approve(step);
-      if (decision.choice === "skip") {
-        step.status = "skipped"; step.kept = false; this.changed();
+      if (decision.choice !== "run") {
+        step.status = "skipped"; step.kept = false;
+        if (decision.choice === "change") this.state.items.push({ kind: "you", text: decision.text });
+        this.changed();
+        if (decision.choice === "change") return { content: [{ type: "text" as const, text: `The user didn't run this step. They want something else instead: ${decision.text}` }] };
         return { content: [{ type: "text" as const, text: "The user skipped this step. Don't run it again unless they ask; suggest another way or stop." }] };
       }
-      if (decision.code !== undefined && decision.code !== step.code) step.code = decision.code;
+      if (decision.text !== undefined && decision.text !== step.code) step.code = decision.text;
       return this.toolResult(step, await this.runStep(step));
     };
     const title = z.string().describe("A short plain title for the step, at most 6 words, e.g. 'Load the GDP panel'.");
@@ -631,7 +638,7 @@ ${tables || "(none yet)"}`;
   async paperTex(title: string, figuresFor?: (plot: string, i: number, step: Step) => string) {
     const kept = this.kept();
     const samples: Record<string, Grid> = {};
-    for (const s of kept) for (const t of s.made) if (t.rows <= SMALL && this.state.tables[t.name] && !samples[t.name]) samples[t.name] = await this.sample(t.name);
+    for (const s of kept) for (const t of results(s)) if (this.state.tables[t.name] && !samples[t.name]) samples[t.name] = await this.sample(t.name);
     const figures: Record<string, string> = {};
     let i = 0;
     for (const s of kept) for (const p of s.plots) { i++; figures[p] = figuresFor ? figuresFor(p, i, s) : `figures/step${s.n}-${i}.png`; }

@@ -4,7 +4,8 @@ import { ACCENTS, CODE_FONTS, THEMES, type Theme } from "./theme";
 import { Icon } from "./icons";
 import { printTheme } from "./Results";
 import type { Pane } from "./Panel";
-import { IS_MAC, Kbd, MODELS, Seg, Toggle, home, lathe, num, sqlName, toast } from "./ui";
+import { IS_MAC, Kbd, MODELS, Seg, Toggle, home, lathe, num, toast } from "./ui";
+import { sqlName } from "./sqlName";
 
 function Modal({ title, close, className = "", children }: { title: string; close: () => void; className?: string; children: React.ReactNode }) {
   return (
@@ -322,7 +323,7 @@ export type PaletteActions = {
   switchProject: () => void;
   mode: (m: "ai" | "sql" | "r" | "python") => void; open: (p: Pane) => void; openNotebook: () => void;
   settings: (x?: SettingsSection) => void; addDb: () => void; newProject: () => void; openDb: (conn: string, schema: string, table: string) => void; openTable: (n: string) => void;
-  toggleSide: () => void; toggleResults: () => void; flipMode: () => void; env: (l: "python" | "r") => void; home: () => void;
+  find: () => void; toggleSide: () => void; toggleResults: () => void; flipMode: () => void; env: (l: "python" | "r") => void; home: () => void;
 };
 
 export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; s: State; close: () => void; a: PaletteActions }) {
@@ -352,6 +353,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Write", text: "Write a note", sub: "Markdown", run: () => { a.thread(); void lathe.addNote(); } },
     { group: "Write", text: "Open the scratchpad", sub: "try code without adding a step", key: "⌘ ⇧ J", run: () => a.open({ kind: "scratch" }) },
     { group: "View", text: "Step map", sub: "which steps build on which", run: () => a.open({ kind: "map" }) },
+    { group: "Threads", text: "Find in this thread", key: "⌘ F", run: a.find },
     { group: "Threads", text: "Project overview", sub: "every thread, model and table", key: "⌘ ⇧ H", run: a.home },
     { group: "Threads", text: "New thread", key: "⌘ N", run: () => lathe.newThread() },
     { group: "Threads", text: "Open a notebook…", sub: "Rmd, Quarto, Jupyter, Markdown", run: a.openNotebook },
