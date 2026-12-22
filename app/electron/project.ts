@@ -2,12 +2,12 @@
 // databases every thread can query. Only the threads you used last keep their R and Python running.
 import { sqlName } from "../src/sqlName.js";
 import { readNotebook, type Notebook } from "../src/notebook.js";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { nativeImage, safeStorage, shell } from "electron";
 import { Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
 import * as env from "./env.js";
-import type { EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
+import type { Cover, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
 import { checks } from "../src/modelChecks.js";
 
 const MAX_LIVE = 3;
@@ -19,6 +19,16 @@ type Meta = { version: 2; active?: string; threads: ThreadMeta[]; connections: C
 
 /** A plot as the AI sees it: sharp enough to read, at a fraction of the size drawn for the screen. */
 const plotForAI = (file: string) => { const img = nativeImage.createFromPath(file); return img.getSize().width > 1000 ? img.resize({ width: 1000 }).toPNG() : readFileSync(file); };
+
+const tones = new Map<string, boolean>(); // each run's plots have new names, so a file's answer never changes
+/** Whether a plot was drawn on a dark background: the colour of its corner. */
+function isDark(file: string) {
+  if (!tones.has(file)) {
+    const [b = 255, g = 255, r = 255] = nativeImage.createFromPath(file).crop({ x: 2, y: 2, width: 1, height: 1 }).toBitmap();
+    tones.set(file, (r + g + b) / 3 < 110);
+  }
+  return tones.get(file)!;
+}
 
 export class Project {
   readonly dir: string;
@@ -47,6 +57,16 @@ export class Project {
       const m = JSON.parse(readFileSync(path.join(dir, ".lathe", "project.json"), "utf8"));
       return (m.threads ?? []).filter((t: ThreadMeta) => t.steps > 0 || t.titleSet).sort((a: ThreadMeta, b: ThreadMeta) => b.updated - a.updated);
     } catch { return existsSync(path.join(dir, ".lathe", "thread.json")) ? [{ id: "", title: "Earlier work", created: 0, updated: 0, steps: 1 }] : []; }
+  }
+
+  /** The newest plot any thread of a project drew. */
+  static cover(dir: string): Cover | undefined {
+    const threads = path.join(dir, ".lathe", "threads");
+    if (!existsSync(threads)) return;
+    const plots = readdirSync(threads).map((t) => path.join(threads, t, "plots")).filter((d) => existsSync(d))
+      .flatMap((d) => readdirSync(d).filter((f) => /^s\d.*\.png$/.test(f)).map((f) => path.join(d, f)));
+    const file = plots.map((f) => ({ f, at: statSync(f).mtimeMs })).sort((a, b) => b.at - a.at)[0]?.f;
+    return file ? { file, dark: isDark(file) } : undefined;
   }
 
   /** Another project's threads and data, without starting anything. */
@@ -177,7 +197,7 @@ export class Project {
         output: output && { name: output.name, rows: output.rows, cols: output.cols },
         id: t.id, title: t.title, updated: t.updated, steps: order.length, errors: order.filter((s) => s.status === "error").length,
         outline: order.slice(0, 5).map((s) => ({ title: s.title, lang: s.lang, status: s.status })),
-        question: asked?.text, answer: said.at(-1)?.text, plot, models,
+        question: asked?.text, answer: said.at(-1)?.text, plot, dark: plot ? isDark(plot) : undefined, models,
         paper: paper?.status === "done" && paper.pdf && existsSync(paper.pdf) ? { pdf: paper.pdf, built: paper.built ?? 0 } : undefined,
       });
     }

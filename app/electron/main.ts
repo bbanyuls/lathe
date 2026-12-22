@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Project } from "./project.js";
 import { cacheSizes, clearCache } from "./env.js";
 import { NOTEBOOK } from "../src/notebook.js";
-import type { NewConnection, PlotTheme, Settings, State, Workspace } from "../src/types.js";
+import type { Shelf, NewConnection, PlotTheme, Settings, State, Workspace } from "../src/types.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const userFile = (name: string) => path.join(app.getPath("userData"), name);
@@ -57,11 +57,15 @@ function demoProject() {
 
 function send(s: State) { win?.webContents.send("state", s); }
 
-function saveRecent() { writeFileSync(userFile("recent.json"), JSON.stringify(recent.map(({ name, dir, opened }) => ({ name, dir, opened })), null, 1)); }
+const COLORS = 6; // folder colours, .tone-0 to .tone-5 in app.css
+function saveRecent() { writeFileSync(userFile("recent.json"), JSON.stringify(recent.map(({ name, dir, opened, color }) => ({ name, dir, opened, color })), null, 1)); }
 
 function open(dir: string, startAt?: string) {
   project?.dispose();
-  recent = [{ name: path.basename(dir), dir, opened: Date.now() }, ...recent.filter((r) => r.dir !== dir && existsSync(r.dir))].slice(0, 12);
+  const color = recent.find((r) => r.dir === dir)?.color;
+  recent = [{ name: path.basename(dir), dir, opened: Date.now(), color }, ...recent.filter((r) => r.dir !== dir && existsSync(r.dir))].slice(0, 12);
+  // A project keeps its folder colour. A new one gets the colour fewest others have.
+  for (const r of recent) r.color ??= [...Array(COLORS).keys()].map((c) => [recent.filter((x) => x.color === c).length, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1])[0][1];
   saveRecent();
   // Counted once here, not on every update: other projects don't change while this one is open.
   recent = recent.map((r) => ({ ...r, threads: r.dir === dir ? undefined : Project.threadsIn(r.dir).length }));
@@ -179,6 +183,10 @@ handle("openProject", async (dir?: string, startAt?: string) => {
   if (canLeaveProject()) open(dir, startAt || undefined);
 });
 handle("projectOutline", (dir: string) => Project.outline(dir));
+handle("library", (): Shelf[] => recent.map(({ name, dir, color = 0 }) => {
+  const { threads, data } = Project.outline(dir);
+  return { name, dir, color, threads: threads.length, data: data.map((d) => d.name.split("/").pop()!), cover: Project.cover(dir) };
+}));
 handle("forgetProject", (dir: string) => { recent = recent.filter((r) => r.dir !== dir); saveRecent(); need().push(); });
 handle("newProject", (name: string) => {
   const clean = name.trim().replace(/[/\\:]/g, "-");
