@@ -63,6 +63,8 @@ export interface DbHost {
 type Decision = { choice: "run" | "skip"; text?: string } | { choice: "change"; text: string };
 export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; onLive?: (l: Omit<Live, "thread">) => void; plotForAI?: (file: string) => Buffer; facts?: () => Fact[]; learn?: (text: string) => Fact | undefined; article?: { read(): string; write(old: string, next: string, steps: Step[]): { error?: string } }; db: DbHost; runtime: () => Runtime; envNote: () => string; threads: () => { id: string; title: string }[]; scratch?: boolean };
 
+const noteId = () => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
 export class Session {
   state: ThreadState;
   private kernels: Record<Lang, Kernel>;
@@ -217,7 +219,7 @@ export class Session {
 
   /** A note at a place in the thread, or at its end. Empty, unless Lathe wrote it. */
   addNote(at = this.state.items.length, made?: string) {
-    const id = `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+    const id = noteId();
     this.state.items.splice(at, 0, { kind: "note", id, text: made ?? "", made });
     // What the AI had read is remembered by its place in the thread, so it moves along.
     for (const l of this.state.looks ?? []) if (l.at > at) l.at++;
@@ -240,7 +242,7 @@ export class Session {
   /** Fill an empty thread with a notebook's text and code. Nothing runs yet. */
   load(parts: Part[]) {
     for (const p of parts) {
-      if (p.kind === "note") { const id = this.addNote(); this.editNote(id, p.text); continue; }
+      if (p.kind === "note") { this.state.items.push({ kind: "note", id: noteId(), text: p.text.trim() }); continue; }
       this.newStep(p.lang, p.title, p.code, "you", p.saveAs).status = "ready";
     }
     this.changed();
