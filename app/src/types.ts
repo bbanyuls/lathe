@@ -76,7 +76,7 @@ export type Look = { name: string; text: string; at: number };
 export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
 /** A note's `made` is what Lathe itself wrote in it, such as a check's result: numbers from there count as traced. */
-export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "error"; text: string };
+export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "error"; text: string }; // learned: the AI noted a fact
 
 /** A message written while the AI was working. It goes next, in order. */
 export type Queued = { id: string; text: string };
@@ -135,6 +135,9 @@ export type Cover = { file: string; dark: boolean };
 /** A project as a folder in the library: `color` is which of the folder colours it keeps. */
 export type Shelf = { name: string; dir: string; color: number; threads: number; data: string[]; cover?: Cover };
 
+/** Something lasting about a project that its files don't say, kept for every thread. */
+export type Fact = { id: string; text: string; by: "you" | "ai"; at: number };
+
 /** One figure of the open project. `key` names it across reruns, which give the file a new name. */
 export type Figure = { key: string; file: string; step: string; n: number; title: string; thread: string; from: string };
 
@@ -179,6 +182,7 @@ export type Workspace = {
   active: string;
   connections: Connection[];
   saved: SavedTable[];
+  facts: Fact[]; // what the analyst knows about the project
   stars: string[]; // keys of the figures you starred
   env: EnvState;
   recent: { name: string; dir: string; opened: number; threads?: number; color?: number }[]; // threads: how many, for projects that aren't open
@@ -265,6 +269,9 @@ export type Api = {
   overview(): Promise<ThreadSummary[]>;
   library(): Promise<Shelf[]>;
   figures(): Promise<Figure[]>;
+  addFact(text: string): Promise<void>;
+  editFact(id: string, text: string): Promise<void>;
+  forgetFact(id: string): Promise<void>;
   star(key: string, on: boolean): Promise<void>;
   openThread(id: string): Promise<void>;
   renameThread(id: string, title: string): Promise<void>;

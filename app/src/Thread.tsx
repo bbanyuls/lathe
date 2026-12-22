@@ -17,7 +17,7 @@ import type { Names } from "./links";
 import { Picks, match, type Pick } from "./Picks";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; beside?: string; showTable: (n: string) => void; addDb: () => void };
+export type ThreadActions = { names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; showProjectNotes: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; beside?: string; showTable: (n: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -61,22 +61,26 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   // Failed, and the AI is at work on it: the error is its business, not yours.
   const fixing = (x: Step) => working && x.status === "error" && (s.agent.fixing === x.id || (x.by === "ai" && x === lastStep));
   // Said on the way to an answer: the AI goes on after it.
-  const brief = (n: number) => { const next = s.items.slice(n + 1).find((i) => i.kind !== "note"); return next ? next.kind === "say" || (next.kind === "step" && s.steps[next.id].by === "ai") : working; };
+  const brief = (n: number) => { const next = s.items.slice(n + 1).find((i) => i.kind !== "note" && i.kind !== "learned"); return next ? next.kind === "say" || (next.kind === "step" && s.steps[next.id].by === "ai") : working; };
   const item = (it: Item, n: number) => {
     if (it.kind === "you") return <div className="you">{it.text}</div>;
     if (it.kind === "say") return <Answer last={n === lastSay} brief={brief(n)} suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
     if (it.kind === "note") return <Note id={it.id} text={it.text} from={whole} names={a.names} go={a.go} show={show} />;
+    if (it.kind === "learned") {
+      const f = s.workspace.facts.find((x) => x.id === it.id);
+      return f && <div className="learned"><Icon.doc /><button className="link" title="See what it knows about this project" onClick={a.showProjectNotes}>Noted for this project</button><span>{f.text}</span><button className="link" onClick={() => lathe.forgetFact(f.id)}>Forget</button></div>;
+    }
     if (it.kind === "error") return <p className="say err">{it.text}</p>;
     const step = s.steps[it.id], old = stale.get(step.id);
     return step.status === "proposed"
       ? <Proposal step={step} ask={s.settings.ask} />
       : <Card step={step} spot={spot?.step === step.id ? spot : null} open={lastSteps.has(step.id)} fixing={fixing(step)} busy={working} a={a} stale={old && { table: old.table, n: s.steps[old.by].n }} />;
   };
-  const keyOf = (n: number) => { const it = s.items[n]; return it.kind === "step" || it.kind === "note" ? it.id : n; };
+  const keyOf = (n: number) => { const it = s.items[n]; return it.kind === "step" || it.kind === "note" || it.kind === "learned" ? it.id : n; };
   // The thread in pieces: an item on its own, or steps that were only working, one after another, folded into a line.
   const parts: { at: number; folded: number[] }[] = [];
   s.items.forEach((it, n) => {
-    const fold = it.kind === "step" && !stale.has(it.id) && onlyWorking(s.steps[it.id]), last = parts.at(-1);
+    const fold = it.kind === "step" && !stale.has(it.id) && onlyWorking(s.steps[it.id]), last = parts.findLast((p) => s.items[p.at].kind !== "learned"); // noting something doesn't break up the work around it
     if (fold && last?.folded.length) last.folded.push(n); else parts.push({ at: n, folded: fold ? [n] : [] });
   });
   const busy = s.agent.status === "working" || order.some((x) => x.status === "running");

@@ -7,7 +7,8 @@ import { query, tool, createSdkMcpServer, type SDKMessage } from "@anthropic-ai/
 import type { Runtime } from "./env.js";
 import { risks, type Risk } from "../src/risk.js";
 import { Kernel, type Lang, type RunReply, type RawBlock } from "./kernel.js";
-import type { Block, Trial, Live, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, View } from "../src/types.js";
+import { projectContext } from "../src/projectNotes.js";
+import type { Fact, Block, Trial, Live, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, View } from "../src/types.js";
 import { toQuarto } from "./script.js";
 import { toLatex, compile, table, modelsTable, estimatesTable } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
@@ -20,7 +21,7 @@ import { staleSteps } from "../src/stale.js";
 import { settle } from "../src/settle.js";
 import { checks, checkText } from "../src/modelChecks.js";
 
-const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table", "prepare_paper"].map((t) => `mcp__lathe__${t}`);
+const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table", "prepare_paper", "remember"].map((t) => `mcp__lathe__${t}`);
 const kernelFor = (lang: StepLang): Lang => (lang === "r" ? "r" : "python");
 const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?)$/i;
 const NOT_DATA = new Set(["r-packages.json", "package.json", "package-lock.json", "tsconfig.json"]); // project files, not data
@@ -60,7 +61,7 @@ export interface DbHost {
 }
 /** What the user chose for a step the AI wants to run. */
 type Decision = { choice: "run" | "skip"; text?: string } | { choice: "change"; text: string };
-export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; onLive?: (l: Omit<Live, "thread">) => void; plotForAI?: (file: string) => Buffer; db: DbHost; runtime: () => Runtime; envNote: () => string; threads: () => { id: string; title: string }[]; scratch?: boolean };
+export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; onLive?: (l: Omit<Live, "thread">) => void; plotForAI?: (file: string) => Buffer; facts?: () => Fact[]; learn?: (text: string) => Fact | undefined; db: DbHost; runtime: () => Runtime; envNote: () => string; threads: () => { id: string; title: string }[]; scratch?: boolean };
 
 export class Session {
   state: ThreadState;
@@ -475,6 +476,12 @@ export class Session {
           queuePaper();
           return { content: [{ type: "text" as const, text: "Queued. Finish with the findings and caveats for the paper. The viewer will display compilation progress after your reply." }] };
         }),
+        ...(this.opts.learn ? [tool("remember", "Keep one lasting fact about this project for every future thread: what a column or code means, a unit, a definition or rule the user gave, only when explicitly supplied by the user. The user sees it and can remove it. Not for results.",
+          { fact: z.string().describe("One short plain sentence that makes sense on its own.") }, async ({ fact }) => {
+            const kept = this.opts.learn!(fact);
+            if (kept) { this.state.items.push({ kind: "learned", id: kept.id }); this.changed(); }
+            return { content: [{ type: "text" as const, text: kept ? "Noted." : "Not kept: it is known already, or there is no room." }] };
+          })] : []),
         tool("look_at_table", "See a table's columns and types and, if the user allows it, a few rows and a summary of every column (missing, distinct, quartiles, top values). Look before you model.", { name: z.string() }, async ({ name }) => {
           const t = this.state.tables[name];
           if (!t) return { content: [{ type: "text" as const, text: `No table called ${name}. Tables: ${Object.keys(this.state.tables).join(", ") || "none yet"}.` }], isError: true };
@@ -497,7 +504,9 @@ export class Session {
     const files = this.state.project.files.map((f) => `- ${f.name}`).join("\n");
     return `You are the analyst inside Lathe, a desktop app for data analysis in R, SQL and Python. It is a conversation: the user asks, you answer, and the work you do to get there is folded away under your words. They may approve, edit or skip each step.
 
-${this.state.settings.ask === "talk" ? `The user chose "Talk only": you can't run code now. Answer in words: explain, plan, interpret what is already in the thread. If a question needs code, say what you would do and that they can allow it under the message box.\n\n` : ""}How to work:
+${this.state.settings.ask === "talk" ? `The user chose "Talk only": you can't run code now. Answer in words: explain, plan, interpret what is already in the thread. If a question needs code, say what you would do and that they can allow it under the message box.\n\n` : ""}${projectContext(this.opts.facts?.() ?? [])}
+
+How to work:
 - Do the analysis in small steps. Each tool call is one step that does one thing, with a short plain title.
 - Choose the language for each step yourself. Never ask the user to pick a language. Respect an explicit choice. Use SQL (DuckDB) to load, filter, join and summarise files; R for statistics and econometrics; Python for everything else and for plots. Tables move between languages by name on their own.
 - Only use packages that are installed. R: ${r.packages.join(", ") || "base R only"}. Python: ${python.packages.join(", ") || "standard library"}. ${this.opts.envNote()} If you need a package that isn't there, say which one in a sentence; the user can install it from the step's error with one click. Never install packages from code.
@@ -511,7 +520,7 @@ ${this.state.settings.ask === "talk" ? `The user chose "Talk only": you can't ru
 - When the user explicitly requests a paper or PDF, complete the requested analysis first, then call prepare_paper. Do not use it just to plan a paper. Your final answer is included in the paper, so write findings, not build instructions. Never claim the PDF has finished compiling.
 - When an equation helps, use LaTeX between double dollar signs for display or single dollar signs for inline math. Explain the variables briefly. Figures appear in the conversation with the step that created them.
 - Lathe checks each number in your answer against the steps' output and marks the ones it can't find. If you want to report a difference, ratio or percentage no step printed, compute and print it in a step first.
-- When you're done, answer in 2–4 plain sentences: what you found, with the key numbers, and any caveat. Don't claim more than the output shows. No markdown headings.
+- When you're done, answer in 2–4 plain sentences unless asked otherwise: what you found, with the key numbers, and any caveat. Don't claim more than the output shows. No markdown headings.
 
 - The user can link to a step in the thread as [[step 3]], and so can you.
 

@@ -3,7 +3,7 @@
 // (or, to keep the question readable, in LATHE_CLAUDE_SCRIPT: a file with {"question": [orders]}, looked up by the question).
 // {"run_python": {"title": "…", "code": "…"}} calls one of Lathe's tools, {"say": "…"} answers.
 // Each tool's reply is appended to the file in LATHE_CLAUDE_LOG.
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const send = (m) => process.stdout.write(JSON.stringify(m) + "\n");
 const session_id = "11111111-1111-4111-8111-111111111111";
@@ -40,6 +40,7 @@ async function turn(text) {
 createInterface({ input: process.stdin }).on("line", (line) => {
   if (!line.trim()) return;
   const m = JSON.parse(line);
+  if (m.type === "control_request" && m.request.subtype === "initialize" && process.env.LATHE_CLAUDE_PROMPT) writeFileSync(process.env.LATHE_CLAUDE_PROMPT, [process.argv.join(" "), m.request.systemPrompt ?? ""].flat().join("\n")); // what the AI is told
   if (m.type === "control_request") send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: {} } });
   else if (m.type === "control_response") { waiting.get(m.response.request_id)?.(m.response.response?.mcp_response ?? m.response); waiting.delete(m.response.request_id); }
   else if (m.type === "user") void turn(typeof m.message.content === "string" ? m.message.content : m.message.content.map((c) => c.text ?? "").join("\n"));
