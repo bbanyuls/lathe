@@ -5,8 +5,8 @@ import os from "node:os";
 import { z } from "zod";
 import { query, tool, createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
 import type { Runtime } from "./env.js";
-import { Kernel, type Lang, type RunReply } from "./kernel.js";
-import type { Trial, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds } from "../src/types.js";
+import { Kernel, type Lang, type RunReply, type RawBlock } from "./kernel.js";
+import type { Block, Trial, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, View } from "../src/types.js";
 import { toQuarto } from "./script.js";
 import { toLatex, compile, table, modelsTable, estimatesTable } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
@@ -165,6 +165,12 @@ export class Session {
       this.state.items = (saved.items ?? []).filter((i: Item) => i.kind !== "note" || i.text.trim());
       this.state.steps = saved.steps ?? {};
       this.state.looks = saved.looks;
+      // Threads saved before output was kept in blocks have one table at most, and what came before it.
+      for (const st of Object.values(this.state.steps) as (Step & { view?: View & { before: string } })[]) if (st.view) {
+        const { before, ...table } = st.view;
+        st.blocks = [...(before.trim() ? [{ kind: "text" as const, text: before }] : []), { kind: "table", text: st.stdout, table }];
+        delete st.view;
+      }
       for (const st of Object.values(this.state.steps)) if (st.status === "proposed" || st.status === "running") st.status = "skipped";
       this.sessionId = saved.sessionId;
       if (saved.paper?.pdf && existsSync(saved.paper.pdf)) this.state.paper = saved.paper;
@@ -297,9 +303,7 @@ export class Session {
     for (const p of old) if (!(reply.plots ?? []).includes(p)) rmSync(p, { force: true });
     step.status = reply.ok ? "done" : "error";
     step.stdout = reply.stdout ?? ""; step.error = reply.error; step.plots = reply.plots ?? []; step.ms = reply.ms ?? 0;
-    const cut = (row: string[]) => row.slice(0, 30).map((c) => (c.length > 160 ? c.slice(0, 159) + "…" : c));
-    const [header = [], ...rows] = reply.table ? parseCsv(reply.table.sample) : [];
-    step.view = reply.table && header.length ? { header: cut(header), rows: rows.map(cut), total: reply.table.rows, cols: header.length, before: reply.table.before } : undefined;
+    step.blocks = (reply.blocks ?? []).map(block);
     step.models = (reply.models ?? []).map((m) => ({ ...m, step: step.id }));
     step.made = (reply.tables ?? []).map((t) => ({ name: t.name, rows: t.rows, cols: t.cols, diff: t.diff ?? null }));
     for (const t of reply.tables ?? []) {
@@ -337,9 +341,12 @@ export class Session {
     const r = await this.kernels[k].run(`try-${Date.now().toString(36)}`, code, { lang, trial: true });
     for (const p of this.tried[lang] ?? []) rmSync(p, { force: true });
     this.tried[lang] = r.plots ?? [];
-    const lines = r.table ? parseCsv(r.table.sample) : [];
+    // The last table can be sorted and filtered, so it comes whole and apart from the rest.
+    const at = (r.blocks ?? []).findLastIndex((b) => b.kind === "table"), raw = r.blocks?.[at], table = raw?.kind === "table" ? raw.table : undefined;
+    const lines = table ? parseCsv(table.sample) : [];
     return { ok: r.ok, stdout: r.stdout ?? "", error: r.error, plots: r.plots ?? [], ms: r.ms ?? 0,
-      grid: r.table ? { header: lines[0] ?? [], types: r.table.columns.map((c) => c.type), rows: lines.slice(1), total: r.table.rows } : undefined };
+      blocks: (r.blocks ?? []).filter((_, i) => i !== at).map(block),
+      grid: table ? { header: lines[0] ?? [], types: table.columns.map((c) => c.type), rows: lines.slice(1), total: table.rows } : undefined };
   }
 
   /** Run a step again where it is, in the same sessions (after you changed something it reads). */
@@ -787,6 +794,14 @@ ${tables || "(none yet)"}`;
     this.kernels.r.stop();
     this.kernels.python.stop();
   }
+}
+
+/** A block to keep: at most 30 columns of a table, and no very long cells. */
+function block(b: RawBlock): Block {
+  if (b.kind !== "table") return b;
+  const cut = (row: string[]) => row.slice(0, 30).map((c) => (c.length > 160 ? c.slice(0, 159) + "…" : c));
+  const [header = [], ...rows] = parseCsv(b.table.sample);
+  return { kind: "table", text: b.text, table: { header: cut(header), rows: rows.map(cut), total: b.table.rows, cols: header.length } };
 }
 
 function parseCsv(text: string): string[][] {

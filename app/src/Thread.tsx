@@ -217,8 +217,8 @@ function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: numbe
       {isOpen && step.status !== "skipped" && <Code code={step.code} lang={step.lang} whole={shown === true} />}
       <StepOutput key={spot?.k} step={step} raws={spot?.raws} open={a.showTable} />
       <StepError step={step} ask={a.suggest} />
-      {step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} open={() => a.openStep(step.id)}
-        ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}
+      {step.plots.length > 0 && <div className={step.plots.length > 1 ? "plots many" : "plots"}>{step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} open={() => a.openStep(step.id)}
+        ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}</div>}
       {step.made.length > 0 && (
         <div className="result">
           {step.made.map((t) => <TableResult key={t.name} table={t} show={a.showTable} />)}

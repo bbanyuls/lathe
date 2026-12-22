@@ -3,6 +3,7 @@ import type { State, StepLang, Trial } from "./types";
 import { Editor } from "./Editor";
 import { InstallMissing } from "./Environment";
 import { DataGrid } from "./Results";
+import { Blocks } from "./StepOutput";
 import { Icon } from "./icons";
 import { LANG, Seg, fileUrl, keys, lathe, toast, useLocal } from "./ui";
 
@@ -56,7 +57,7 @@ export function Scratchpad({ s, id, zoom }: { s: State; id: string; zoom: (p: st
       </div>
       {shown.error && <><pre className="out error">{shown.error}</pre><InstallMissing error={shown.error} again={run} /></>}
       {shown.plots.map((p, i) => <button key={p} className="plot-frame" title="Click to enlarge" onClick={() => zoom(p)}><img src={fileUrl(p)} alt={`Figure ${i + 1} from the scratchpad`} /></button>)}
-      {shown.stdout.trim() && <pre className="out">{shown.stdout.trim()}</pre>}
+      <Blocks blocks={shown.blocks} />
       {shown.grid && "rows" in shown.grid && <DataGrid grid={shown.grid} total={shown.grid.total ?? null} />}
       {shown.ok && !shown.stdout.trim() && !shown.grid && !shown.plots.length && <p className="dim">It ran, and showed nothing. End with a value to see it.</p>}
     </div>}

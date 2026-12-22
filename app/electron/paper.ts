@@ -2,9 +2,10 @@
 // small result tables become booktabs tables, plots become figures, logged models become one
 // comparison table, and the code of every kept step goes to an appendix so the paper can be checked.
 import { spawn, execFileSync } from "node:child_process";
-import type { Grid, Item, Model, State, Step } from "../src/types.js";
+import type { Grid, Item, Model, State, Stats, Step, View } from "../src/types.js";
 import { checks, ranking } from "../src/modelChecks.js";
-import { nonZero, results, SMALL, whole } from "../src/cells.js";
+import { nonZero, printed, results, SMALL } from "../src/cells.js";
+import { coefRows, factTexts } from "../src/stats.js";
 import { estimates, type Below } from "../src/estimates.js";
 import { relink, type Names } from "../src/links.js";
 
@@ -99,8 +100,20 @@ const fmtNum = (v: string) => {
   return Math.abs(n) >= 1000 ? n.toFixed(1) : Number(n.toPrecision(4)).toString();
 };
 
+/** A fitted model or a test a step printed: a table of its estimates, or one line for a test. */
+function statsTex(s: Stats, name: string): string {
+  const t = coefRows(s), less = (x: string) => esc(x).replace(/^<\s*/, "$<$ "), minus = (x: string) => less(x).replace(/(^| )-(?=[\d.])/g, "$1$-$");
+  const facts = factTexts(s).map(([k, v]) => `${esc(k).replace(/²/g, "$^2$")} ${v.startsWith("<") ? "" : "= "}${minus(v)}`).join(", ") + "." + (s.note ? ` ${esc(s.note)}.` : "");
+  const what = `${esc(s.title)}${s.about ? `, \\texttt{${esc(s.about)}}` : ""}`;
+  if (!t) return `${what}: ${facts}`;
+  return ["\\begin{table}[htbp]", "\\centering\\small", `\\caption{${what}}`, `\\label{tab:${name.replace(/[^A-Za-z0-9]/g, "")}}`, "\\begin{tabular}{lrrrrr}", "\\toprule",
+    t.header.map((h) => esc(h)).join(" & ") + " \\\\", "\\midrule",
+    ...t.rows.map((r) => r.map((c, j) => (j ? minus(c) : `\\texttt{${esc(c)}}`)).join(" & ") + " \\\\"),
+    "\\bottomrule", "\\end{tabular}", `\\par\\smallskip\\footnotesize ${facts}`, "\\end{table}"].join("\n");
+}
+
 /** caption is LaTeX already. */
-export function table(name: string, g: Grid, rows: number, caption: string): string {
+export function table(name: string, g: Grid | View, rows: number, caption: string): string {
   if ("error" in g) return "";
   const cols = g.header.slice(0, COLS);
   const body = g.rows.slice(0, ROWS);
@@ -259,7 +272,7 @@ export function toLatex(p: PaperInput): string {
     const s = state.steps[item.id];
     out.push(`\\subsection{${esc(s.title)}}`, `\\label{step:${s.n}}`, "");
     if (notes.length) { out.push(notes.join("\n\n"), ""); notes = []; }
-    const big = s.made.filter((t) => t.rows > SMALL);
+    const big = s.made.filter((t) => t.rows > SMALL || t.cols > 12);
     const small = results(s).filter((t) => samples[t.name]);
     const say = [
       `Step ${s.n} (${LANG[s.lang]}, code in Appendix~\\ref{app:code})`,
@@ -268,9 +281,8 @@ export function toLatex(p: PaperInput): string {
     ].join("");
     out.push(say, "");
     for (const t of small) out.push(table(t.name, samples[t.name], t.rows, `${esc(s.title)} (\\texttt{${esc(t.name)}})`), "");
-    const plain = s.stdout.trim(), result = whole(s);
-    if (result && !s.made.length) out.push(table(`step-${s.n}`, result, result.rows.length, esc(s.title)), "");
-    else if (!s.made.length && !s.plots.length && plain && plain.split("\n").length <= 25) out.push("\\begin{Verbatim}", plain, "\\end{Verbatim}", "");
+    printed(s).forEach((b, i) => out.push(...(b.kind === "stats" ? [statsTex(b.stats, `step-${s.n}-${i}`)] : b.kind === "table" ? [table(`step-${s.n}-${i}`, b.table, b.table.total, esc(s.title))]
+      : ["\\begin{Verbatim}", b.text.replace(/\\end\{Verbatim\}/g, "\\end {Verbatim}"), "\\end{Verbatim}"]), ""));
     for (const plot of s.plots) {
       const f = figures[plot];
       if (!f) continue;

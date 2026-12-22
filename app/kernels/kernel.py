@@ -12,7 +12,7 @@ ops:
   refit {step, index, column, versions}           fit that model again with columns or rows left out
   peek  {sql, n}                                  run a query only to look at it; nothing is kept
 """
-import ast, contextlib, copy, importlib, importlib.util, io, json, math, os, random, re, sys, time, traceback
+import ast, contextlib, copy, importlib, importlib.util, io, json, math, os, random, re, sys, time, traceback, warnings
 
 # A Python without what the kernel needs says so, instead of failing on import; Lathe offers to install it.
 _missing = [m for m in ("pandas", "duckdb", "matplotlib") if importlib.util.find_spec(m) is None]
@@ -23,12 +23,13 @@ if _missing:
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-plt.show = lambda *a, **k: None  # figures are collected after each step; show() would only warn
 plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.alpha": .25,
                      "font.size": 10, "axes.titlesize": 11, "axes.titleweight": "bold", "figure.figsize": (7, 4.6)})
 import duckdb
 import pandas as pd
 import numpy as np
+with contextlib.suppress(Exception):
+    np.set_printoptions(legacy="1.25")  # print 0.9, not np.float64(0.9)
 
 OUT = sys.stdout
 sys.stdout = sys.stderr  # stray prints from libraries must never break the protocol
@@ -39,6 +40,30 @@ os.makedirs(PLOTS, exist_ok=True); os.makedirs(TABLES, exist_ok=True)
 ns: dict = {"__name__": "__main__", "pd": pd}  # log_model is added once it's defined
 seen: dict = {}  # name -> copy of the table as it was after the last step, to spot changes
 pd.set_option("display.width", 120); pd.set_option("display.max_columns", 20)
+
+
+def one_line_warning(message, category, filename, lineno, line=None):
+    """A warning on one line, naming the line of the step it came from, so the window can set it apart."""
+    where = f", line {lineno}" if filename == "<step>" else ""
+    return f"Warning: {' '.join(str(message).split())} ({category.__name__}{where})\n"
+
+
+warnings.formatwarning = one_line_warning
+
+
+FIGURE_FILES: list = []  # what the current step drew
+
+
+def collect(*_, **__):
+    """Save the open figures and close them, as a notebook does, so what is drawn next starts on a clean figure."""
+    for num in plt.get_fignums():
+        path = os.path.join(PLOTS, f"{RUN}-{len(FIGURE_FILES)}.{FIGURES}")
+        plt.figure(num).savefig(path, dpi=144, bbox_inches="tight")
+        FIGURE_FILES.append(path)
+    plt.close("all")
+
+
+plt.show = collect
 
 
 def frames():
@@ -112,6 +137,7 @@ def changed_tables(step):
 MODELS: list = []  # what log_model() recorded during the current step
 FITS: dict = {}  # step -> the fitted models it logged, in the same order, so they can be fitted again another way
 STEP = ""  # the step that is running
+RUN = ""  # this run of it
 FIGURES = "png"  # or "pdf", for print
 
 
@@ -136,8 +162,8 @@ def _coefs(model):
     try:
         ci = np.asarray(model.conf_int(0.05))
         names = list(getattr(model.model, "exog_names", None) or [f"x{i}" for i in range(len(model.params))])
-        est, p, se = (np.asarray(v, dtype=float) for v in (model.params, model.pvalues, model.bse))
-        return [{"term": str(t), "est": _number(est[i]), "se": _number(se[i]), "lo": _number(ci[i][0]), "hi": _number(ci[i][1]), "p": _number(p[i])}
+        est, p, se, stat = (np.asarray(v, dtype=float) for v in (model.params, model.pvalues, model.bse, model.tvalues))
+        return [{"term": str(t), "est": _number(est[i]), "se": _number(se[i]), "stat": _number(stat[i]), "lo": _number(ci[i][0]), "hi": _number(ci[i][1]), "p": _number(p[i])}
                 for i, t in enumerate(names[:40])]
     except Exception:
         return None
@@ -282,17 +308,120 @@ def refit(step, index, column, versions, seconds=20):
     return {"ok": True, "results": results}
 
 
-def run_python(code, buf, space):
-    """Run the code in a namespace. A table on the last line is returned instead of printed."""
-    tree = ast.parse(code)
-    last = tree.body.pop() if tree.body and isinstance(tree.body[-1], ast.Expr) else None
-    exec(compile(tree, "<step>", "exec"), space)
-    if last is not None:
-        value = eval(compile(ast.Expression(last.value), "<step>", "eval"), space)
-        if isinstance(value, (pd.DataFrame, pd.Series)):
-            return value
-        if value is not None and not quiet(value):
-            print(repr(value), file=buf)
+MODEL_TITLES = {"OLS": "Linear regression", "WLS": "Weighted linear regression", "Logit": "Logistic regression", "Probit": "Probit regression", "Poisson": "Poisson regression"}
+TEST_TITLES = {"TtestResult": "t-test", "PearsonRResult": "Pearson correlation", "SignificanceResult": "Rank correlation", "MannwhitneyuResult": "Mann–Whitney U test",
+               "WilcoxonResult": "Wilcoxon signed-rank test", "KruskalResult": "Kruskal–Wallis test", "F_onewayResult": "One-way ANOVA", "ShapiroResult": "Shapiro–Wilk test",
+               "Chi2ContingencyResult": "Chi-squared test", "Power_divergenceResult": "Chi-squared test", "KstestResult": "Kolmogorov–Smirnov test",
+               "LeveneResult": "Levene test", "BartlettResult": "Bartlett test", "NormaltestResult": "Normality test"}
+
+
+def stats_of(value):
+    """A fitted statsmodels model or a scipy test, as what a reader looks for: its estimates and a few facts. None for anything else."""
+    fact = lambda label, v: [] if v is None else [{"label": label, "value": v}]
+    kind = type(value)
+    if kind.__module__.startswith("scipy.stats") and np.ndim(getattr(value, "statistic", [0])) == 0 and np.ndim(getattr(value, "pvalue", [0])) == 0:
+        facts = fact("Statistic", _number(value.statistic))
+        df = getattr(value, "df", getattr(value, "dof", None))
+        facts += fact("df", _number(df) if np.ndim(df) == 0 else None) + fact("p", _number(value.pvalue))
+        with contextlib.suppress(Exception):
+            ci = [_number(x) for x in value.confidence_interval(0.95)]
+            if None not in ci:
+                facts += fact("95% interval", ci)
+        return {"title": TEST_TITLES.get(kind.__name__, re.sub(r"_?(Result|_)$", "", kind.__name__)), "facts": facts}
+    model = getattr(value, "model", None)
+    if not kind.__module__.startswith("statsmodels") or not hasattr(value, "params") or model is None:
+        return None
+    coefs, name = _coefs(value), type(model).__name__
+    if not coefs:
+        return None
+    get = lambda k: _number(getattr(value, k, None))
+    facts = fact("n", get("nobs"))
+    if hasattr(value, "rsquared"):
+        facts += fact("R²", get("rsquared")) + fact("Adj. R²", get("rsquared_adj"))
+        with contextlib.suppress(Exception):
+            facts += fact(f"F({value.df_model:g}, {value.df_resid:g})", get("fvalue")) + fact("p of F", get("f_pvalue"))
+        facts += fact("Residual SE", _number(math.sqrt(value.scale)))
+    else:
+        for label, k in (("Pseudo R²", "prsquared"), ("Deviance", "deviance"), ("Log-likelihood", "llf"), ("AIC", "aic")):
+            with contextlib.suppress(Exception):
+                facts += fact(label, get(k))
+    robust = getattr(value, "cov_type", "nonrobust")
+    notes = [f"{robust} standard errors"] if robust != "nonrobust" else []
+    if np.size(value.params) > len(coefs):
+        notes.append(f"The first {len(coefs)} of {np.size(value.params)} terms")
+    if (getattr(value, "mle_retvals", None) or {}).get("converged") is False:
+        notes.append("The fit did not converge")
+    return {"title": MODEL_TITLES.get(name, name), "about": str(getattr(model, "formula", None) or f"Outcome: {model.endog_names}"),
+            "coefs": coefs, "stat": "t" if getattr(value, "use_t", False) else "z", "facts": facts, "note": ". ".join(notes)}
+
+
+def evaluate(node, space):
+    """The value of an expression. For `fit.summary()`, the fitted model too: its summary is only text."""
+    of = lambda n: eval(compile(ast.Expression(n), "<step>", "eval"), space)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "summary" and not node.args and not node.keywords:
+        fit = of(node.func.value)
+        return fit.summary(), fit
+    value = of(node)
+    return value, value
+
+
+def is_print(node):
+    """`print(x)`, with nothing else in it: it shows x as the last line of a step would."""
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "print" and len(node.args) == 1 and not node.keywords and not isinstance(node.args[0], ast.Starred)
+
+
+def show(value, fit, buf, blocks, most, printed=False):
+    """Print a value, and remember where in the output a table or a statistical result is."""
+    start, stats = buf.tell(), None
+    table = isinstance(value, (pd.DataFrame, pd.Series))
+    if not table:
+        with contextlib.suppress(Exception):
+            stats = stats_of(fit)
+    if table:  # the text is what the AI reads, and what numbers in answers are traced to
+        text = value.to_string(max_rows=12) if isinstance(value, pd.DataFrame) and not printed else str(value)
+    elif stats and value is fit and hasattr(fit, "summary"):
+        text = str(fit.summary())  # a fitted model prints as "<… object at 0x10…>"
+    else:
+        text = str(value) if printed or stats else repr(value)
+    print(text, file=buf)
+    if table:
+        blocks.append((start, buf.tell(), {"kind": "table", "table": shown(value, most)}))
+    elif stats:
+        blocks.append((start, buf.tell(), {"kind": "stats", "stats": stats}))
+
+
+def run_python(code, buf, space, blocks, most):
+    """Run the code in a namespace, and show its last line and what it prints."""
+    tree, waiting = ast.parse(code), []
+
+    def flush():
+        if waiting:
+            exec(compile(ast.Module(list(waiting), tree.type_ignores), "<step>", "exec"), space)
+            waiting.clear()
+
+    for i, node in enumerate(tree.body):
+        value = node.value if isinstance(node, ast.Expr) else None
+        printed = value is not None and "print" not in space and is_print(value)
+        if not printed and (value is None or i < len(tree.body) - 1):
+            waiting.append(node)
+            continue
+        flush()
+        result, fit = evaluate(value.args[0] if printed else value, space)
+        if printed or (result is not None and not quiet(result)):
+            show(result, fit, buf, blocks, most, printed)
+    flush()
+
+
+def in_order(blocks, text):
+    """The whole output as blocks: tables and results where they came, and the text between them."""
+    out, at = [], 0
+    for start, end, block in [*blocks, (len(text), len(text), None)]:
+        if text[at:start].strip():
+            out.append({"kind": "text", "text": text[at:start]})
+        if block:
+            out.append({**block, "text": text[start:end]})
+        at = end
+    return out
 
 
 ns["log_model"] = log_model
@@ -320,7 +449,7 @@ def quiet(value):
     return type(first).__module__.startswith("matplotlib")
 
 
-def run_sql(code, save_as, buf):
+def run_sql(code, save_as, buf, blocks, most):
     sync_frames()
     rel = CON.sql(code)
     if rel is None:
@@ -329,7 +458,7 @@ def run_sql(code, save_as, buf):
     result = rel.df()
     if save_as:
         ns[save_as] = result
-    return result
+    show(result, None, buf, blocks, most)
 
 
 def own_copy(value):
@@ -340,19 +469,19 @@ def own_copy(value):
     return value
 
 
-def attempt(code, lang, buf):
-    """Run code on the session's tables and variables, then put everything back. Returns the last line's table, if it is one."""
+def attempt(code, lang, buf, blocks, most):
+    """Run code on the session's tables and variables, then put everything back."""
     words = set(re.findall(r"\w+", code))
     space = {k: own_copy(v) if k in words else v for k, v in ns.items()}
     chance, chance_np, folder = random.getstate(), np.random.get_state(), os.getcwd()
     try:
         with plt.rc_context():
             if lang != "sql":
-                return run_python(code, buf, space)
+                return run_python(code, buf, space, blocks, most)
             sync_frames()
             CON.begin()
             try:
-                return run_sql(code, None, buf)
+                return run_sql(code, None, buf, blocks, most)
             finally:
                 with contextlib.suppress(Exception):
                     CON.rollback()
@@ -368,9 +497,9 @@ def attempt(code, lang, buf):
 def shown(value, most=200):
     """A table to look at: its size, column types and first rows. A meaningful index becomes columns."""
     df = value.to_frame("value" if value.name is None else value.name) if isinstance(value, pd.Series) else value
-    if not isinstance(df.index, pd.RangeIndex) and (df.index.name or df.index.dtype == object or df.index.nlevels > 1 or isinstance(value, pd.Series)):
+    if not isinstance(df.index, pd.RangeIndex) and (df.index.name or df.index.nlevels > 1 or not pd.api.types.is_numeric_dtype(df.index) or isinstance(value, pd.Series)):
         with contextlib.suppress(Exception):
-            df = df.reset_index()
+            df = df.reset_index() if df.index.name or df.index.nlevels > 1 else df.rename_axis("").reset_index()
     return {**describe("trial", df), "sample": df.head(most).to_csv(index=False)}
 
 
@@ -425,7 +554,7 @@ def user_error(e):
 
 
 def handle(msg):
-    global STEP, FIGURES
+    global STEP, FIGURES, RUN
     op, sid = msg["op"], msg.get("id", "")
     if op in ("design", "refit"):
         try:
@@ -463,37 +592,27 @@ def handle(msg):
         return {"ok": True}
     if op == "run":
         buf, t = io.StringIO(), time.time()
-        error = value = None
-        MODELS.clear()
+        error, blocks, most = None, [], 200 if msg.get("trial") else 10
+        RUN = sid
+        MODELS.clear(); FIGURE_FILES.clear()
+        ns.pop("__warningregistry__", None)  # a step run again warns again
         STEP = msg.get("step", "")
         FITS.pop(STEP, None)
         importlib.invalidate_caches()  # packages installed since the last step can be imported now
         try:
             with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
                 if msg.get("trial"):
-                    value = attempt(msg["code"], msg.get("lang"), buf)
+                    attempt(msg["code"], msg.get("lang"), buf, blocks, most)
                 elif msg.get("lang") == "sql":
-                    value = run_sql(msg["code"], msg.get("save_as"), buf)
+                    run_sql(msg["code"], msg.get("save_as"), buf, blocks, most)
                 else:
-                    value = run_python(msg["code"], buf, ns)
+                    run_python(msg["code"], buf, ns, blocks, most)
         except Exception as e:
             error = user_error(e)
-        plots = []
-        for i, num in enumerate(plt.get_fignums()):
-            path = os.path.join(PLOTS, f"{sid}-{i}.{FIGURES}")
-            plt.figure(num).savefig(path, dpi=144, bbox_inches="tight")
-            plots.append(path)
-        plt.close("all")
-        table = None
-        if value is not None:
-            table = {**shown(value, 200 if msg.get("trial") else 10), "before": buf.getvalue()}
-            if not msg.get("trial"):  # the text is what the AI reads, and what numbers in answers are traced to
-                print(value.to_string(max_rows=12) if isinstance(value, pd.DataFrame) else repr(value), file=buf)
-        if msg.get("trial"):
-            return {"ok": error is None, "stdout": buf.getvalue(), "error": error, "plots": plots, "ms": int((time.time() - t) * 1000),
-                    "tables": [], "table": table}
-        return {"ok": error is None, "stdout": buf.getvalue(), "error": error, "plots": plots,
-                "table": table, "tables": changed_tables(sid), "ms": int((time.time() - t) * 1000), "models": list(MODELS)}
+        collect()
+        text, trial = buf.getvalue(), msg.get("trial")
+        return {"ok": error is None, "stdout": text, "blocks": in_order(blocks, text), "error": error, "plots": list(FIGURE_FILES),
+                "tables": [] if trial else changed_tables(sid), "ms": int((time.time() - t) * 1000), "models": [] if trial else list(MODELS)}
     if op == "style":
         from cycler import cycler
         FIGURES = msg.get("format", "png")

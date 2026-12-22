@@ -29,9 +29,20 @@ export type Step = {
   kept: boolean;
   edited?: boolean; // you changed its code after it first ran
   models?: Model[]; // logged with log_model() during the step
-  view?: { header: string[]; rows: string[][]; total: number; cols: number; before: string }; // the table on its last line: the first rows, and what was printed before it
+  blocks?: Block[]; // the same output as `stdout`, in order, with tables and statistical results told apart from text
   read?: Record<string, number>; // version of each table the step read when it last ran
 };
+
+/** The first rows of a table a step printed. */
+export type View = { header: string[]; rows: string[][]; total: number; cols: number };
+/** A fitted model or a test a step printed: its estimates and what else a reader looks for. */
+export type Stats = {
+  title: string; about?: string; note?: string;
+  coefs?: (Coef & { stat?: number | null })[]; stat?: "t" | "z";
+  facts: { label: string; value: number | number[] }[];
+};
+/** One piece of a step's output. `text`: how it was printed. */
+export type Block = { kind: "text"; text: string } | { kind: "table"; text: string; table: View } | { kind: "stats"; text: string; stats: Stats };
 
 /** A fitted model a step logged with log_model(), so models can be compared across steps. */
 export type Coef = { term: string; est: number | null; se?: number | null; lo: number | null; hi: number | null; p?: number | null };
@@ -179,7 +190,7 @@ export type Profile = { rows: number; columns: ColumnProfile[] } | { error: stri
 export type Grid = { header: string[]; types?: string[]; rows: string[][]; total?: number | null } | { error: string };
 
 /** What code tried in the scratchpad gave. */
-export type Trial = { ok: boolean; stdout: string; error: string | null; plots: string[]; ms: number; grid?: Grid };
+export type Trial = { ok: boolean; stdout: string; error: string | null; plots: string[]; ms: number; blocks: Block[]; grid?: Grid }; // grid: the last table it showed, with up to 200 rows
 
 export type Api = {
   state(): Promise<State>;

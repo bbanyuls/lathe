@@ -64,7 +64,7 @@ await w.keyboard.press("Escape"); ok("Esc closes it and goes back to the message
 
 for (const [n, tool] of [["map", "Step map"], ["scratch", "Scratchpad"], ["report", "Report"]]) { await list(w); await w.locator(".tools button", { hasText: tool }).click(); await w.waitForTimeout(500); await fits(`in the ${n}`);
   if (n === "map") ok("the map knows a file with an apostrophe in its name", (await w.locator(".pane").innerText()).includes(FILE));
-  if (n === "report") { const text = await w.frameLocator("iframe.report").locator("main").innerText(); ok("the report has its whole title, and leaves out a loop's 24 tables", text.includes("v12") && !text.includes("Many tables") && text.includes("The first 10 of 60 columns")); } await shot("6-" + n); }
+  if (n === "report") { const text = await w.frameLocator("iframe.report").locator("main").innerText(); ok("the report has its whole title, and leaves out working data: a 60-column table, a loop's 24 tables", text.includes("v12") && !text.includes("Many tables") && !text.includes("p1_satisfaccion") && text.includes("only one")); } await shot("6-" + n); }
 await L("settings", { appearance: "dark", fontSize: 15 }); await w.setViewportSize({ width: 980, height: 640 });
 await fits("in a small window with large text"); await shot("7-small-large-text");
 await w.keyboard.press(`${MOD}+j`); await fits("without the panel"); await shot("8-small-thread");

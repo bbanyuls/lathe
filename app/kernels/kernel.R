@@ -36,7 +36,7 @@ frames <- function() {
   names[vapply(names, function(n) is.data.frame(get(n, globalenv())), logical(1))]
 }
 describe <- function(name, df) list(name = name, rows = nrow(df), cols = ncol(df),
-  columns = lapply(names(df), function(c) list(name = c, type = class(df[[c]])[1])))
+  columns = lapply(seq_along(df), function(i) list(name = names(df)[i], type = class(df[[i]])[1])))
 
 changed_tables <- function() {
   out <- list()
@@ -226,12 +226,62 @@ remember <- function() {
 # A table to look at: its size, column types and first rows. Row names that say something become a column.
 shown <- function(df, most = 200) {
   df <- as.data.frame(df)
-  if (is.character(attr(df, "row.names"))) df <- cbind(row = rownames(df), df)
+  if (is.character(attr(df, "row.names"))) { df <- cbind(row = rownames(df), df); names(df)[1] <- "" }
   c(describe("trial", df), list(sample = paste(utils::capture.output(utils::write.csv(utils::head(df, most), row.names = FALSE)), collapse = "\n")))
 }
 
+# Counts, cross tables and matrices with named columns, as a table to look at. NULL for anything else.
+as_table <- function(v) {
+  if (is.data.frame(v)) return(v)
+  if (!(is.numeric(v) || is.logical(v)) || !(is.table(v) || is.matrix(v))) return(NULL)
+  names <- names(dimnames(v)); title <- function(i) if (length(names) >= i) names[i] else ""
+  if (length(dim(v)) == 1) df <- data.frame(names(v), as.vector(v), stringsAsFactors = FALSE)
+  else if (length(dim(v)) == 2 && !is.null(colnames(v)) && ncol(v) <= 60) df <- cbind(if (is.null(rownames(v))) as.character(seq_len(nrow(v))) else rownames(v), as.data.frame.matrix(v))
+  else return(NULL)
+  rownames(df) <- NULL
+  if (length(dim(v)) == 1) names(df) <- c(title(1), if (is.integer(v)) "count" else "value")
+  else names(df)[1] <- if (nzchar(title(1)) && nzchar(title(2))) paste(title(1), "/", title(2)) else title(1)
+  df
+}
+
+# summary(lm), summary(glm) or a test, as what a reader looks for: its estimates and a few facts. NULL for anything else.
+stats_of <- function(v) {
+  facts <- list()
+  fact <- function(label, value) if (length(value) && all(is.finite(value))) facts[[length(facts) + 1]] <<- list(label = label, value = if (length(value) > 1) I(unname(value)) else unname(value))
+  if (inherits(v, "htest")) {
+    fact(if (length(v$statistic)) names(v$statistic)[1] else "Statistic", v$statistic)
+    for (i in seq_along(v$parameter)) fact(names(v$parameter)[i], v$parameter[[i]])
+    fact("p", v$p.value)
+    if (length(v$conf.int) == 2) fact(paste0(format(100 * attr(v$conf.int, "conf.level")), "% interval"), as.numeric(v$conf.int))
+    for (i in seq_along(v$estimate)) fact(names(v$estimate)[i], v$estimate[[i]])
+    other <- if (is.null(v$alternative)) "" else if (length(v$null.value) == 1) paste("Alternative: true", names(v$null.value), "is",
+      switch(v$alternative, two.sided = "not equal to", less = "less than", greater = "greater than"), format(v$null.value)) else paste("Alternative:", v$alternative)
+    return(list(title = trimws(v$method), about = paste(v$data.name, collapse = " "), facts = I(facts), note = other))
+  }
+  if (!inherits(v, c("summary.lm", "summary.glm")) || inherits(v, "summary.mlm")) return(NULL)
+  co <- v$coefficients; glm <- inherits(v, "summary.glm")
+  if (!is.matrix(co) || ncol(co) != 4) return(NULL)
+  half <- co[, 2] * if (glm) stats::qnorm(0.975) else stats::qt(0.975, v$df[2])  # as confint.default() and confint.lm() do
+  rows <- seq_len(min(nrow(co), 40)); num <- function(x) if (is.finite(x)) unname(x) else NULL
+  coefs <- lapply(rows, function(i) list(term = rownames(co)[i], est = num(co[i, 1]), se = num(co[i, 2]), stat = num(co[i, 3]), lo = num(co[i, 1] - half[i]), hi = num(co[i, 1] + half[i]), p = num(co[i, 4])))
+  fact("n", if (glm) v$df.null + 1 else length(v$residuals))
+  if (glm) { fact("Null deviance", v$null.deviance); fact("Residual deviance", v$deviance); fact("AIC", v$aic) }
+  else {
+    fact("R\u00b2", v$r.squared); fact("Adj. R\u00b2", v$adj.r.squared)
+    if (length(v$fstatistic) == 3) { f <- v$fstatistic; fact(sprintf("F(%g, %g)", f[2], f[3]), f[1]); fact("p of F", stats::pf(f[1], f[2], f[3], lower.tail = FALSE)) }
+    fact("Residual SE", v$sigma)
+  }
+  left <- length(v$na.action); aliased <- sum(v$aliased)
+  notes <- c(if (left) sprintf("%d %s with missing values left out", left, if (left == 1) "row" else "rows"),
+    if (aliased) sprintf("%d %s not estimated: an exact combination of the others", aliased, if (aliased == 1) "term" else "terms"),
+    if (nrow(co) > 40) sprintf("The first 40 of %d terms", nrow(co)))
+  title <- if (!glm) "Linear regression" else switch(paste(v$family$family, v$family$link), "binomial logit" = "Logistic regression", "binomial probit" = "Probit regression", "poisson log" = "Poisson regression",
+    sprintf("Generalized linear model, %s with %s link", v$family$family, v$family$link))
+  list(title = title, about = paste(trimws(deparse(stats::formula(v$terms), width.cutoff = 500L)), collapse = " "), coefs = I(coefs), stat = if (grepl("^z", colnames(co)[3])) "z" else "t", facts = I(facts), note = paste(notes, collapse = ". "))
+}
+
 run <- function(msg) {
-  trial <- isTRUE(msg$trial); table <- NULL; where <- globalenv()
+  trial <- isTRUE(msg$trial); blocks <- list(); told <- 0; where <- globalenv()
   if (trial) { put_back <- remember(); on.exit(put_back()); where <- new.env(parent = globalenv()) }
   models <<- list()
   step_id <<- if (is.null(msg$step)) "" else msg$step
@@ -245,23 +295,36 @@ run <- function(msg) {
   pages <<- 0
   lines <- character(); error <- NULL
   add <- function(x) { force(x); lines <<- c(lines, x) }  # force first: x's own messages also add lines
+  # What has been printed since the last block, as text.
+  so_far <- function() {
+    text <- paste(lines[seq_along(lines) > told], collapse = "\n"); told <<- length(lines)
+    if (nzchar(trimws(text))) blocks[[length(blocks) + 1]] <<- list(kind = "text", text = text)
+  }
+  shows <- function(v) {  # print a value; a table or a statistical result also gets a block of its own
+    table <- tryCatch(as_table(v), error = function(e) NULL); stats <- if (is.null(table)) tryCatch(stats_of(v), error = function(e) NULL)
+    if (is.null(table) && is.null(stats)) return(add(utils::capture.output(print(v))))
+    block <- if (is.null(table)) list(kind = "stats", stats = stats) else tryCatch(list(kind = "table", table = shown(table, if (trial) 200 else 10)), error = function(e) NULL)
+    if (!is.null(block)) so_far()
+    text <- utils::capture.output(print(v)); add(text)
+    if (!is.null(block)) { told <<- length(lines); blocks[[length(blocks) + 1]] <<- c(block, list(text = paste(text, collapse = "\n"))) }
+  }
   tryCatch({
     exprs <- parse(text = msg$code, keep.source = FALSE)
-    for (i in seq_along(exprs)) {
-      e <- exprs[[i]]
-      add(utils::capture.output(withCallingHandlers({
-        v <- withVisible(eval(e, where))
-        if (v$visible && i == length(exprs) && is.data.frame(v$value)) table <- tryCatch(c(shown(v$value, if (trial) 200 else 10), list(before = paste(lines, collapse = "\n"))), error = function(e) NULL)
-        if (v$visible && !(trial && !is.null(table))) print(v$value)
-      }, message = function(m) { add(sub("\n$", "", conditionMessage(m))); invokeRestart("muffleMessage") },
-         warning = function(w) { add(paste("Warning:", conditionMessage(w))); invokeRestart("muffleWarning") })))
-    }
+    for (e in as.list(exprs)) withCallingHandlers({
+      # print(x), with nothing else in it, shows x just as x on its own would
+      printed <- is.call(e) && identical(e[[1]], quote(print)) && length(e) == 2 && is.null(names(e)) && !identical(e[[2]], quote(...))
+      v <- NULL
+      add(utils::capture.output(v <- withVisible(eval(if (printed) e[[2]] else e, where))))
+      if (v$visible || printed) shows(v$value)
+    }, message = function(m) { add(sub("\n$", "", conditionMessage(m))); invokeRestart("muffleMessage") },
+       warning = function(w) { add(paste("Warning:", gsub("\\s+", " ", conditionMessage(w)))); invokeRestart("muffleWarning") })
   }, error = function(e) error <<- conditionMessage(e))
+  so_far()
   if (dev %in% grDevices::dev.list()) grDevices::dev.off(dev)
   files <- Sys.glob(file.path(plots_dir, paste0(msg$id, "-*.", ext)))
   if (pages == 0) { unlink(files); files <- character() }
   list(id = msg$id, ok = is.null(error), stdout = paste(lines, collapse = "\n"), error = error,
-       plots = I(files), table = table, tables = if (trial) list() else changed_tables(), ms = round((proc.time()[["elapsed"]] - t) * 1000), parquet = parquet(), models = I(models))
+       plots = I(files), blocks = I(blocks), tables = if (trial) list() else changed_tables(), ms = round((proc.time()[["elapsed"]] - t) * 1000), parquet = parquet(), models = I(models))
 }
 
 reply(list(ready = TRUE, version = paste(R.version$major, R.version$minor, sep = "."), parquet = parquet()))

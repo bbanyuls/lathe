@@ -3,10 +3,11 @@
 import { response } from "./MathView";
 import { target, type Names } from "./links";
 import { paint } from "./paint";
-import { nonZero, results, whole } from "./cells";
+import { nonZero, printed, results } from "./cells";
+import { coefRows, factTexts } from "./stats";
 import { STARS, estimates } from "./estimates";
 import { checks, ranking } from "./modelChecks";
-import type { Grid, Model, PlotTheme, State, Step } from "./types";
+import type { Grid, Model, PlotTheme, State, Stats, Step } from "./types";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const COLS = 10; // more than this doesn't fit a page
@@ -27,6 +28,14 @@ function cells(all: { header: string[]; rows: string[][] }) {
   const years = g.header.map((_, j) => num[j] && g.rows.every((r) => /^(1[5-9]|20)\d\d$/.test(r[j] ?? "")));
   const show = (v: string | undefined, j: number) => !v || v === "NA" ? "–" : !num[j] ? esc(v) : years[j] ? v : nonZero(Number(v), Number(v).toLocaleString("en-US", { minimumFractionDigits: dec[j], maximumFractionDigits: dec[j] }));
   return `<table><thead><tr>${g.header.map((h, j) => `<th${num[j] ? ' class="n"' : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${g.rows.map((r) => `<tr>${g.header.map((_, j) => `<td${num[j] ? ' class="n"' : ""}>${show(r[j], j)}</td>`).join("")}</tr>`).join("")}</tbody></table>${more > 0 ? `<p class="fine">The first ${COLS} of ${all.header.length} columns.</p>` : ""}`;
+}
+
+/** A fitted model or a test: what it is, its estimates, and the facts on one line. */
+function statsHtml(s: Stats) {
+  const t = coefRows(s), facts = factTexts(s).map(([k, v]) => `${esc(k)}${/^[<]/.test(v) ? " " : " = "}${esc(v)}`).join(", ");
+  return `<p class="res"><b>${esc(s.title)}</b>${s.about ? ` <code>${esc(s.about)}</code>` : ""}</p>`
+    + (t ? `<div class="t"><table><thead><tr>${t.header.map((h, j) => `<th${j ? ' class="n"' : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.map((r) => `<tr>${r.map((c, j) => `<td${j ? ' class="n"' : ""}>${j ? esc(c) : `<code>${esc(c)}</code>`}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : "")
+    + `<p class="fine">${facts}.${s.note ? ` ${esc(s.note)}.` : ""}</p>`;
 }
 
 function modelTable(models: Model[]) {
@@ -68,8 +77,9 @@ export function reportHtml(s: State, o: ReportOptions): string {
     for (const p of x.plots) out.push(`<figure><img src="${esc(o.image(p))}" alt="${esc(x.title)}"><figcaption><b>Figure ${++fig}.</b> ${esc(x.title)}${x.plots.length > 1 ? ` (${x.plots.indexOf(p) + 1} of ${x.plots.length})` : ""}</figcaption></figure>`);
     const tables = results(x);
     for (const t of tables) { const g = o.samples[t.name]; if (g && "rows" in g) out.push(`<figure class="t"><figcaption><b>Table ${++tab}.</b> ${esc(x.title)}${tables.length > 1 ? ` (<code>${esc(t.name)}</code>)` : ""}</figcaption>${cells(g)}</figure>`); }
-    const plain = x.stdout.trim();
-    if (plain && (o.code || (!x.plots.length && !x.made.length && !x.models?.length)) && plain.split("\n").length <= 25) out.push((o.code ? "" : `<h4>${esc(x.title)}</h4>`) + (whole(x) ? cells(whole(x)!) : `<pre class="out">${esc(plain)}</pre>`));
+    const shown = printed(x, o.code);
+    if (shown.length && !o.code) out.push(`<h4>${esc(x.title)}</h4>`);
+    for (const b of shown) out.push(b.kind === "stats" ? statsHtml(b.stats) : b.kind === "table" ? cells(b.table) : `<pre class="out">${esc(b.text)}</pre>`);
     return `<section id="step-${x.n}" data-step="${x.id}">${out.join("")}</section>`;
   }).join("\n");
   const models = kept.flatMap((x) => x.models ?? []);

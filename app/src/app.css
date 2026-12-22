@@ -1094,3 +1094,22 @@ svg.down { transform: rotate(180deg); }
 .next:focus { outline: none; } /* its border already sets it apart, and its keys are on the buttons */
 .next { scroll-margin: 16px; }
 .next .ed { margin: 0 12px 12px; }
+
+/* A model or a test, as a result and not as printed text. */
+.res { margin: 8px 0 14px var(--in); }
+.res header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.res header b { font-weight: 600; white-space: nowrap; }
+.res header code { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); color: var(--text2); }
+.res header button { margin-left: auto; flex: none; font-size: var(--t-sm); color: var(--text3); }
+.res header button:hover { color: var(--accent); }
+.res .term { font-family: var(--mono); }
+.res .out { margin-left: 0; }
+.res dl { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 10px 0 0; }
+.res dt { font-size: var(--t-xs); color: var(--text3); }
+.res dd { margin: 1px 0 0; font-variant-numeric: tabular-nums; user-select: text; }
+.res p { margin: 8px 0 0; font-size: var(--t-sm); color: var(--text3); }
+.warned { margin: 4px 0 6px var(--in); font-size: var(--t-sm); color: var(--text2); overflow-wrap: anywhere; user-select: text; }
+.warned b { font-weight: 500; color: var(--amber); margin-right: 4px; }
+/* Figures of one step side by side, as they would be in a paper. */
+.plots.many { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 4px 20px; margin-left: var(--in); }
+.plots.many .inline-plot { margin-left: 0; min-width: 0; }

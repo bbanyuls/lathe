@@ -1,4 +1,4 @@
-import type { Step } from "./types";
+import type { Block, Step } from "./types";
 
 // How a table's cells are written: numbers in a column share their decimals, so the digits line up.
 export function cells(header: string[], rows: string[][]) {
@@ -17,13 +17,20 @@ export function cells(header: string[], rows: string[][]) {
 
 /** Tables up to this many rows are results worth printing; bigger ones are working data. */
 export const SMALL = 40;
-/** The tables of a step that a document prints. A loop that leaves dozens behind is working data too, so then none of them. */
-export const results = (step: Step) => { const small = step.made.filter((t) => t.rows <= SMALL); return small.length > 6 ? [] : small; };
+/** The tables of a step that a document prints. A wide one, or a loop that leaves dozens behind, is working data too. */
+export const results = (step: Step) => { const small = step.made.filter((t) => t.rows <= SMALL && t.cols <= 12); return small.length > 6 ? [] : small; };
 /** Rounding must not turn a small number into zero. */
 export const nonZero = (n: number, text: string) => (n !== 0 && Number(text.replace(/,/g, "")) === 0 ? String(Number(n.toPrecision(3))) : text);
 
-/** A step whose whole output is one small table, for documents to print as a table and not as text. */
-export function whole(step: Step) {
-  const v = step.view;
-  return v && !v.before.trim() && v.rows.length > 0 && v.rows.length === v.total && v.header.length === v.cols ? { header: v.header, rows: v.rows } : null;
+/** What a document prints of a step's output: models and tests always, whole tables unless the step keeps them under a name
+ *  (those are printed already), and short text when the step has nothing else to show, or when `all` is asked for. */
+export function printed(step: Step, all = false): Block[] {
+  const only = all || (!step.plots.length && !step.made.length && !step.models?.length);
+  return (step.blocks ?? [{ kind: "text", text: step.stdout } as const]).flatMap((b): Block[] => {
+    if (b.kind === "stats" && (all || !step.models?.length)) return [b]; // logged models get a section of their own
+    if (b.kind === "table" && b.table.rows.length && b.table.rows.length === b.table.total && b.table.header.length === b.table.cols)
+      return step.made.some((t) => t.rows === b.table.total && t.cols === b.table.cols) ? [] : [b];
+    const text = b.text.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
+    return only && text && text.split("\n").length <= 25 ? [{ kind: "text", text }] : [];
+  });
 }
