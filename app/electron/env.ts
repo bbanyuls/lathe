@@ -47,7 +47,7 @@ export function run(cmd: string, args: string[], opts: { cwd?: string; env?: Rec
       for (const l of lines) if (l.trim()) line(l);
     };
     p.stdout.on("data", take); p.stderr.on("data", take);
-    p.on("error", (e) => resolve({ code: 127, out: String(e) }));
+    p.on("error", (e) => resolve({ code: 127, out: /ENOENT/.test(String(e)) ? `error: ${cmd === "uv" ? "This needs uv, which isn’t on this computer. Get it from docs.astral.sh/uv, then restart Lathe." : `${path.basename(cmd)} wasn’t found.`}` : String(e) }));
     p.on("close", (code) => { if (rest.trim()) line(rest); resolve({ code: code ?? 1, out }); });
   });
 }
@@ -134,9 +134,9 @@ export async function listPackages(lang: Lang, dir: string, c: EnvConfig): Promi
 export async function install(lang: Lang, dir: string, c: EnvConfig, names: string[], log: (l: string) => void) {
   const rt = runtime(dir, c);
   if (lang === "python") {
-    const r = c.python.mode === "uv"
-      ? await run("uv", ["add", ...names], { cwd: dir }, log)
-      : await run("uv", ["pip", "install", "--python", rt.python, ...names], { cwd: dir }, log);
+    const r = c.python.mode === "uv" ? await run("uv", ["add", ...names], { cwd: dir }, log)
+      : findOnPath("uv") ? await run("uv", ["pip", "install", "--python", rt.python, ...names], { cwd: dir }, log)
+      : await run(rt.python, ["-m", "pip", "install", "--disable-pip-version-check", ...names], { cwd: dir }, log); // a computer without uv still has pip
     if (r.code === 0) return { ok: true };
     const managed = /externally.managed/i.test(r.out);
     return { ok: false, error: managed ? "This Python is managed by Homebrew or macOS and won't take new packages. Switch this project to its own environment (uv) and install there." : lastLine(r.out) };

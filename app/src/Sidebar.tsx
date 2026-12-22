@@ -132,7 +132,7 @@ function Environment({ s, a }: { s: State; a: SideActions }) {
       return (
         <button className="item t-sub kernel" key={l} onClick={() => a.env(l)} title={`${l === "r" ? "R" : "Python"} packages and where they come from`}>
           <Dot status={k.problem ? "error" : k.status} />{l === "r" ? "R" : "Python"} <span className="dim ver-n">{k.version}</span>
-          <span className="meta">{k.problem ? "needs packages" : k.status === "idle" ? where : k.status}</span>
+          <span className="meta">{k.problem ? k.missing?.length ? "needs packages" : "not found" : k.status === "idle" ? where : k.status}</span>
         </button>
       );
     })}
