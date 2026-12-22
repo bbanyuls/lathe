@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { State, Step, StepLang } from "./types";
 import { Answer } from "./MathView";
 import { paint } from "./paint";
@@ -7,9 +7,10 @@ import { missingPackage } from "./Environment";
 import { LANG, MODELS, Tag, Menu, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
 import { staleSteps } from "./stale";
 import { nextAsks } from "./nextAsks";
+import { evidence, type Source } from "./trace";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { paper: () => void; suggest: (text: string) => void; showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
+export type ThreadActions = { showModels: () => void; paper: () => void; suggest: (text: string) => void; showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -20,6 +21,11 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
     setAway(false);
     if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   };
+  const [spot, setSpot] = useState<{ step: string; raws: string[]; k: number } | null>(null); // the number to point at in a step's output
+  const show = (step: string, raws: string[], model: boolean) => { setSpot({ step, raws, k: Date.now() }); if (model) a.showModels(); };
+  // What each answer could draw on. Worked out again only when a step's results or the thread change.
+  const results = s.items.map((i) => (i.kind === "step" ? `${i.id}${s.steps[i.id].status}${s.steps[i.id].stdout.length}${s.steps[i.id].ms}` : i.kind)).join();
+  const sources = useMemo(() => new Map<number, Source[]>(s.items.flatMap((it, n) => (it.kind === "say" ? [[n, evidence(s.items.slice(0, n), s.steps, s.looks)] as const] : []))), [results, s.looks?.length]);
   const statuses = s.items.map((i) => (i.kind === "step" ? s.steps[i.id].status : "")).join();
   useEffect(() => {
     if (following.current || s.items.at(-1)?.kind === "you") latest();
@@ -49,12 +55,12 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
         )}
         {s.items.map((it, n) => {
           if (it.kind === "you") return <div className="you" key={n}>{it.text}</div>;
-          if (it.kind === "say") return <Answer key={n} suggest={a.suggest} text={it.text} />;
+          if (it.kind === "say") return <Answer key={n} suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} />;
           if (it.kind === "error") return <p className="say err" key={n}>{it.text}</p>;
           const step = s.steps[it.id];
           return step.status === "proposed"
             ? <Proposal key={it.id} step={step} />
-            : <Card key={it.id} step={step} open={lastSteps.has(step.id)} a={a} stale={stale.get(step.id) && { table: stale.get(step.id)!.table, n: s.steps[stale.get(step.id)!.by].n }} />;
+            : <Card key={it.id} step={step} spot={spot?.step === step.id ? spot : null} open={lastSteps.has(step.id)} a={a} stale={stale.get(step.id) && { table: stale.get(step.id)!.table, n: s.steps[stale.get(step.id)!.by].n }} />;
         })}
         {s.agent.status === "working" && !waiting && (
           <div className="working"><span className="pulse" /><span className="shimmer">Working</span><button className="ghost-b" onClick={() => lathe.stop()}>Stop <kbd>esc</kbd></button></div>
@@ -148,13 +154,19 @@ function InlinePlot({ src, label, open, ask }: { src: string; label: string; ope
   </div>;
 }
 
-function Card({ step, open, a, stale }: { step: Step; open: boolean; a: ThreadActions; stale?: { table: string; n: number } }) {
+function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: number } | null; step: Step; open: boolean; a: ThreadActions; stale?: { table: string; n: number } }) {
   const [shown, setShown] = useState<boolean | null>(null);
   const isOpen = shown ?? (step.status === "error" || (open && !(step.by === "ai" && step.plots.length)));
   const out = step.stdout.trim();
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!spot) return;
+    setShown(true);
+    requestAnimationFrame(() => (card.current?.querySelector("mark") ?? card.current)?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+  }, [spot?.k]);
   const act = (e: React.MouseEvent, f: () => void) => { e.stopPropagation(); f(); };
   return (
-    <div id={`step-${step.id}`} className={`card ${step.status} ${step.kept ? "" : "left-out"} ${isOpen ? "open" : ""} ${stale ? "stale" : ""}`}>
+    <div ref={card} id={`step-${step.id}`} className={`card ${step.status} ${step.kept ? "" : "left-out"} ${isOpen ? "open" : ""} ${stale ? "stale" : ""}`}>
       <div className="card-h" role="button" tabIndex={0} onClick={() => setShown(!isOpen)} onKeyDown={(e) => { if (e.key === "Enter") setShown(!isOpen); }}>
         <span className="n">{step.n}</span>
         <span className="card-t">{step.title}</span>
@@ -178,7 +190,7 @@ function Card({ step, open, a, stale }: { step: Step; open: boolean; a: ThreadAc
         </div>
       )}
       {isOpen && step.status !== "skipped" && <pre className="code" dangerouslySetInnerHTML={{ __html: paint(step.code, step.lang) }} />}
-      {isOpen && out && <pre className="out">{out.length > 2400 ? out.slice(0, 2400) + "\n…" : out}</pre>}
+      {isOpen && out && <Output key={spot?.k} out={out} raws={spot?.raws} />}
       {step.error && <pre className="out error">{step.error}</pre>}
       {step.status === "error" && <InstallMissing step={step} />}
       {step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Step ${step.n} · Figure ${i+1}`} open={() => a.showPlot(p)}
@@ -190,6 +202,13 @@ function Card({ step, open, a, stale }: { step: Step; open: boolean; a: ThreadAc
       )}
     </div>
   );
+}
+
+/** A step's printed output, cut when it's long, unless it holds the numbers being pointed at. */
+function Output({ out, raws = [] }: { out: string; raws?: string[] }) {
+  const parts = raws.length ? out.split(new RegExp(`(?<![\\w.])(${raws.map((r) => r.replace(/[.+]/g, "\\$&")).join("|")})(?![\\w]|\\.\\d)`)) : [out];
+  if (parts.length === 1) return <pre className="out">{out.length > 2400 ? out.slice(0, 2400) + "\n…" : out}</pre>;
+  return <pre className="out">{parts.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))}</pre>;
 }
 
 /** A step failed because a package isn't installed: offer to install it into this project's environment and run the step again. */

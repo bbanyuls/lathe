@@ -204,7 +204,7 @@ export function App() {
           <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} /></main>
         ) : <main className="thread">
           <Thread key={threadKey} s={s} a={{
-            suggest, paper: openPaper, showPlot: p => { setPlot(p); setTab("plot"); setRes(r => ({ ...r, show: true })); },
+            suggest, paper: openPaper, showModels: () => { setTab("models"); setRes(r => ({ ...r, show: true })); }, showPlot: p => { setPlot(p); setTab("plot"); setRes(r => ({ ...r, show: true })); },
             showTable: openTable, edit, addDb: () => setDialog("db"),
           }} />
           <Composer paper={openPaper} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />

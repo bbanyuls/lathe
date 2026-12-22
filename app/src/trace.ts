@@ -1,0 +1,71 @@
+// Where each number in an answer came from. Lathe ran the code, so it can check: a number counts as traced
+// when a step above the answer produced a value that rounds to it, at the precision it is written with.
+// Matching text to output can't prove the sentence around a number is right, so nothing here says "correct".
+import { checkText } from "./modelChecks";
+import type { Item, Look, Step } from "./types";
+
+export type Source = { value: number; raw: string; where: string; step?: string; model?: boolean };
+/** also: other values in the same step that fit just as well, as when a mean and a median both round to 1.5. */
+export type Num = { start: number; end: number; text: string; source: Source | null; also: Source[] };
+
+const UNIT: Record<string, number> = { k: 1e3, thousand: 1e3, million: 1e6, billion: 1e9, trillion: 1e12 };
+const TOKEN = /(?<![\w.,/\-−])([-−]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:(\s?%|\s(?:percent|per cent)\b)|(k\b|\s(?:thousand|million|billion|trillion)\b))?(?![\w%]|[.,]\d)/gi;
+const OUTPUT = /(?<![\w.])-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:e[+-]?\d+)?(?![\w]|\.\d)/gi;
+
+/** Every number in some output, with the text it was printed as. */
+function numbers(text: string, where: string, step?: string): Source[] {
+  return [...text.matchAll(OUTPUT)].map((m) => ({ value: Number(m[0].replace(/,/g, "")), raw: m[0], where, step }));
+}
+
+/** What an answer could draw on: the output of the steps above it, tables the AI looked at, and what you wrote. Newest first. */
+export function evidence(items: Item[], steps: Record<string, Step>, looks: Look[] = []): Source[] {
+  const groups: Source[][] = looks.filter((l) => l.at <= items.length).map((l) => numbers(l.text, `the summary of ${l.name}`));
+  for (const i of items) {
+    if (i.kind === "you") groups.push(numbers(i.text, "your question"));
+    const s = i.kind === "step" ? steps[i.id] : undefined;
+    if (s?.status !== "done") continue;
+    const at = `step ${s.n}`, g = numbers(s.stdout, `${at}'s output`, s.id);
+    const add = (value: number | null | undefined, where: string, model = false) => { if (value != null && Number.isFinite(value)) g.push({ value, raw: String(value), where, step: s.id, model }); };
+    for (const t of s.made) {
+      add(t.rows, `the rows of ${t.name}, ${at}`); add(t.cols, `the columns of ${t.name}, ${at}`);
+      add(t.diff?.rows_before, `the rows of ${t.name} before ${at}`);
+    }
+    for (const m of s.models ?? []) {
+      const from = `${m.name}, ${at}`;
+      for (const [k, v] of Object.entries(m.metrics)) add(v, `${k} of ${from}`, true);
+      add(m.n, `the rows used by ${from}`, true);
+      for (const c of m.coefs ?? []) { add(c.est, `the estimate of ${c.term} in ${from}`, true); add(c.lo, `the interval of ${c.term} in ${from}`, true); add(c.hi, `the interval of ${c.term} in ${from}`, true); add(c.p, `the p-value of ${c.term} in ${from}`, true); }
+      g.push(...numbers(checkText(m), `the checks of ${from}`, s.id));
+    }
+    groups.push(g);
+  }
+  return groups.reverse().flat();
+}
+
+/** Numbers no one needs traced: small counts, years, confidence levels and the usual significance cut-offs. */
+function ordinary(v: number, decimals: number, percent: boolean) {
+  if (percent) return [90, 95, 99].includes(v);
+  if (decimals === 0) return v <= 12 || (v >= 1800 && v <= 2100);
+  return [0.05, 0.01, 0.001, 0.1].includes(v);
+}
+
+export function trace(text: string, from: Source[]): Num[] {
+  const out: Num[] = [];
+  for (const m of text.matchAll(TOKEN)) {
+    const [whole, , int, frac = "", pct, unit] = m;
+    const v = Number(int.replace(/,/g, "") + frac), decimals = Math.max(0, frac.length - 1);
+    if (ordinary(v, decimals, !!pct) && !unit) continue;
+    const half = 0.5 * 10 ** -decimals * (1 + 1e-9) + 1e-12;
+    const scale = unit ? UNIT[unit.trim().toLowerCase()] : 1;
+    // Signs are ignored: "fell by 3.2%" reports a value of -3.2.
+    const fits = (x: number, by: number) => Math.abs(Math.abs(x) * by - v) <= half;
+    const by = !pct || from.some((s) => fits(s.value, 1 / scale)) ? 1 / scale : 100; // a percentage may have been printed as a share
+    const source = from.find((s) => fits(s.value, by)) ?? null;
+    const also = source ? from.filter((s, i) => s.step === source.step && s.raw !== source.raw && fits(s.value, by) && from.findIndex((o) => o.step === s.step && o.raw === s.raw) === i) : [];
+    out.push({ start: m.index, end: m.index + whole.length, text: whole, source, also });
+  }
+  return out;
+}
+
+/** The parts of a Markdown answer that are prose: code and formulas are left out, keeping positions. */
+export const proseOnly = (md: string) => md.replace(/```[\s\S]*?```|`[^`\n]*`|\$\$[\s\S]+?\$\$|(?<!\\)\$(?!\s)[^$\n]+?(?<!\s)\$(?!\d)|^\s*\d+\.\s/gm, (x) => " ".repeat(x.length));

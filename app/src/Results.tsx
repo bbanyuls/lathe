@@ -7,6 +7,7 @@ import { paperKey } from "./paperKey";
 import { ChartPreview } from "./ChartPreview";
 import { ColumnsView } from "./Columns";
 import { ModelDetail } from "./ModelDetail";
+import { evidence, proseOnly, trace } from "./trace";
 import { checks, ranking } from "./modelChecks";
 import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
@@ -246,6 +247,11 @@ export function PaperView({ s }: { s: State }) {
   const building = p.status === "building";
   useEffect(() => { if (building) setSource(false); }, [building]);
   const stale = !!p.pdf && p.key !== paperKey(s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : [])).filter((x) => x.kept && x.status === "done"), s.items);
+  // Numbers in the answers that no kept step printed: worth settling before the paper is shared.
+  const lost = useMemo(() => {
+    const kept = Object.fromEntries(Object.entries(s.steps).filter(([, x]) => x.kept));
+    return [...new Set(s.items.flatMap((it, n) => it.kind === "say" ? trace(proseOnly(it.text), evidence(s.items.slice(0, n), kept, s.looks)).filter((x) => !x.source).map((x) => x.text) : []))];
+  }, [s.items, s.steps, s.looks]);
   if (!keptCount && !p.pdf) return <Empty icon={<Icon.doc />} title="Your paper will appear here"
     text="Ask Lathe to analyse your data. Once a step runs, you can build a paper from the results, figures and code." />;
   return (
@@ -259,6 +265,7 @@ export function PaperView({ s }: { s: State }) {
         <button className="btn sm" title="Save main.tex and figures in a new folder under paper/" disabled={saving || building || !keptCount} onClick={save}>{saving ? "Saving…" : "Save LaTeX"}</button>
         {p.pdf && <button className="icon-btn" title={IS_MAC ? "Show PDF in Finder" : "Show PDF in folder"} onClick={() => lathe.reveal(p.pdf!)}><Icon.folder /></button>}
       </div>
+      {lost.length > 0 && <p className="paper-lost" role="note"><b>Check before you share it.</b> The text gives {lost.slice(0, 5).join(", ")}{lost.length > 5 ? ` and ${lost.length - 5} more` : ""}, which no kept step printed.</p>}
       {!source ? p.pdf && !building
         ? <Suspense fallback={<div className="pdf-pages" />}><PdfPages file={p.pdf} version={p.built} /></Suspense>
         : <div className="paper-start"><Empty icon={<Icon.doc />} title={building ? "Typesetting…" : "Preview your paper"}

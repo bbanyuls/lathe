@@ -132,7 +132,7 @@ export class Session {
   private save() {
     this.saveTimer = null;
     const { items, steps } = this.state;
-    writeFileSync(this.threadFile, JSON.stringify({ version: 1, saved: new Date().toISOString(), sessionId: this.sessionId, items, steps, paper: this.state.paper.status === "done" ? this.state.paper : undefined }));
+    writeFileSync(this.threadFile, JSON.stringify({ version: 1, saved: new Date().toISOString(), sessionId: this.sessionId, items, steps, looks: this.state.looks, paper: this.state.paper.status === "done" ? this.state.paper : undefined }));
   }
 
   /** Bring back the saved thread. Its tables aren't in memory any more until the kept steps run again. */
@@ -142,6 +142,7 @@ export class Session {
       const saved = JSON.parse(readFileSync(this.threadFile, "utf8"));
       this.state.items = saved.items ?? [];
       this.state.steps = saved.steps ?? {};
+      this.state.looks = saved.looks;
       for (const st of Object.values(this.state.steps)) if (st.status === "proposed" || st.status === "running") st.status = "skipped";
       this.sessionId = saved.sessionId;
       if (saved.paper?.pdf && existsSync(saved.paper.pdf)) this.state.paper = saved.paper;
@@ -346,7 +347,9 @@ export class Session {
           const s = await this.kernels[t.owner].send({ op: "sample", name, n: 20 });
           const p = await this.profile(name);
           const summary = "error" in p ? "" : `\nColumn summaries:\n${p.columns.slice(0, 60).map(profileLine).join("\n")}`;
-          return { content: [{ type: "text" as const, text: `${name}: ${t.rows} rows. Columns: ${cols}.\nFirst rows (CSV):\n${s.sample ?? s.error}${summary}` }] };
+          const text = `${name}: ${t.rows} rows. Columns: ${cols}.\nFirst rows (CSV):\n${s.sample ?? s.error}${summary}`;
+          this.state.looks = [...(this.state.looks ?? []), { name, text, at: this.state.items.length }].slice(-30);
+          return { content: [{ type: "text" as const, text }] };
         }),
       ],
     });
@@ -368,6 +371,7 @@ How to work:
 - If a step fails, read the error and fix it in the next step. Don't repeat a step the user skipped.
 - When the user explicitly requests a paper or PDF, complete the requested analysis first, then call prepare_paper. Do not use it just to plan a paper. Your final answer is included in the paper, so write findings, not build instructions. Never claim the PDF has finished compiling.
 - When an equation helps, use LaTeX between double dollar signs for display or single dollar signs for inline math. Explain the variables briefly. Figures appear in the conversation with the step that created them.
+- Lathe checks each number in your answer against the steps' output and marks the ones it can't find. If you want to report a difference, ratio or percentage no step printed, compute and print it in a step first.
 - When you're done, answer in 2–4 plain sentences: what you found, with the key numbers, and any caveat. Don't claim more than the output shows. No markdown headings.
 
 Files in the project folder:
