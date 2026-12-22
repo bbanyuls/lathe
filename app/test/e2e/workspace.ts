@@ -25,7 +25,9 @@ try {
   await w.locator(".item.sub", { hasText: "countries" }).click();
   await w.waitForSelector(".dt tbody tr", { timeout: 15000 });
   ok("db table preview rows: " + await w.locator(".dt tbody tr").count(), await w.locator(".dt tbody tr").count() > 100);
-  await w.locator(".dt th", { hasText: "avg_growth_pct" }).click(); await w.locator(".dt th", { hasText: "avg_growth_pct" }).click();
+  const growth = w.locator(".dt th button", { hasText: "avg_growth_pct" });
+  await growth.press("Enter"); await growth.press("Space");
+  ok("keyboard sorting announces its direction", await w.locator(".dt th[aria-sort=descending]").count() === 1);
   ok("sorted desc, top = " + (await w.locator(".dt tbody tr").first().innerText()).split("\t")[0], (await w.locator(".dt tbody tr").first().innerText()).includes("China"));
   await shot(w, "1-db-preview");
   await w.click("text=Load into thread");

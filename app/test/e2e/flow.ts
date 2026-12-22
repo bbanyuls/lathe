@@ -32,10 +32,14 @@ const fits = async (n: string) => { const x = await spills(); ok(`nothing spills
 
 await L("settings", { appearance: "light" });
 await shot("1-start"); await fits("on a new thread");
+await w.click('[title="Look at data/wide.csv"]');
+await w.waitForSelector(".dt tbody tr");
+ok("wide tables scroll inside the panel", await w.locator(".dt-wrap").evaluate(e => e.scrollWidth > e.clientWidth));
 await w.keyboard.press(`${MOD}+k`);
 await w.fill(".palette input", "menages enquete");
 ok("find a file without typing accents", (await w.innerText(".prow.on")).includes(FILE));
-await w.keyboard.press("Enter"); await w.waitForSelector(".dt tbody tr");
+await w.keyboard.press("Enter"); await w.waitForSelector(".dt th:has-text('revenu')");
+ok("the last column reaches the panel edge", await w.locator(".dt-wrap").evaluate(e => e.querySelector("th:nth-child(4)")!.getBoundingClientRect().right >= e.getBoundingClientRect().left + e.clientWidth - 2));
 ok("a file opens with its rows and their count", /first 200 of 302 rows/.test(await w.locator(".g-tools").innerText()));
 ok("a very small share keeps its digits, a missing value reads NA", (await w.locator(".dt tbody tr").nth(0).innerText()).includes("0.0000213") && (await w.locator(".dt tbody tr").nth(1).innerText()).includes("NA"));
 await shot("2-file"); await fits("with the file open");

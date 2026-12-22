@@ -189,13 +189,14 @@ export function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: st
           <thead><tr>
             <th className="ix">#</th>
             {grid.header.map((h, j) => (
-              <th key={j} className={numeric[j] ? "n" : ""} onClick={() => setSort(sort?.col === j ? (sort.dir === 1 ? { col: j, dir: -1 } : null) : { col: j, dir: 1 })}>
-                <span>{h}{sort?.col === j && <i className="arr">{sort.dir === 1 ? "↑" : "↓"}</i>}</span><small>{grid.types?.[j] ?? ""}</small>
+              <th key={j} className={numeric[j] ? "n" : ""} aria-sort={sort?.col === j ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+                <button onClick={() => setSort(sort?.col === j ? (sort.dir === 1 ? { col: j, dir: -1 } : null) : { col: j, dir: 1 })}>
+                  <span>{h}{sort?.col === j && <i className="arr">{sort.dir === 1 ? "↑" : "↓"}</i>}</span><small>{grid.types?.[j] ?? ""}</small>
+                </button>
               </th>
             ))}
-            <th className="fill" />
           </tr></thead>
-          <tbody>{rows.map((r, i) => <tr key={i}><td className="ix">{i + 1}</td>{r.map((c, j) => <td key={j} className={numeric[j] ? "n" : ""}>{text(c, j) ?? <span className="na">NA</span>}</td>)}<td className="fill" /></tr>)}</tbody>
+          <tbody>{rows.map((r, i) => <tr key={i}><td className="ix">{i + 1}</td>{r.map((c, j) => <td key={j} className={numeric[j] ? "n" : ""}>{text(c, j) ?? <span className="na">NA</span>}</td>)}</tr>)}</tbody>
         </table>
       </div>
     </>
