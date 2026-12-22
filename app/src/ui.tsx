@@ -27,6 +27,8 @@ export function ago(t: number) {
 type ToastMsg = { id: number; text: string; action?: { label: string; run: () => void } };
 const listeners = new Set<(t: ToastMsg) => void>();
 let toastId = 0;
+/** What went wrong, without Electron's wrapping. */
+export const plain = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '\w+': (Error: )?/, "");
 export function toast(text: string, action?: ToastMsg["action"]) { const t = { id: ++toastId, text, action }; listeners.forEach((l) => l(t)); }
 
 /** A table on the clipboard: cells in a spreadsheet, a table in a document, tabs in plain text. */

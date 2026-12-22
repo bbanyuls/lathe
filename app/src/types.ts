@@ -193,6 +193,16 @@ export type PlanWindow = { name: string; percent: number; resets?: string };
 export type UsageReport = { plan: PlanWindow[] | null; used: Used[] };
 export type ClaudeState = { installed: boolean; signedIn: boolean; plan?: string };
 
+/** warn: why it isn't ticked for you. */
+export type Change = { path: string; kind: "new" | "changed" | "deleted" | "conflict"; size: number; warn?: "data" | "secret" | "big" };
+export type Commit = { id: string; text: string; by: string; at: number };
+export type Repo = {
+  git: boolean; gh: { status: "missing" | "out" | "ok"; login?: string };
+  started: boolean; inside?: string; // inside: the folder belongs to another repository
+  branch?: string; remote?: string; name?: string; private?: boolean; offline?: boolean;
+  ahead: number; behind: number; changes: Change[]; log: Commit[];
+};
+
 export type Workspace = {
   threads: ThreadMeta[];
   active: string;
@@ -260,6 +270,14 @@ export type Api = {
   signIn(): Promise<void>; // in a terminal
   usage(): Promise<UsageReport>;
   openLink(url: string): Promise<void>;
+  git(look: boolean): Promise<Repo>;
+  gitDiff(file: string): Promise<string>;
+  gitStart(): Promise<void>;
+  gitCommit(files: string[], text: string): Promise<void>;
+  gitPush(): Promise<void>;
+  gitPull(): Promise<void>;
+  gitPublish(name: string): Promise<void>; // always private
+  gitHubSignIn(): Promise<void>; // in a terminal
   askAgain(n: number, text: string): Promise<void>; // the question at n, in other words, in a new thread with what came before it
   articleSources(): Promise<ArticleSource[]>; // every number the project's steps produced
   ask(text: string): Promise<void>; // while the AI works, the message waits its turn

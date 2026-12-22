@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { ClaudeState, State } from "./types";
 import { Icon } from "./icons";
-import { IS_WIN, lathe, toast } from "./ui";
+import { IS_WIN, lathe, plain, toast } from "./ui";
 
 const INSTALL = IS_WIN ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash";
 
@@ -17,7 +17,6 @@ export function useClaude(): ClaudeState | null {
   }, []);
   return c;
 }
-const failed = (e: unknown) => toast(String((e as Error).message ?? e).replace(/^Error invoking remote method '\w+': (Error: )?/, ""));
 
 export function ClaudeRow({ c }: { c: ClaudeState }) {
   const [copied, setCopied] = useState(false);
@@ -26,7 +25,7 @@ export function ClaudeRow({ c }: { c: ClaudeState }) {
     <div className="setup-cmd"><code>{INSTALL}</code><button onClick={copy}>{copied ? <><Icon.check />Copied</> : "Copy"}</button></div></div>
     <button className="btn sm ghost" onClick={() => lathe.openLink("https://claude.com/claude-code")}>Read the guide</button></div>;
   if (!c.signedIn) return <div className="setup-row"><div className="rt"><b>Sign in to Claude</b><small>Claude Code is installed. Signing in opens a terminal and your browser. Lathe never sees your password.</small></div>
-    <button className="btn sm pri" onClick={() => lathe.signIn().catch(failed)}>Sign in</button></div>;
+    <button className="btn sm pri" onClick={() => lathe.signIn().catch((e) => toast(plain(e)))}>Sign in</button></div>;
   return null;
 }
 
