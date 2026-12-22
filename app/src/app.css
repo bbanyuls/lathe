@@ -1318,3 +1318,9 @@ svg.down { transform: rotate(180deg); }
 
 /* A new version of Lathe, at the foot of the sidebar. */
 .update { display: flex; align-items: center; gap: 10px; margin: 8px 10px 10px; padding: 10px 10px 10px 13px; border: 1px solid var(--line2); border-radius: 11px; background: var(--raised); animation: rise .3s var(--ease); } .update .rt { flex: 1; min-width: 0; } .update b { display: block; font-weight: 500; } .update .link { font-size: var(--t-sm); color: var(--text3); } .update .meter, .s-row .meter { margin-top: 7px; }
+.s-nav input[type=search] { margin: 4px 0 10px; padding: 7px 9px; border-radius: 7px; background: var(--raised); border: 1px solid var(--line2); color: var(--text); font: inherit; min-width: 0; }
+.s-nav input[type=search]:focus-visible { outline: 1px solid var(--accent); }
+.you-a [aria-pressed=true] { color: var(--accent); }
+.plist > div:has(.remove-template) { position: relative; }
+.plist .prow:has(+ .remove-template) { padding-right: 40px; }
+.remove-template { position: absolute; right: 12px; bottom: 5px; }

@@ -50,6 +50,8 @@ A desktop app for data analysis in **R, SQL and Python**, where the AI works in 
 - **Versions and GitHub.** **GitHub** in the side panel keeps versions of a project: see what changed, tick files, commit, push, and publish to a private repository. Threads and passwords stay out, data waits for you to tick it, and a file that looks like it holds a key is held back. It uses your own `git` and `gh`, and never merges or forces anything.
 - **Updates.** When a new version is out, one line at the foot of the sidebar says so. It downloads when you press it, installs when you restart, and never restarts in the middle of a step. **Settings → About** has the version and a way to look now.
 - **Usage.** Each answer says how many tokens it took. **Settings → Usage** shows what your plan has left and what Lathe used in 30 days, by project and model. The AI only gets Lathe's own tools, never the connectors of your Claude account.
+- **Analysis templates.** Star a question to save it in this project. In the command palette, type `templates` to reuse it or start a data quality check, group comparison or trend analysis. Each opens an editable draft. Remove saved templates with ×.
+- **Search across conversations.** Search the project’s questions, answers and notes from the command palette. Start with `messages:` to show only conversation results. Choose a match to jump to it without losing your unsent draft.
 - **Keyboard first.** ⌘K finds any command, thread, table or database table. ⌘N new thread, ⌘B and ⌘J hide the panels, ↵ / E / C / S run, edit, change or skip a proposed step.
 
 ## Needs

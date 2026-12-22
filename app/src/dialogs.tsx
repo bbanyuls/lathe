@@ -27,19 +27,39 @@ function Modal({ title, close, className = "", children }: { title: string; clos
 
 export type SettingsSection = "appearance" | "plots" | "ai" | "usage" | "privacy" | "shortcuts" | "about";
 
+const sections: [SettingsSection, string, React.ReactNode, string, string][] = [
+  ["appearance", "Appearance", <Icon.palette />, "Appearance and themes", "font size density dark light accent code text"],
+  ["plots", "Plots", <Icon.plot />, "Plot colours and grid", "chart colors palette style figures"],
+  ["ai", "AI", <Icon.sparkle />, "AI and model", "sign in account permissions approval ask before running code"],
+  ["usage", "Usage", <Icon.bolt />, "Usage and your plan", "tokens cost limits subscription"],
+  ["privacy", "Privacy", <Icon.shield />, "What the AI can see", "sample 20 rows sharing data column names databases"],
+  ["shortcuts", "Shortcuts", <Icon.command />, "Keyboard shortcuts", "hotkeys commands"],
+  ["about", "About", <Icon.refresh />, "Version and updates", "download install release"],
+];
+
 export function SettingsDialog({ s, section, setSection, close, systemDark }: { s: State; section: SettingsSection; setSection: (x: SettingsSection) => void; close: () => void; systemDark: boolean }) {
   const set = (patch: Partial<Settings>) => lathe.settings(patch);
   const st = s.settings;
-  const nav: [SettingsSection, string, React.ReactNode][] = [["appearance", "Appearance", <Icon.palette />], ["plots", "Plots", <Icon.plot />], ["ai", "AI", <Icon.sparkle />], ["usage", "Usage", <Icon.bolt />], ["privacy", "Privacy", <Icon.shield />], ["shortcuts", "Shortcuts", <Icon.command />], ["about", "About", <Icon.refresh />]];
+  const [query, search] = useState("");
+  const matches = sections.filter(([id, label, , title, keywords]) =>
+    query.toLowerCase().trim().split(/\s+/).every(word => `${id} ${label} ${title} ${keywords}`.toLowerCase().includes(word)));
+  const current = matches.some(([id]) => id === section) ? section : matches[0]?.[0];
+  const choose = (id: SettingsSection) => { setSection(id); search(""); };
   const darkNow = st.appearance === "dark" || (st.appearance === "system" && systemDark);
   return (
     <Modal title="Settings" close={close} className="settings">
       <nav className="s-nav">
         <div className="s-title">Settings</div>
-        {nav.map(([k, label, icon]) => <button key={k} className={section === k ? "on" : ""} onClick={() => setSection(k)}>{icon}{label}</button>)}
+        <input type="search" aria-label="Search settings" placeholder="Search settings" value={query} onChange={e => search(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === "Escape" && query) { e.preventDefault(); e.stopPropagation(); search(""); }
+            if (e.key === "Enter" && current) choose(current);
+          }} />
+        {matches.map(([k, label, icon]) => <button key={k} className={current === k ? "on" : ""} onClick={() => choose(k)}>{icon}{label}</button>)}
       </nav>
-      <div className="s-body">
-        {section === "appearance" && (
+      <div className="s-body" key={current}>
+        {!current && <p role="status">No matching settings. Try “privacy” or “tokens”.</p>}
+        {current === "appearance" && (
           <>
             <h2>Appearance</h2>
             <div className="s-row"><div className="rt"><b>Mode</b><small>System follows your Mac, light by day and dark by night</small></div>
@@ -72,7 +92,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             </div>
           </>
         )}
-        {section === "plots" && (
+        {current === "plots" && (
           <>
             <h2>Plots</h2>
             <p className="lead">How R and Python draw from now on. Run a step again to redraw its figure.</p>
@@ -87,7 +107,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             <div className="s-row"><div className="rt"><b>Grid lines</b></div><Toggle on={st.plotGrid} set={(v) => set({ plotGrid: v })} label="Grid lines" /></div>
           </>
         )}
-        {section === "ai" && (
+        {current === "ai" && (
           <>
             <h2>AI</h2>
             <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this computer, signed in to your own plan or key.</p>
@@ -104,8 +124,8 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             <p className="lead">Lathe decides what matters by reading the code. It doesn't fence it in: code that hides what it does could get past.</p>
           </>
         )}
-        {section === "usage" && <Usage s={s} />}
-        {section === "privacy" && (
+        {current === "usage" && <Usage s={s} />}
+        {current === "privacy" && (
           <>
             <h2>What the AI can see</h2>
             <p className="lead">Your code runs on this computer. The AI reads what you allow here, plus printed output and plots.</p>
@@ -115,8 +135,8 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             <div className="s-row"><div className="rt"><b>Databases</b><small>Attached read-only. Passwords are encrypted with the macOS Keychain</small></div><Icon.shield className="dim" /></div>
           </>
         )}
-        {section === "about" && <About s={s} />}
-        {section === "shortcuts" && (
+        {current === "about" && <About s={s} />}
+        {current === "shortcuts" && (
           <>
             <h2>Shortcuts</h2>
             <div className="keys">{SHORTCUTS.map(([k, what]) => <div className="key-row" key={what}><span>{what}</span><Kbd k={k} /></div>)}</div>
@@ -357,7 +377,11 @@ export function Lightbox({ src, close }: { src: string; close: () => void }) {
 
 /* ---------------- palette ---------------- */
 
+const normalize = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+
 export type PaletteActions = {
+  message: (thread: string, at: number, text: string) => void;
+  template: (text: string) => void;
   openFigure: (f: Figure) => void;
   thread: () => void;
   switchProject: () => void;
@@ -369,7 +393,7 @@ export type PaletteActions = {
 export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; s: State; close: () => void; a: PaletteActions }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
-  type Cmd = { plot?: Figure; detail?: string; group: string; text: string; sub?: string; key?: string; run: () => void };
+  type Cmd = { saved?: string; stay?: boolean; keywords?: string; plot?: Figure; detail?: string; group: string; text: string; sub?: string; key?: string; run: () => void };
   const ws = s.workspace;
   const [figures, setFigures] = useState<Figure[]>([]);
   useEffect(() => {
@@ -378,6 +402,24 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     void lathe.figures().then((rows) => { if (active) setFigures(rows); });
     return () => { active = false; };
   }, [projectsOnly, s.project.dir]);
+  const [messages, setMessages] = useState<(Awaited<ReturnType<typeof lathe.messages>>[number] & { body: string; key: string })[]>([]);
+  const messagesOnly = /^messages:/i.test(q);
+  const templatesOnly = q.trim().toLowerCase() === "templates";
+  const searching = !projectsOnly && !templatesOnly && q.trim().length >= 2;
+  useEffect(() => {
+    if (!searching) return;
+    let active = true;
+    void lathe.messages().then(rows => { if (active) setMessages(rows.map(m => {
+      const body = m.text.replace(/\s+/g, " ").trim();
+      return { ...m, body, key: normalize(body) };
+    })); });
+    return () => { active = false; };
+  }, [searching, s.project.dir]);
+  const starters = [
+    ["Check data quality", "Check what each row represents, missing values, duplicate keys and unusual ranges. Quantify each issue before suggesting any changes."],
+    ["Compare groups", "Compare groups on the main outcome. Show group sizes, differences and uncertainty. Check whether a few observations drive the result."],
+    ["Explore a trend", "Plot the main measure over time. Check for gaps and seasonality, and show how the trend changes with the starting date."],
+  ];
   const recent = ws.recent.filter(r => r.dir !== s.project.dir);
   const projects: Cmd[] = [
     ...recent.map((r, i) => ({
@@ -394,6 +436,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Current project", text: IS_MAC ? "Show in Finder" : "Show in folder", run: () => lathe.reveal(s.project.dir) },
   ] : [
     { group: "Write", text: "Ask the AI", key: "⌘ L", run: () => a.mode("ai") },
+    { group: "Write", text: "Analysis templates…", sub: "Draft a question", stay: true, run: () => { setQ("templates"); setSel(0); document.querySelector<HTMLInputElement>(".palette input")?.focus(); } },
     { group: "Write", text: "Run SQL yourself", run: () => a.mode("sql") },
     { group: "Write", text: "Run R yourself", run: () => a.mode("r") },
     { group: "Write", text: "Run Python yourself", run: () => a.mode("python") },
@@ -404,6 +447,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "View", text: "Project notes", sub: "definitions and units shared across threads", run: () => a.open({ kind: "projectNotes" }) },
     { group: "View", text: "Step map", sub: "which steps build on which", run: () => a.open({ kind: "map" }) },
     ...(q.trim() ? figures.map((f) => ({ group: "Plots", plot: f, text: f.title, sub: `Step ${f.n}`, run: () => a.openFigure(f) })) : []),
+    { group: "Threads", text: "Search all messages", sub: "This project", stay: true, run: () => { setQ("messages: "); setSel(0); document.querySelector<HTMLInputElement>(".palette input")?.focus(); } },
     { group: "Threads", text: "Find in this thread", key: "⌘ F", run: a.find },
     { group: "Threads", text: "Project overview", sub: "every thread, model and table", key: "⌘ ⇧ H", run: a.home },
     { group: "Threads", text: "New thread", key: "⌘ N", run: () => lathe.newThread() },
@@ -429,32 +473,43 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Environment", text: "Install a package…", run: () => a.env("python") },
     { group: "Sessions", text: "Restart R", run: () => lathe.restart("r") },
     { group: "Sessions", text: "Restart Python", run: () => lathe.restart("python") },
-    { group: "Settings", text: "Appearance and themes", key: "⌘ ,", run: () => a.settings("appearance") },
-    { group: "Settings", text: "Plot colours and grid", run: () => a.settings("plots") },
-    { group: "Settings", text: "AI and model", run: () => a.settings("ai") },
-    { group: "Settings", text: "Usage and your plan", run: () => a.settings("usage") },
-    { group: "Settings", text: "Version and updates", run: () => a.settings("about") },
-    { group: "Settings", text: "What the AI can see", run: () => a.settings("privacy") },
+    ...sections.map(([id, label, , text, keywords]) => ({
+      group: "Settings", text, keywords: label + " " + keywords, key: id === "appearance" ? "⌘ ," : undefined, run: () => a.settings(id),
+    })),
+    ...ws.templates.map(text => ({ group: "Project templates", saved: text, text, sub: "Use draft", run: () => a.template(text) })),
+    ...starters.map(([text, prompt]) => ({ group: "Analysis templates", text, sub: "Use draft", run: () => a.template(prompt) })),
     ...LEVELS.filter(([id]) => id !== s.settings.ask).map(([id, name]) => ({ group: "What the AI may do", text: name, run: () => lathe.settings({ ask: id }) })),
   ];
-  const normalize = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-  const words = normalize(q).split(/\s+/).filter(Boolean);
-  const shown = all.filter((c) => {
-    const label = normalize(`${c.text} ${c.group} ${c.group === "Plots" ? "" : c.sub ?? ""}`);
+  const words = normalize(projectsOnly ? q : q.replace(/^messages:/i, "")).split(/\s+/).filter(Boolean);
+  const shown: Cmd[] = !projectsOnly && messagesOnly ? [] : all.filter((c) => {
+    if (!projectsOnly && templatesOnly) return c.group.endsWith("templates");
+    const label = normalize(`${c.text} ${c.group} ${c.keywords ?? ""} ${c.group === "Plots" ? "" : c.sub ?? ""}`);
     return words.every((w) => label.includes(w));
   }).slice(0, 60);
+  if (searching) {
+    const titles = new Map(ws.threads.map(t => [t.id, t.title]));
+    for (const m of messages) {
+      if (shown.length >= 60) break;
+      const { body, key } = m;
+      if (!titles.has(m.thread) || !words.every(word => key.includes(word))) continue;
+      const start = !words.length ? 0 : Math.max(0, words.reduce((first, word) => Math.min(first, key.indexOf(word)), key.length) - 24);
+      shown.push({ group: "Messages", text: (start ? "…" : "") + body.slice(start, start + 140),
+        sub: `${m.kind === "you" ? "You" : m.kind === "say" ? "Answer" : "Note"} · ${titles.get(m.thread)}`,
+        run: () => a.message(m.thread, m.at, m.text) });
+    }
+  }
   const preview = shown[sel]?.plot;
-  const go = (c?: Cmd) => { if (c) { close(); c.run(); } };
+  const go = (c?: Cmd) => { if (c) { if (!c.stay) close(); c.run(); } };
   let last = "";
   return (
     <>
       <div className="shade clear" onClick={close} />
       <div className={projectsOnly ? "palette switcher" : "palette"} role="dialog" aria-label={projectsOnly ? "Switch project" : "Commands"}>
-        <div className="p-in"><Icon.search /><input autoFocus value={q} placeholder={projectsOnly ? "Switch project by name or folder…" : "Search commands, threads, plots, files and tables…"} onChange={(e) => { setQ(e.target.value); setSel(0); }}
+        <div className="p-in"><Icon.search /><input autoFocus value={q} placeholder={projectsOnly ? "Switch project by name or folder…" : "Search messages, templates, plots and commands…"} onChange={(e) => { setQ(e.target.value); setSel(0); }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") { e.preventDefault(); setSel((x) => Math.min(Math.max(0, shown.length - 1), x + 1)); }
             if (e.key === "ArrowUp") { e.preventDefault(); setSel((x) => Math.max(0, x - 1)); }
-            if (e.key === "Enter") go(shown[sel]);
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); go(shown[sel]); }
           }} /></div>
         <div className={shown.some((c) => c.plot) ? "plist with-plots" : "plist"}>
           {shown.map((c, i) => {
@@ -465,7 +520,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
                 <Icon.folder /><span className="switch-path" title={c.sub}><b>{c.text}</b><small>{c.sub}</small></span>
                 <span className="ps">{c.detail}</span>
               </> : <><span className="pt">{c.text}</span>{c.sub && <span className="ps">{c.sub}</span>}</>}<span className="grow" />{c.key && <Kbd k={c.key} />}
-            </button></div>;
+            </button>{c.saved && <button className="icon-b remove-template" title="Remove template" aria-label={`Remove template: ${c.saved}`} onClick={() => { setSel(0); void lathe.template(c.saved!, false); }}><Icon.x /></button>}</div>;
           })}
           {shown.length === 0 && <div className="pg">{projectsOnly ? "No matching projects" : "Nothing matches"}</div>}
         </div>

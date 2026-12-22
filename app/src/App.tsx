@@ -41,6 +41,7 @@ export function App() {
   const [mode, setMode] = useState<Mode>("ai");
   const [draft, setDraft] = useState("");
   const [drop, setDrop] = useState(false);
+  const [jump, setJump] = useState<{ key: string; at: number; text: string } | null>(null);
   const [finding, setFinding] = useState(false);
   const stay = useRef(""); // the project being opened from the library, which stays in view
   const [homeOn, setHome] = useState(false); // the project overview, in place of the thread and its results
@@ -84,6 +85,19 @@ export function App() {
   }, [threadKey, draft, mode]);
   useEffect(() => { composer.current?.focus(); }, [threadKey]);
 
+  useEffect(() => {
+    if (!jump || threadKey !== jump.key || homeOn) return;
+    const frame = requestAnimationFrame(() => {
+      const item = s?.items[jump.at];
+      const target = document.querySelector<HTMLElement>(`.thread .ins[data-position="${jump.at}"]`)?.nextElementSibling;
+      if (target && item && "text" in item && item.text === jump.text) {
+        target.scrollIntoView({ block: "center" });
+        target.animate([{ backgroundColor: "var(--soft)" }, { backgroundColor: "transparent" }], 1800);
+      } else toast("This message changed. Search again to find it.");
+      setJump(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [jump, threadKey, homeOn]);
   const panel = panels[threadKey] ?? CLOSED;
   const setPanel = (f: (p: PanelState) => PanelState) => setPanels((all) => ({ ...all, [threadKey]: f(all[threadKey] ?? CLOSED) }));
   const openPane = (pane: Pane) => { setHome(false); setPanel((p) => openIn(p, pane)); };
@@ -278,7 +292,12 @@ export function App() {
       {dialog === "db" && <AddDatabase s={s} close={() => setDialog(null)} />}
       {dialog === "env" && <EnvDialog s={s} lang={envLang} setLang={setEnvLang} close={() => setDialog(null)} />}
       {dialog === "project" && <NewProject close={() => setDialog(null)} />}
-      {(dialog === "palette" || dialog === "switch") && <Palette key={dialog} projectsOnly={dialog === "switch"} s={s} close={() => setDialog(null)} a={{
+      {(dialog === "palette" || dialog === "switch") && <Palette key={dialog + s.project.dir} projectsOnly={dialog === "switch"} s={s} close={() => setDialog(null)} a={{
+        template: text => { setHome(false); suggest(text); requestAnimationFrame(() => composer.current?.focus()); },
+        message: (id, at, text) => {
+          setFinding(false); setHome(false); setJump({ key: `${s.project.dir}#${id}`, at, text });
+          if (id !== s.workspace.active) void lathe.openThread(id);
+        },
         openFigure, find: () => { setHome(false); setFinding(true); }, mode: (m) => { setMode(m); setTimeout(() => composer.current?.focus()); }, open: openPane,
         thread: () => setHome(false), openNotebook: () => void openNotebook(), settings: openSettings, switchProject: () => setDialog("switch"), addDb: () => setDialog("db"), newProject: () => setDialog("project"), openDb, openTable, env: openEnv,
         toggleSide: () => setSide((x) => ({ ...x, show: !x.show })), toggleResults: togglePanel, flipMode, home: () => setHome(true),

@@ -213,6 +213,7 @@ export type Workspace = {
   saved: SavedTable[];
   facts: Fact[]; // what the analyst knows about the project
   article: boolean; // whether there is an article.md
+  templates: string[];
   stars: string[]; // keys of the figures you starred
   env: EnvState;
   recent: { name: string; dir: string; opened: number; threads?: number; color?: number }[]; // threads: how many, for projects that aren't open
@@ -335,6 +336,8 @@ export type Api = {
   overview(): Promise<ThreadSummary[]>;
   library(): Promise<Shelf[]>;
   figures(): Promise<Figure[]>;
+  messages(): Promise<{ thread: string; at: number; kind: string; text: string }[]>;
+  template(text: string, save: boolean): Promise<void>;
   article(): Promise<Article>;
   onArticle(cb: (a: Article, edit?: ArticleEdit) => void): () => void; // changed from outside the page
   saveArticle(dir: string, text: string, base: string): Promise<{ again?: boolean; copy?: string }>;
