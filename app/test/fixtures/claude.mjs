@@ -47,5 +47,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (m.type === "control_request" && m.request.subtype === "get_usage") send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { rate_limits_available: true, rate_limits: { five_hour: { utilization: 34, resets_at: IN_HOURS(2) }, seven_day: { utilization: 91, resets_at: IN_HOURS(80) } } } } });
   else if (m.type === "control_request") send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: {} } });
   else if (m.type === "control_response") { waiting.get(m.response.request_id)?.(m.response.response?.mcp_response ?? m.response); waiting.delete(m.response.request_id); }
-  else if (m.type === "user") void turn(typeof m.message.content === "string" ? m.message.content : m.message.content.map((c) => c.text ?? "").join("\n"));
+  else if (m.type === "user" && Array.isArray(m.message.content) && process.env.LATHE_CLAUDE_SAW) { // a question with pictures: what arrived
+    writeFileSync(process.env.LATHE_CLAUDE_SAW, JSON.stringify(m.message.content.map((c) => c.type === "image" ? { type: c.type, media: c.source.media_type, size: c.source.data.length } : c)));
+    void turn(m.message.content.map((c) => c.text ?? "").join("\n"));
+  } else if (m.type === "user") void turn(typeof m.message.content === "string" ? m.message.content : m.message.content.map((c) => c.text ?? "").join("\n"));
 }).on("close", () => process.exit(0));

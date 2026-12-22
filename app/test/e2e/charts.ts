@@ -32,12 +32,27 @@ const INCOME = "monthly income (€)", known = people.filter((p) => p.income != 
 const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
 const corr = (a: number[], b: number[]) => { const x = mean(a), y = mean(b); return a.reduce((s, v, i) => s + (v - x) * (b[i] - y), 0) / Math.sqrt(a.reduce((s, v) => s + (v - x) ** 2, 0) * b.reduce((s, v) => s + (v - y) ** 2, 0)); };
 
-await open("people.csv"); await w.waitForSelector(".chart-preview svg", { timeout: 15000 });
+await w.locator(".side .item", { hasText: "people.csv" }).first().click();
+await w.waitForSelector(".grid-insights");
+ok("insights count gaps beyond the preview", (await w.innerText(".grid-insights summary")).includes("120 of 6,000"));
+await w.click(".grid-insights summary");
+await w.locator(".tv").screenshot({ path: SHOTS + "/quick-insights.png" });
+await w.click('.t-head >> text="Chart"'); await w.waitForSelector(".chart-preview svg", { timeout: 15000 });
 ok("a file opens on change over time: " + await w.innerText(".chart-preview h3"), (await w.innerText(".chart-preview h3")).endsWith("by interviewed"));
 ok("the id is not offered as a measure", !(await field(1).innerText()).includes("id"));
 await field(1).selectOption(INCOME); await w.waitForSelector(".chart-preview:not(.busy) h3:has-text('income')");
 ok("rows without a value are counted out loud", (await w.innerText(".chart-foot")).includes("120 left out"));
 await shot("trend");
+await w.click(".chart-style summary");
+await w.fill(".chart-style input:not([type=checkbox])", "Income over time");
+await w.selectOption(".chart-style select", { label: "Teal" });
+await w.uncheck(".chart-style input[type=checkbox]");
+await w.locator(".chart-preview").screenshot({ path: SHOTS + "/style.png" });
+await w.click('text="Pin to dashboard"');
+await w.click('text="Open dashboard"'); await w.waitForSelector(".board svg");
+ok("title and grid preference survive pinning", await w.innerText(".board h3") === "Income over time" && !(await w.locator(".board .grid").first().isVisible()));
+const back = async () => { await w.click('.tab >> text="people.csv"'); await w.waitForSelector(".dt tbody tr"); await w.click('.t-head >> text="Chart"'); await w.waitForSelector(".chart-preview svg"); await field(1).selectOption(INCOME); await w.waitForSelector(".chart-preview:not(.busy) h3:has-text('income')"); };
+await back();
 
 await kind("Groups", "by region");
 const g = (await chart({ kind: "groups", x: "region", y: INCOME })).data;
@@ -48,6 +63,18 @@ ok("in words: " + await says(), /The groups account for \d+% of the variation/.t
 await w.locator(".chart-preview svg").focus(); await w.keyboard.press("End");
 ok("the keys read out the last group", (await w.innerText(".chart-card")).includes("98") && (await w.innerText(".chart-card")).includes("Rows"));
 await shot("groups");
+await w.click('text="Pin to dashboard"'); await w.locator(".tab", { hasText: "Dashboard" }).click();
+const cards = w.locator(".board-grid > article"), foot = (text: string) => cards.locator(".chart-foot", { hasText: text });
+await cards.nth(1).locator("svg.chart, .chart-card svg, svg").first().waitFor();
+await w.selectOption('.board-by select[aria-label="region"]', "São Paulo"); await foot("980 rows").nth(1).waitFor({ timeout: 8000 });
+ok("one filter updates both charts", await foot("980 rows").count() === 2);
+await w.locator(".board").screenshot({ path: SHOTS + "/charts-dashboard.png" });
+await w.click('.board-by >> text="Clear"'); await foot("5,880").nth(1).waitFor();
+await cards.first().getByLabel("More for this chart").click(); await w.click('text="Remove from dashboard"'); await w.waitForFunction(() => document.querySelectorAll(".board-grid > article").length === 1);
+ok("removing one leaves the other", /region/.test(await cards.innerText()));
+await back();
+await kind("Groups", "by region");
+
 await field(0).selectOption("sum"); await w.waitForSelector(".chart-preview:not(.busy) h3:has-text('Total')");
 ok("totals are bars from zero", await w.locator(".chart-preview rect").count() === 6);
 

@@ -1324,3 +1324,28 @@ svg.down { transform: rotate(180deg); }
 .plist > div:has(.remove-template) { position: relative; }
 .plist .prow:has(+ .remove-template) { padding-right: 40px; }
 .remove-template { position: absolute; right: 12px; bottom: 5px; }
+.grid-insights { font-size: var(--t-sm); color: var(--text2); padding: 8px 0; max-height: 32%; overflow: auto; flex: none; }
+.grid-insights summary { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.grid-insights summary::before { content: "›"; font: 18px/1 var(--sans); color: var(--accent); }
+.grid-insights[open] summary::before { transform: rotate(90deg); }
+.grid-insights small { color: var(--text3); font-size: var(--t-sm); }
+.grid-insights summary small { margin-left: auto; white-space: nowrap; }
+.grid-insights[open] .ell { overflow-wrap: anywhere; white-space: normal; }
+.grid-insights > div, .grid-insights > small { display: block; margin: 6px 0 0 16px; overflow-wrap: anywhere; }
+.chart-style { margin-top: 12px; color: var(--text2); }
+.chart-style summary { cursor: pointer; }
+.chart-style label { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.chart-style input:not([type=checkbox]), .chart-style select { flex: 1; min-width: 0; border: 1px solid var(--line2); border-radius: 7px; background: var(--raised); color: var(--text); font: inherit; padding: 6px; }
+.grid-off .grid { display: none; }
+.chart-acts { flex-wrap: wrap; }
+.board { container-type: inline-size; } .board h2 { margin: 0; font: 400 calc(var(--fs) + 11px)/1.2 var(--serif); } .board > p { max-width: 56ch; margin: 10px 0; color: var(--text2); line-height: 1.5; } .board > header { display: flex; align-items: center; }
+.board-by { position: sticky; top: -18px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; padding: 8px 0; background: var(--surface); }
+.board-by label { position: relative; display: flex; align-items: center; gap: 7px; max-width: 260px; padding: 0 0 0 11px; border: 1px solid var(--line2); border-radius: 8px; background: var(--raised); color: var(--text3); font-size: var(--t-sm); } .board-by label.on { border-color: var(--accent); } .board-by label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-by select { min-width: 0; max-width: 150px; padding: 6px 8px 6px 0; border: 0; outline: none; background: none; color: var(--text); font: inherit; text-overflow: ellipsis; } .board-by label:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.board-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 10px; } @container (min-width: 760px) { .board-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } } @container (min-width: 1240px) { .board-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.board-grid > article { position: relative; min-width: 0; padding: 16px 18px 12px; border: 1px solid var(--line2); border-radius: 12px; background: var(--raised); } .board-grid .chart-preview { padding: 0; overflow: visible; } .board-grid h3 { margin: 0 34px 4px 0; } .board-grid > article > .menu-anchor { position: absolute; top: 12px; right: 10px; z-index: 3; } .board-gone p { color: var(--text2); } .board .board-not { margin: 8px 0 0; font-size: var(--t-sm); color: var(--text3); } .board-grid .chart-foot { margin: 4px 0 0; padding: 0; border: 0; }
+
+/* Pictures that go with a question. */
+.pics { display: flex; flex-wrap: wrap; gap: 8px; } .pics img { display: block; max-width: 260px; max-height: 180px; border: 1px solid var(--line2); border-radius: 12px; } .you-w > .pics { justify-content: flex-end; margin-bottom: 4px; }
+.composer .pics { padding: 2px 0 10px; } .composer .pics span { position: relative; } .composer .pics img { height: 58px; max-width: 120px; object-fit: cover; border-radius: 9px; } .composer .pics button { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--line2); border-radius: 50%; background: var(--pop); color: var(--text2); } .composer .pics button svg { width: 10px; height: 10px; } .composer .pics button:hover { color: var(--text); }
+main.thread[hidden] { display: none; }

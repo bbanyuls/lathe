@@ -77,10 +77,10 @@ export type Look = { name: string; text: string; at: number };
 export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
 /** A note's `made` is what Lathe itself wrote in it, such as a check's result: numbers from there count as traced. */
-export type Item = { kind: "you"; text: string; at?: string } | { kind: "say"; text: string; used?: Spent } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "wrote"; id: string } | { kind: "error"; text: string }; // learned: the AI noted a fact
+export type Item = { kind: "you"; text: string; at?: string; pictures?: string[] } | { kind: "say"; text: string; used?: Spent } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "wrote"; id: string; to?: "dashboard" } | { kind: "error"; text: string }; // learned: the AI noted a fact
 
 /** A message written while the AI was working. It goes next, in order. */
-export type Queued = { id: string; text: string };
+export type Queued = { id: string; text: string; pictures?: string[] };
 /** What the AI is writing right now: the answer so far, or the title of the step it is preparing. `at` is where in the thread it will go. */
 export type Live = { thread: string; at: number; text: string; doing: string };
 
@@ -89,6 +89,7 @@ export type Settings = {
   model: string;
   ask: "talk" | "always" | "risky" | "never"; // what the AI may do on its own; see Permissions.tsx
   shareRows: boolean;
+  notify: boolean; // say so when an answer is ready and Lathe is not in front
   shareWholeTables: false;
   appearance: Appearance;
   darkTheme: string;
@@ -213,6 +214,7 @@ export type Workspace = {
   saved: SavedTable[];
   facts: Fact[]; // what the analyst knows about the project
   article: boolean; // whether there is an article.md
+  board: Pin[]; // the dashboard
   templates: string[];
   stars: string[]; // keys of the figures you starred
   env: EnvState;
@@ -254,6 +256,11 @@ export type Grid = { header: string[]; types?: string[]; rows: string[][]; total
 export type ChartColumn = { name: string; kind: "number" | "year" | "date" | "text"; distinct: number; text: boolean; id: boolean; groups: boolean; wide: boolean };
 export type ChartSpec = { kind: "scatter" | "hist" | "groups" | "trend"; x: string; y?: string; agg?: "avg" | "median" | "sum"; logX?: boolean; logY?: boolean };
 type Spot = { name: string; n: number; value: number; lo: number | null; hi: number | null };
+/** Somewhere rows come from. */
+export type Place = { kind: "table"; name: string } | { kind: "file"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
+export type ChartStyle = { title: string; color: string; grid: boolean };
+/** A chart on the project's dashboard. fields: the columns its source had, to know which filters reach it. thread: where its table lives. */
+export type Pin = ChartStyle & { id: string; source: Place; spec: ChartSpec; fields: string[]; thread?: string };
 export type ChartData = {
   n: number; // rows used
   bins?: number[]; start?: number; width?: number; q1?: number; median?: number; q3?: number; mean?: number; lo?: number; hi?: number; // lo, hi: the range, or the interval of r
@@ -290,7 +297,8 @@ export type Api = {
   gitHubSignIn(): Promise<void>; // in a terminal
   askAgain(n: number, text: string): Promise<void>; // the question at n, in other words, in a new thread with what came before it
   articleSources(): Promise<ArticleSource[]>; // every number the project's steps produced
-  ask(text: string): Promise<void>; // while the AI works, the message waits its turn
+  ask(text: string, pictures?: string[]): Promise<void>; // while the AI works, the message waits its turn
+  keepPicture(data: Uint8Array, kind: "png" | "jpg"): Promise<string>; // where it is
   unqueue(id: string): Promise<void>;
   sendNow(id: string): Promise<void>; // stops what the AI is doing and sends this one
   stop(): Promise<void>;
@@ -337,6 +345,8 @@ export type Api = {
   library(): Promise<Shelf[]>;
   figures(): Promise<Figure[]>;
   messages(): Promise<{ thread: string; at: number; kind: string; text: string }[]>;
+  pin(p: Omit<Pin, "id">): Promise<boolean>; // false: it was there already
+  unpin(id: string): Promise<void>;
   template(text: string, save: boolean): Promise<void>;
   article(): Promise<Article>;
   onArticle(cb: (a: Article, edit?: ArticleEdit) => void): () => void; // changed from outside the page

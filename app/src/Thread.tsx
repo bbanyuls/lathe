@@ -8,19 +8,20 @@ import { Permissions } from "./Permissions";
 import { RISKS } from "./risk";
 import { embed } from "./article";
 import { Icon } from "./icons";
-import { LANG, MODELS, Menu, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
+import { LANG, MODELS, Menu, fileUrl, keys, lathe, modKey, num, plain, toast } from "./ui";
 import { staleSteps } from "./stale";
 import { nextAsks, results as resultsOf } from "./nextAsks";
 import { evidence, facts, type Source } from "./trace";
 import { Note } from "./Note";
 import { Setup } from "./Setup";
+import { MAX_PICTURES, isPicture, keepPictures } from "./pictures";
 import { StepError, StepOutput } from "./StepOutput";
 import { FigureActions } from "./Share";
 import type { Names } from "./links";
 import { Picks, match, type Pick } from "./Picks";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { showEnv: () => void; thread: string; print: PlotTheme; toArticle: (md: string) => void; showArticle: () => void; names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; showProjectNotes: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; beside?: string; showTable: (n: string) => void; addDb: () => void };
+export type ThreadActions = { showEnv: () => void; thread: string; print: PlotTheme; toArticle: (md: string) => void; showArticle: () => void; showDashboard: () => void; names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; showProjectNotes: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; beside?: string; showTable: (n: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -66,13 +67,14 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   // Said on the way to an answer: the AI goes on after it.
   const brief = (n: number) => { const next = s.items.slice(n + 1).find((i) => i.kind !== "note" && i.kind !== "learned" && i.kind !== "wrote"); return next ? next.kind === "say" || (next.kind === "step" && s.steps[next.id].by === "ai") : working; };
   const item = (it: Item, n: number) => {
-    if (it.kind === "you") return <You saved={s.workspace.templates.includes(it.text)} text={it.text} again={it.at !== undefined && !working ? (text) => void lathe.askAgain(n, text) : undefined} />;
+    if (it.kind === "you") return <You pictures={it.pictures} saved={s.workspace.templates.includes(it.text)} text={it.text} again={it.at !== undefined && !working ? (text) => void lathe.askAgain(n, text) : undefined} />;
     if (it.kind === "say") return <Answer last={n === lastSay} brief={brief(n)} suggest={a.suggest} text={it.text} used={it.used} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
     if (it.kind === "note") return <Note id={it.id} text={it.text} from={whole} names={a.names} go={a.go} show={show} />;
     if (it.kind === "learned") {
       const f = s.workspace.facts.find((x) => x.id === it.id);
       return f && <div className="learned"><Icon.doc /><button className="link" title="See what it knows about this project" onClick={a.showProjectNotes}>Noted for this project</button><span>{f.text}</span><button className="link" onClick={() => lathe.forgetFact(f.id)}>Forget</button></div>;
     }
+    if (it.kind === "wrote" && it.to === "dashboard") return <div className="learned"><Icon.plot /><button className="link" onClick={a.showDashboard}>Added to the dashboard</button></div>;
     if (it.kind === "wrote") return <div className="learned"><Icon.pencil /><button className="link" onClick={a.showArticle}>Changed the article</button></div>;
     if (it.kind === "error") return <><p className="say err">{it.text}</p>{n === s.items.length - 1 && <Setup s={s} only />}</>;
     const step = s.steps[it.id], old = stale.get(step.id);
@@ -144,9 +146,9 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
 }
 
 /** What you asked. Asked again, it opens in a thread of its own that starts from what came before it. */
-function You({ text, again, saved }: { saved: boolean; text: string; again?: (text: string) => void }) {
+function You({ text, again, saved, pictures }: { pictures?: string[]; saved: boolean; text: string; again?: (text: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
-  if (draft === null || !again) return <div className="you-w"><div className="you">{text}</div><div className="you-a">
+  if (draft === null || !again) return <div className="you-w">{pictures && <div className="pics">{pictures.map((p) => <img key={p} src={fileUrl(p)} alt="Picture you sent" onError={(e) => { e.currentTarget.hidden = true; }} />)}</div>}<div className="you">{text}</div><div className="you-a">
     <button className="icon-b" title="Copy" aria-label="Copy what you asked" onClick={() => void navigator.clipboard.writeText(text).then(() => toast("Copied"))}><Icon.copy /></button>
     <button className="icon-b" aria-pressed={saved} title={saved ? "Remove from project templates" : "Save as a project template"} onClick={async () => {
       await lathe.template(text, !saved);
@@ -427,7 +429,8 @@ function Proposal({ step, ask }: { step: Step; ask: State["settings"]["ask"] }) 
   );
 }
 
-export function Composer({ s, privacy, openNotebook, report, paper, mode, setMode, draft, setDraft, inputRef }: {
+export function Composer({ s, privacy, openNotebook, report, paper, mode, setMode, draft, setDraft, inputRef, pictures, setPictures }: {
+  pictures: string[]; setPictures: (f: (p: string[]) => string[]) => void;
   s: State; privacy: () => void; openNotebook: () => void; report: () => void; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const [mention, setMention] = useState<{ from: number; q: string } | null>(null); // an @ being typed
@@ -443,6 +446,8 @@ export function Composer({ s, privacy, openNotebook, report, paper, mode, setMod
     const open = mode === "ai" ? /(?:^|\s)@([\w./ -]{0,40})$/.exec(el.value.slice(0, el.selectionStart)) : null;
     setMention(open ? { from: el.selectionStart - open[1].length - 1, q: open[1] } : null); setAt(0);
   };
+  const add = (files: File[]) => void keepPictures(files.slice(0, MAX_PICTURES - pictures.length)).then((kept) => setPictures((p) => [...p, ...kept]), (e) => toast(plain(e)));
+  const file = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
   const choose = (o: Pick) => {
     const el = inputRef.current!, head = draft.slice(0, mention!.from) + o.insert + " ";
@@ -463,10 +468,11 @@ export function Composer({ s, privacy, openNotebook, report, paper, mode, setMod
         return;
       }
     }
-    if (mode === "ai") { if (waiting?.kind === "step") void lathe.decide(waiting.id, "change", t); else void lathe.ask(t); } else { void lathe.runCode(mode, t); setMode("ai"); }
+    if (mode === "ai" && waiting && pictures.length) { toast("Decide on the step above first, then send the picture"); return; }
+    if (mode === "ai") { if (waiting?.kind === "step") void lathe.decide(waiting.id, "change", t); else { void lathe.ask(t, pictures.length ? pictures : undefined); setPictures(() => []); } } else { void lathe.runCode(mode, t); setMode("ai"); }
     setDraft("");
   };
-  const back = (q: Queued) => { void lathe.unqueue(q.id); const t = draft.trim() ? `${q.text}\n${draft}` : q.text; caret.current = t.length; setDraft(t); };
+  const back = (q: Queued) => { void lathe.unqueue(q.id); if (q.pictures) setPictures((p) => [...q.pictures!, ...p]); const t = draft.trim() ? `${q.text}\n${draft}` : q.text; caret.current = t.length; setDraft(t); };
   useEffect(() => { const el = inputRef.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(260, el.scrollHeight) + "px"; } }, [draft, mode]);
   const placeholder = mode === "ai"
     ? working ? (waiting ? "Say what to do instead, or run the step above" : "Write what to do next. Esc stops the AI") : s.items.length ? "Ask a follow-up. @ points at a table, step or file" : "Ask about your data. @ points at a table or file"
@@ -488,8 +494,10 @@ export function Composer({ s, privacy, openNotebook, report, paper, mode, setMod
             <Icon.doc /><b>/paper</b> Build a PDF from the current results
           </button>}
         <Picks options={options} at={at} choose={choose} above />
+        {pictures.length > 0 && mode === "ai" && <div className="pics">{pictures.map((p, i) => <span key={p}><img src={fileUrl(p)} alt={`Picture ${i + 1} to send`} /><button aria-label={`Remove picture ${i + 1}`} onClick={() => setPictures((all) => all.filter((x) => x !== p))}><Icon.x /></button></span>)}</div>}
         <textarea ref={inputRef} value={draft} placeholder={placeholder} spellCheck={mode === "ai"} rows={mode === "ai" ? 1 : 3}
           onChange={(e) => type(e.currentTarget)} onBlur={() => setMention(null)}
+          onPaste={(e) => { const files = [...e.clipboardData.files].filter(isPicture); if (files.length && mode === "ai") { e.preventDefault(); add(files); } }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
             if (options.length) {
@@ -504,11 +512,13 @@ export function Composer({ s, privacy, openNotebook, report, paper, mode, setMod
             if (e.key === "ArrowUp" && !draft && mode === "ai" && asked?.kind === "you") { e.preventDefault(); caret.current = asked.text.length; setDraft(asked.text); return; }
             if (!e.nativeEvent.isComposing && e.key === "Enter" && (mode === "ai" ? !e.shiftKey : modKey(e))) { e.preventDefault(); send(); }
           }} />
+        <input ref={file} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => { add([...e.target.files ?? []].filter(isPicture)); e.target.value = ""; }} />
         <div className="cbar">
           <Menu className="compose-menu" button={(open, shown) => (
             <button className="icon-btn compose-tools" title="Add data or write code" aria-label="Message tools" aria-expanded={shown} onClick={open}><Icon.plus /></button>
           )}>{close => <>
             <button className="m-i" onClick={async () => { close(); await lathe.addFiles(); }}><Icon.upload />Add data files…</button>
+            {mode === "ai" && <button className="m-i" disabled={pictures.length >= MAX_PICTURES} onClick={() => { close(); file.current?.click(); }}><Icon.plot />Show it a picture…</button>}
             <button className="m-i" onClick={() => { close(); openNotebook(); }}><Icon.doc />Open a notebook…</button>
             <button className="m-i" onClick={() => { close(); void lathe.addNote(); }}><Icon.pencil />Write a note</button>
             <div className="m-sep" />

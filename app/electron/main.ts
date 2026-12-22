@@ -2,7 +2,7 @@ import { IS_MAC, IS_WIN } from "./platform.js";
 import { UsageLog, claudeState, findClaude, inTerminal, signIn, usageReport } from "./claude.js";
 import * as github from "./github.js";
 import * as updates from "./updates.js";
-import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, clipboard, ClipboardItem } from "electron";
+import { app, BrowserWindow, Notification, ipcMain, dialog, shell, nativeTheme, clipboard, ClipboardItem } from "electron";
 import { existsSync, mkdirSync, mkdtempSync, copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { spawnSync } from "node:child_process";
@@ -17,7 +17,7 @@ import type { Shelf, NewConnection, PlotTheme, Settings, State, Workspace } from
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const userFile = (name: string) => path.join(app.getPath("userData"), name);
 const DEFAULTS: Settings = {
-  model: "claude-opus-5-5", ask: "always", shareRows: true, shareWholeTables: false,
+  model: "claude-opus-5-5", ask: "always", shareRows: true, notify: true, shareWholeTables: false,
   appearance: "system", darkTheme: "graphite", lightTheme: "paper", accent: "theme", fontSize: 13, density: "cozy", codeFont: "sf", plotStyle: "theme", plotColors: "lathe", plotGrid: true,
 };
 const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?|txt)$/i;
@@ -66,8 +66,18 @@ function open(dir: string, startAt?: string) {
   saveRecent();
   // Counted once here, not on every update: other projects don't change while this one is open.
   recent = recent.map((r) => ({ ...r, threads: r.dir === dir ? undefined : Project.threadsIn(r.dir).length }));
-  project = new Project(dir, path.join(root, "kernels"), () => settings, () => recent, send, (l) => win?.webContents.send("live", l), (a, edit) => win?.webContents.send("article", a, edit), startAt, (u) => usage().add(u));
+  project = new Project(dir, path.join(root, "kernels"), () => settings, () => recent, send, (l) => win?.webContents.send("live", l), (a, edit) => win?.webContents.send("article", a, edit), startAt, (u) => usage().add(u), tellYou);
   win?.setTitle(`Lathe — ${path.basename(dir)}`);
+}
+
+/** An answer is ready, or a step waits for you, while you are in another app. Clicking it brings you there. */
+const shown = new Set<Notification>(); // kept, or a click after a while finds nothing
+function tellYou({ thread, title, text }: { thread: string; title: string; text: string }) {
+  if (!settings.notify || !win || win.isFocused() || (hiddenTest && !process.env.LATHE_NOTIFY) || !Notification.isSupported()) return;
+  const from = project, n = new Notification({ title, body: text });
+  shown.add(n); n.on("close", () => shown.delete(n));
+  n.on("click", () => { shown.delete(n); if (win?.isMinimized()) win.restore(); win?.show(); win?.focus(); if (project === from && project?.workspace().active !== thread) project?.open(thread); });
+  n.show();
 }
 
 const usage = () => new UsageLog(userFile("usage.jsonl"));
@@ -79,9 +89,13 @@ handle("titleBar", (o: { color: string; symbolColor: string }) => { if (!IS_MAC)
 handle("state", () => ({ ...thread().state, workspace: need().workspace() }));
 /** The open thread's title, read when it's needed: it may be renamed while the AI works. */
 const titleNow = () => { const owner = need(), id = owner.workspace().active; return () => owner.workspace().threads.find((t) => t.id === id)?.title || "Analysis"; };
-handle("askAgain", (n: number, text: string) => { if (need().again(n, text)) return thread().ask(text, titleNow()); });
+handle("askAgain", (n: number, text: string) => {
+  const was = thread().state.items[n], pictures = was?.kind === "you" ? was.pictures : undefined;
+  if (need().again(n, text)) return thread().ask(text, titleNow(), undefined, pictures);
+});
 handle("articleSources", () => need().articleSources());
-handle("ask", (text: string) => thread().ask(text, titleNow()));
+handle("ask", (text: string, pictures?: string[]) => thread().ask(text, titleNow(), undefined, pictures));
+handle("keepPicture", (data: Uint8Array, kind: "png" | "jpg") => thread().keepPicture(data, kind));
 handle("unqueue", (id: string) => thread().unqueue(id));
 handle("sendNow", (id: string) => thread().sendNow(id, titleNow()));
 handle("fix", (id: string) => thread().fix(id, titleNow()));
@@ -205,6 +219,8 @@ handle("addFact", (text: string) => { need().learn(text, "you"); });
 handle("editFact", (id: string, text: string) => need().editFact(id, text));
 handle("forgetFact", (id: string) => need().forget(id));
 handle("messages", () => need().messages());
+handle("pin", (p) => !!need().pin(p));
+handle("unpin", (id: string) => need().unpin(id));
 handle("template", (text: string, save: boolean) => need().template(text, save));
 handle("figures", () => need().figures());
 handle("article", () => need().article.show());

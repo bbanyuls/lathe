@@ -8,7 +8,7 @@ import { nativeImage, safeStorage, shell } from "electron";
 import { Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
 import * as env from "./env.js";
 import { MAX_FACTS, tidy } from "../src/projectNotes.js";
-import type { Used, Article as Shown, ArticleEdit, ArticlePart, ArticleSource, Cover, Fact, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
+import type { Pin, Used, Article as Shown, ArticleEdit, ArticlePart, ArticleSource, Cover, Fact, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
 import { Article } from "./article.js";
 import { evidence } from "../src/trace.js";
 import { partsOf, pieces, titleIn } from "../src/article.js";
@@ -19,7 +19,7 @@ const MAX_LIVE = 3;
 const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 type ConnConfig = { id: string; name: string; kind: DbKind; path?: string; host?: string; port?: string; database?: string; user?: string; secret?: string };
-type Meta = { version: 2; templates?: string[]; stars?: string[]; facts?: Fact[]; active?: string; threads: ThreadMeta[]; connections: ConnConfig[]; saved: SavedTable[]; env?: EnvConfig };
+type Meta = { version: 2; board?: Pin[]; templates?: string[]; stars?: string[]; facts?: Fact[]; active?: string; threads: ThreadMeta[]; connections: ConnConfig[]; saved: SavedTable[]; env?: EnvConfig };
 
 
 /** A plot as the AI sees it: sharp enough to read, at a fraction of the size drawn for the screen. */
@@ -47,7 +47,7 @@ export class Project {
   readonly article: Article;
 
   /** `startAt` is a thread id to open, or "new" to start a fresh thread. */
-  constructor(dir: string, private kernelsDir: string, private settings: () => Settings, private recent: () => Workspace["recent"], private send: (s: State) => void, private sendLive: (l: Live) => void, sendArticle: (a: Shown, edit?: ArticleEdit) => void, startAt?: string, private onUse?: (u: Used) => void) {
+  constructor(dir: string, private kernelsDir: string, private settings: () => Settings, private recent: () => Workspace["recent"], private send: (s: State) => void, private sendLive: (l: Live) => void, sendArticle: (a: Shown, edit?: ArticleEdit) => void, startAt?: string, private onUse?: (u: Used) => void, private onNews?: (n: { thread: string; title: string; text: string }) => void) {
     this.dir = dir;
     this.article = new Article(dir, (a, edit) => { if (!this.disposed) sendArticle(a, edit); });
     this.lathe = path.join(dir, ".lathe");
@@ -90,7 +90,7 @@ export class Project {
   private load(): Meta {
     try {
       const m = JSON.parse(readFileSync(this.metaFile, "utf8"));
-      return { version: 2, threads: m.threads ?? [], connections: m.connections ?? [], saved: m.saved ?? [], active: m.active, env: m.env, templates: m.templates, stars: m.stars, facts: m.facts };
+      return { version: 2, threads: m.threads ?? [], connections: m.connections ?? [], saved: m.saved ?? [], active: m.active, env: m.env, templates: m.templates, stars: m.stars, facts: m.facts, board: m.board };
     } catch { /* new project, or one from the first version of Lathe */ }
     const meta: Meta = { version: 2, threads: [], connections: [], saved: [] };
     const old = path.join(this.lathe, "thread.json"); // version 1 kept one thread per project
@@ -137,14 +137,29 @@ export class Project {
     const rt = env.runtime(this.dir, this.envConfig);
     const k = this.active?.state.kernels;
     const side = (lang: "r" | "python") => ({ path: lang === "r" ? rt.r : rt.python, version: k?.[lang].version ?? "", ok: k?.[lang].status !== "stopped", error: k?.[lang].problem ?? undefined });
-    return { threads, active: this.meta.active ?? "", connections: this.connections(), recent: this.recent(), saved: this.meta.saved, templates: this.meta.templates ?? [], stars: this.meta.stars ?? [], article: this.article.exists, facts: this.meta.facts ?? [],
+    return { threads, active: this.meta.active ?? "", connections: this.connections(), recent: this.recent(), saved: this.meta.saved, templates: this.meta.templates ?? [], stars: this.meta.stars ?? [], article: this.article.exists, facts: this.meta.facts ?? [], board: this.meta.board ?? [],
       env: { config: this.envConfig, job: this.job, python: side("python"), r: side("r") } };
   }
 
   push() { if (!this.disposed) this.send(structuredClone({ ...this.active.state, workspace: this.workspace() })); }
 
   /** A thread changed: keep its title and step count in the index, and show it if it's the one open. */
+  private doing = new Map<string, "working" | "waiting" | "idle">();
+  /** Say when a thread stops working, once it stays stopped: a queued question may follow at once. */
+  private news(threadId: string, s: Session) {
+    const now = () => Object.values(s.state.steps).some((x) => x.status === "proposed") ? "waiting" as const : s.state.agent.status === "working" ? "working" as const : "idle" as const;
+    const was = this.doing.get(threadId), is = now(); this.doing.set(threadId, is);
+    if (was !== "working" || is === "working") return;
+    setTimeout(() => {
+      if (this.disposed || now() !== is) return;
+      const last = s.state.items.findLast((i) => i.kind === "say" || i.kind === "error"), step = Object.values(s.state.steps).find((x) => x.status === "proposed");
+      const text = is === "waiting" ? `Waiting for you: ${step?.title ?? "a step"}` : last && "text" in last ? last.text.replace(/```[\s\S]*?```/g, "").replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim().slice(0, 160) : "Done";
+      this.onNews?.({ thread: threadId, title: this.meta.threads.find((t) => t.id === threadId)?.title ?? "Lathe", text });
+    }, 400);
+  }
+
   private changed(threadId: string, s: Session) {
+    this.news(threadId, s);
     const t = this.meta.threads.find((x) => x.id === threadId);
     if (t) {
       const steps = s.state.items.filter((i) => i.kind === "step").length;
@@ -167,6 +182,7 @@ export class Project {
       runtime: () => env.runtime(this.dir, this.envConfig), envNote: () => this.envNote(), threads: () => this.meta.threads,
       onChange: (x) => this.changed(threadId, x),
       plotForAI, facts: () => this.meta.facts ?? [], learn: (text) => this.learn(text, "ai"),
+      pin: (p) => this.pin({ ...p, thread: threadId }),
       article: { read: () => this.article.read(), write: (old, next, results) => this.writeArticle(old, next, "ai", { thread: threadId, results }) },
       onUse: (u) => this.onUse?.({ ...u, at: Date.now(), project: this.dir, thread: threadId }),
       onLive: (l) => { if (!this.disposed && threadId === this.meta.active) this.sendLive({ ...l, thread: threadId }); },
@@ -260,6 +276,18 @@ export class Project {
     writeFileSync(file, articleTex(text, title, parts));
     return file;
   }
+
+  /** Put a chart on the project's dashboard. Undefined if the same one is there, or it's full. */
+  pin(p: Omit<Pin, "id">): Pin | undefined {
+    const board = this.meta.board ?? [], what = (x: Omit<Pin, "id">) => JSON.stringify([x.source, x.spec]);
+    const same = board.find((x) => what(x) === what(p)); // the chart is there: it takes the new title and colour
+    if (same ? JSON.stringify([same.title, same.color, same.grid]) === JSON.stringify([p.title, p.color, p.grid]) : board.length >= 24) return;
+    const pin = { ...p, id: same?.id ?? id() };
+    this.meta.board = same ? board.map((x) => (x === same ? pin : x)) : [...board, pin];
+    this.save(); this.push();
+    return pin;
+  }
+  unpin(pinId: string) { this.meta.board = this.meta.board?.filter((p) => p.id !== pinId); this.save(); this.push(); }
 
   /** Keep something about the project for every thread. Nothing when it's empty, known already, or there is no room. */
   learn(raw: string, by: Fact["by"]): Fact | undefined {
@@ -411,6 +439,7 @@ export class Project {
 
   private host(): DbHost {
     return {
+      connections: () => this.connections(),
       specs: () => this.meta.connections.map((c) => this.spec(c)),
       report: (connId, r) => {
         this.live.set(connId, { status: r.ok ? "ok" : "error", error: r.error, tables: r.tables ?? this.live.get(connId)?.tables ?? [] });

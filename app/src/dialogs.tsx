@@ -121,6 +121,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             <div className="models levels">{LEVELS.map(([id, name, sub]) => (
               <button key={id} className={st.ask === id ? "on" : ""} aria-pressed={st.ask === id} onClick={() => set({ ask: id })}><b>{name}</b><small>{sub}</small>{st.ask === id && <Icon.check />}</button>
             ))}</div>
+            <div className="s-row"><div className="rt"><b>Tell me when it’s done</b><small>A notification when an answer is ready or a step waits for you, if you are in another app</small></div><Toggle on={st.notify} set={(v) => set({ notify: v })} label="Tell me when it’s done" /></div>
             <p className="lead">Lathe decides what matters by reading the code. It doesn't fence it in: code that hides what it does could get past.</p>
           </>
         )}
@@ -443,6 +444,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Write", text: "Write a note", sub: "Markdown", run: () => { a.thread(); void lathe.addNote(); } },
     { group: "Write", text: "Open the scratchpad", sub: "try code without adding a step", key: "⌘ ⇧ J", run: () => a.open({ kind: "scratch" }) },
     { group: "Write", text: "Article", sub: "the project’s own page, article.md", run: () => a.open({ kind: "article" }) },
+    { group: "View", text: "Dashboard", sub: "Pinned charts", run: () => a.open({ kind: "dashboard" }) },
     { group: "View", text: "GitHub", sub: "versions of this project: commit, push, publish", run: () => a.open({ kind: "github" }) },
     { group: "View", text: "Project notes", sub: "definitions and units shared across threads", run: () => a.open({ kind: "projectNotes" }) },
     { group: "View", text: "Step map", sub: "which steps build on which", run: () => a.open({ kind: "map" }) },
