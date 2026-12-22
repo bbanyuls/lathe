@@ -30,6 +30,12 @@ try {
   ok("keyboard sorting announces its direction", await w.locator(".dt th[aria-sort=descending]").count() === 1);
   ok("sorted desc, top = " + (await w.locator(".dt tbody tr").first().innerText()).split("\t")[0], (await w.locator(".dt tbody tr").first().innerText()).includes("China"));
   await shot(w, "1-db-preview");
+  const tableNames = () => w.evaluate(async () => Object.keys((await (window as any).lathe.state()).tables).sort().join(","));
+  const beforeChart = await tableNames();
+  await w.click('.t-head >> text="Chart"');
+  await w.waitForSelector(".chart-summary");
+  ok("database chart without importing", await tableNames() === beforeChart);
+  await w.click('.t-head >> text="Show rows"');
   await w.click("text=Load into thread");
   await w.waitForSelector(".card.done >> text=Load countries", { timeout: 30000 });
   ok("loaded into thread as a table", (await w.locator(".side").innerText()).includes("countries"));

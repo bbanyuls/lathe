@@ -96,6 +96,7 @@ handle("settings", (patch: Partial<Settings>) => {
   nativeTheme.themeSource = settings.appearance;
   need().setSettings(settings);
 });
+handle("chart", (source: string, spec, columns) => thread().chart(source, spec, columns));
 handle("sample", (name: string) => thread().sample(name));
 handle("script", () => thread().script(threadTitle()));
 handle("saveScript", () => thread().saveScript(threadTitle()));
