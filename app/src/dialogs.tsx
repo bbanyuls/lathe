@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { DbKind, DbTable, NewConnection, Settings, State } from "./types";
+import type { DbKind, DbTable, Figure, NewConnection, Settings, State } from "./types";
 import { ACCENTS, CODE_FONTS, PLOT_COLORS, THEMES, plotTheme, type Theme } from "./theme";
 import { Icon } from "./icons";
 import { LEVELS } from "./Permissions";
@@ -345,6 +345,7 @@ export function Lightbox({ src, close }: { src: string; close: () => void }) {
 /* ---------------- palette ---------------- */
 
 export type PaletteActions = {
+  openFigure: (f: Figure) => void;
   thread: () => void;
   switchProject: () => void;
   mode: (m: "ai" | "sql" | "r" | "python") => void; open: (p: Pane) => void; openNotebook: () => void;
@@ -357,6 +358,13 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
   const [sel, setSel] = useState(0);
   type Cmd = { detail?: string; group: string; text: string; sub?: string; key?: string; run: () => void };
   const ws = s.workspace;
+  const [figures, setFigures] = useState<Figure[]>([]);
+  useEffect(() => {
+    if (projectsOnly) return;
+    let active = true;
+    void lathe.figures().then((rows) => { if (active) setFigures(rows); });
+    return () => { active = false; };
+  }, [projectsOnly, s.project.dir]);
   const recent = ws.recent.filter(r => r.dir !== s.project.dir);
   const projects: Cmd[] = [
     ...recent.map((r, i) => ({
@@ -380,11 +388,13 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Write", text: "Open the scratchpad", sub: "try code without adding a step", key: "⌘ ⇧ J", run: () => a.open({ kind: "scratch" }) },
     { group: "View", text: "Project notes", sub: "definitions and units shared across threads", run: () => a.open({ kind: "projectNotes" }) },
     { group: "View", text: "Step map", sub: "which steps build on which", run: () => a.open({ kind: "map" }) },
+    ...(q.trim() ? figures.map((f) => ({ group: "Plots", text: f.title, sub: `${f.from} · step ${f.n}`, run: () => a.openFigure(f) })) : []),
     { group: "Threads", text: "Find in this thread", key: "⌘ F", run: a.find },
     { group: "Threads", text: "Project overview", sub: "every thread, model and table", key: "⌘ ⇧ H", run: a.home },
     { group: "Threads", text: "New thread", key: "⌘ N", run: () => lathe.newThread() },
     { group: "Threads", text: "Open a notebook…", sub: "Rmd, Quarto, Jupyter, Markdown", run: a.openNotebook },
     ...ws.threads.filter((t) => t.id !== ws.active).map((t) => ({ group: "Threads", text: t.title, sub: `${t.steps} steps`, run: () => lathe.openThread(t.id) })),
+    ...(q.trim() ? s.project.files.map((f) => ({ group: "Files", text: f.name, run: () => a.open({ kind: "table", view: { kind: "file", name: f.name } }) })) : []),
     ...Object.values(s.tables).map((t) => ({ group: "Tables", text: t.name, sub: `${num(t.rows)} × ${t.cols}`, run: () => a.openTable(t.name) })),
     ...ws.connections.flatMap((c) => c.tables.map((t) => ({ group: "Databases", text: `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`, sub: t.rows != null ? `${num(t.rows)} rows` : `${t.columns.length} columns`, run: () => a.openDb(c.id, t.schema, t.name) }))),
     { group: "Data", text: "Add data files…", run: async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); } },
@@ -410,17 +420,21 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Settings", text: "What the AI can see", run: () => a.settings("privacy") },
     ...LEVELS.filter(([id]) => id !== s.settings.ask).map(([id, name]) => ({ group: "What the AI may do", text: name, run: () => lathe.settings({ ask: id }) })),
   ];
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = all.filter((c) => words.every((w) => `${c.text} ${c.group} ${c.sub ?? ""}`.toLowerCase().includes(w))).slice(0, 60);
+  const normalize = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+  const words = normalize(q).split(/\s+/).filter(Boolean);
+  const shown = all.filter((c) => {
+    const label = normalize(`${c.text} ${c.group} ${c.group === "Plots" ? "" : c.sub ?? ""}`);
+    return words.every((w) => label.includes(w));
+  }).slice(0, 60);
   const go = (c?: Cmd) => { if (c) { close(); c.run(); } };
   let last = "";
   return (
     <>
       <div className="shade clear" onClick={close} />
       <div className={projectsOnly ? "palette switcher" : "palette"} role="dialog" aria-label={projectsOnly ? "Switch project" : "Commands"}>
-        <div className="p-in"><Icon.search /><input autoFocus value={q} placeholder={projectsOnly ? "Switch project by name or folder…" : "Search commands, threads, tables, databases"} onChange={(e) => { setQ(e.target.value); setSel(0); }}
+        <div className="p-in"><Icon.search /><input autoFocus value={q} placeholder={projectsOnly ? "Switch project by name or folder…" : "Search commands, threads, plots, files and tables…"} onChange={(e) => { setQ(e.target.value); setSel(0); }}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown") { e.preventDefault(); setSel((x) => Math.min(shown.length - 1, x + 1)); }
+            if (e.key === "ArrowDown") { e.preventDefault(); setSel((x) => Math.min(Math.max(0, shown.length - 1), x + 1)); }
             if (e.key === "ArrowUp") { e.preventDefault(); setSel((x) => Math.max(0, x - 1)); }
             if (e.key === "Enter") go(shown[sel]);
           }} /></div>
