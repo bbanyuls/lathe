@@ -25,6 +25,9 @@ const idle = async () => { await w.waitForTimeout(150); await until(w, (s) => s.
 await until(w, (s) => s.kernels.python.status === "idle" && s.kernels.r.status === "idle"); await L("settings", { appearance: "light", ask: "never" });
 await app.evaluate(({ Notification }) => { (globalThis as any).told = []; Notification.prototype.show = function (this: any) { (globalThis as any).told.push({ title: this.title, body: this.body }); (globalThis as any).last = this; }; });
 const told = () => app.evaluate(() => (globalThis as any).told);
+// The window may really be in front (it is on Windows) or hidden (on a Mac), so say which.
+const inFront = (yes: boolean) => app.evaluate(({ BrowserWindow }, yes) => { BrowserWindow.getAllWindows()[0].isFocused = () => yes; }, yes);
+await inFront(false);
 try {
   await ask(MAKE); await w.locator(".thread", { hasText: "Your dashboard is ready" }).waitFor(); await idle();
   const replies = readFileSync(LOG, "utf8").trim().split("\n");
@@ -56,6 +59,7 @@ try {
   writeFileSync(S + "/elsewhere.png", Buffer.from(png, "base64")); await L("ask", "What does this chart from the report show?", [S + "/elsewhere.png"]); await idle();
   ok("a picture from outside the thread is never sent", JSON.parse(readFileSync(S + "/dashboard-saw.json", "utf8")).every((x: any) => x.type === "text"));
   await w.waitForTimeout(600); ok("no asterisks in a notification", (await told()).at(-1).body === "It shows three bars that rise from left to right.");
+  const heard = (await told()).length; await inFront(true); await ask("What does this chart from the report show?"); await w.waitForTimeout(300); await idle(); await w.waitForTimeout(700); ok("quiet while you are looking", (await told()).length === heard); await inFront(false);
   await L("settings", { ask: "always" }); await ask("Count the rows"); await until(w, (s) => Object.values(s.steps).some((x: any) => x.status === "proposed")); await w.waitForTimeout(700);
   ok("told when a step waits: " + JSON.stringify((await told()).at(-1)), (await told()).at(-1).body === "Waiting for you: Count the rows");
   const n = (await told()).length, first = (await L("state")).workspace.active; await L("newThread");
