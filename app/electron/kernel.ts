@@ -13,6 +13,7 @@ export type TableInfo = {
   cols: number;
   columns: { name: string; type: string }[];
   diff?: import("../src/types.js").Diff;
+  of?: number;
 };
 
 export type RunReply = { ok: boolean; stdout: string; error: string | null; plots: string[]; tables: TableInfo[]; ms: number; models?: import("../src/types.js").Model[]; blocks?: RawBlock[] };

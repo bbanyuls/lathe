@@ -878,7 +878,8 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .answer-acts button { display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; font-size: var(--t-sm); color: var(--text3); }
 .answer-acts button:hover { background: var(--raised2); color: var(--text); }
 .inline-plot { margin: 6px 0 8px var(--in); }
-.inline-plot img { display: block; width: 100%; height: auto; aspect-ratio: 1.85; max-height: 380px; object-fit: contain; object-position: left center; border-radius: 6px; }
+/* As wide as the conversation. A small figure keeps its size (set when it loads) and a tall one its height, both in the middle. */
+.inline-plot img { display: block; width: 100%; height: auto; aspect-ratio: auto 3 / 2; max-height: 560px; margin: 0 auto; object-fit: contain; border-radius: 6px; }
 .inline-plot span { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; color: var(--text3); font-size: var(--t-sm); }
 .figure-image { width: 100%; display: block; cursor: zoom-in; }
 .inline-plot span button { color: var(--accent); font-weight: 500; margin-left: 12px; }
@@ -1173,3 +1174,13 @@ svg.down { transform: rotate(180deg); }
 .next-t .dim { flex: none; }
 .pk-shared { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 0; font-size: var(--t-sm); color: var(--text3); }
 .pk-shared .link-b { flex: none; }
+
+/* Messages waiting their turn, tucked behind the top of the message box. */
+.queue { max-width: 740px; margin: 0 auto -1px; padding: 4px 6px; border: 1px solid var(--line2); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--raised2); max-height: 148px; overflow-y: auto; }
+.queue p { margin: 0; padding: 5px 8px 2px; font-size: var(--t-sm); color: var(--text3); }
+.queued { display: flex; align-items: center; gap: 4px; padding: 0 0 0 8px; min-height: 30px; font-size: var(--t-md); color: var(--text2); }
+.queued .ell { flex: 1; min-width: 0; } .queued .link-b { flex: none; font-size: var(--t-sm); margin-right: 4px; } .queued .icon-btn { flex: none; }
+.working .ell { min-width: 0; }
+.risk.none { color: var(--text3); }
+.next-t .link-b { flex: none; font-size: var(--t-sm); }
+.cut { color: var(--amber); font-size: var(--t-sm); } p.cut { margin: 0 0 8px; }

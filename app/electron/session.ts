@@ -3,11 +3,11 @@ import { readdirSync, statSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import path from "node:path";
 import os from "node:os";
 import { z } from "zod";
-import { query, tool, createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
+import { query, tool, createSdkMcpServer, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { Runtime } from "./env.js";
 import { risks, type Risk } from "../src/risk.js";
 import { Kernel, type Lang, type RunReply, type RawBlock } from "./kernel.js";
-import type { Block, Trial, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, View } from "../src/types.js";
+import type { Block, Trial, Live, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, View } from "../src/types.js";
 import { toQuarto } from "./script.js";
 import { toLatex, compile, table, modelsTable, estimatesTable } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
@@ -17,6 +17,7 @@ import type { Names } from "../src/links.js";
 import type { Part } from "../src/notebook.js";
 import { plan, isOwn } from "../src/holds.js";
 import { staleSteps } from "../src/stale.js";
+import { settle } from "../src/settle.js";
 import { checks, checkText } from "../src/modelChecks.js";
 
 const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table", "prepare_paper"].map((t) => `mcp__lathe__${t}`);
@@ -59,7 +60,7 @@ export interface DbHost {
 }
 /** What the user chose for a step the AI wants to run. */
 type Decision = { choice: "run" | "skip"; text?: string } | { choice: "change"; text: string };
-export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; db: DbHost; runtime: () => Runtime; envNote: () => string; threads: () => { id: string; title: string }[]; scratch?: boolean };
+export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; onLive?: (l: Omit<Live, "thread">) => void; plotForAI?: (file: string) => Buffer; db: DbHost; runtime: () => Runtime; envNote: () => string; threads: () => { id: string; title: string }[]; scratch?: boolean };
 
 export class Session {
   state: ThreadState;
@@ -84,7 +85,7 @@ export class Session {
     mkdirSync(this.work, { recursive: true });
     this.state = {
       project: { name: path.basename(dir), dir, files: dataFiles(dir) },
-      items: [], steps: {}, tables: {},
+      items: [], steps: {}, tables: {}, queue: [],
       kernels: { r: { status: "starting", version: "", packages: [] }, python: { status: "starting", version: "", packages: [] } },
       agent: { status: "idle", account: "", error: null, turns: 0 },
       settings,
@@ -155,7 +156,7 @@ export class Session {
   private save() {
     this.saveTimer = null;
     const { items, steps } = this.state;
-    writeFileSync(this.threadFile, JSON.stringify({ version: 1, saved: new Date().toISOString(), sessionId: this.sessionId, items, steps, looks: this.state.looks, paper: this.state.paper.status === "done" ? this.state.paper : undefined }));
+    writeFileSync(this.threadFile, JSON.stringify({ version: 1, saved: new Date().toISOString(), sessionId: this.sessionId, items, steps, queue: this.state.queue, looks: this.state.looks, paper: this.state.paper.status === "done" ? this.state.paper : undefined }));
   }
 
   /** Bring back the saved thread. Its tables aren't in memory any more until the kept steps run again. */
@@ -166,6 +167,7 @@ export class Session {
       this.state.items = (saved.items ?? []).filter((i: Item) => i.kind !== "note" || i.text.trim());
       this.state.steps = saved.steps ?? {};
       this.state.looks = saved.looks;
+      this.state.queue = saved.queue ?? [];
       // Threads saved before output was kept in blocks have one table at most, and what came before it.
       for (const st of Object.values(this.state.steps) as (Step & { view?: View & { before: string } })[]) if (st.view) {
         const { before, ...table } = st.view;
@@ -311,6 +313,7 @@ export class Session {
     step.status = "running"; this.changed();
     step.uses = await this.shareTables(lang, step.code);
     step.read = Object.fromEntries(step.uses.map((t) => [t, this.state.tables[t]?.version ?? 0]));
+    step.cut = step.uses.flatMap((u) => { const t = this.state.tables[u]; return t?.of ? [{ name: u, rows: t.rows, of: t.of }] : []; });
     // Each run gets its own plot files, so a rerun never shows a cached picture of the last one.
     const old = step.plots;
     const reply = await this.kernels[lang].run(`${step.id}-${Date.now().toString(36)}`, step.code, { lang: step.lang, save_as: step.saveAs, step: step.id });
@@ -319,10 +322,12 @@ export class Session {
     step.stdout = reply.stdout ?? ""; step.error = reply.error; step.plots = reply.plots ?? []; step.ms = reply.ms ?? 0;
     step.blocks = (reply.blocks ?? []).map(block);
     step.models = (reply.models ?? []).map((m) => ({ ...m, step: step.id }));
-    step.made = (reply.tables ?? []).map((t) => ({ name: t.name, rows: t.rows, cols: t.cols, diff: t.diff ?? null }));
+    // A copy of a cut table is cut too.
+    for (const t of reply.tables ?? []) t.of ??= step.cut.find((c) => c.rows === t.rows)?.of;
+    step.made = (reply.tables ?? []).map((t) => ({ name: t.name, rows: t.rows, cols: t.cols, diff: t.diff ?? null, of: t.of }));
     for (const t of reply.tables ?? []) {
       const version = (this.state.tables[t.name]?.version ?? 0) + 1;
-      this.state.tables[t.name] = { name: t.name, rows: t.rows, cols: t.cols, columns: t.columns, owner: lang, version, madeBy: step.id };
+      this.state.tables[t.name] = { name: t.name, rows: t.rows, cols: t.cols, columns: t.columns, owner: lang, version, madeBy: step.id, of: t.of };
       this.loaded[lang][t.name] = version;
     }
     this.state.project.files = dataFiles(this.dir);
@@ -407,12 +412,14 @@ export class Session {
       reply.ok ? `Step ${step.n} ran in ${reply.ms} ms.` : `Step ${step.n} failed: ${reply.error}\nSend the corrected code of the whole step now, with fixes: ${step.n}. It takes this one's place.`,
       reply.stdout ? `Output:\n${clip(reply.stdout, 6000)}` : "No printed output.",
       made ? `Tables made or changed: ${made}. Every language can now use them by name.` : "",
+      ...step.made.filter((t) => t.of).map((t) => `WARNING: ${t.name} is not the whole data. It holds ${t.rows} of ${t.of} rows. Don't analyse it or describe the data from it: load all the rows first.`),
+      step.cut?.length ? `WARNING: this step used only part of the data: ${step.cut.map((c) => `${c.name} has ${c.rows} of ${c.of} rows`).join(", ")}. Its results are not about the whole data. Load all the rows and run it again.` : "",
       step.plots.length ? `Made ${step.plots.length} plot(s); the first is attached and shown to the user.` : "",
       // The same residual checks the user sees under Results, so the answer can mention them.
       ...(step.models ?? []).filter((m) => checks(m).length).map((m) => `Checks of ${m.name}'s residuals (shown to the user under Results):\n${checkText(m)}`),
     ].filter(Boolean).join("\n\n");
     const content: any[] = [{ type: "text", text }];
-    if (step.plots[0]) content.push({ type: "image", data: readFileSync(step.plots[0]).toString("base64"), mimeType: "image/png" });
+    if (step.plots[0]) content.push({ type: "image", data: (this.opts.plotForAI ?? readFileSync)(step.plots[0]).toString("base64"), mimeType: "image/png" });
     return { content, isError: !reply.ok };
   }
 
@@ -483,7 +490,7 @@ ${this.state.settings.ask === "talk" ? `The user chose "Talk only": you can't ru
 - Only use packages that are installed. R: ${r.packages.join(", ") || "base R only"}. Python: ${python.packages.join(", ") || "standard library"}. ${this.opts.envNote()} If you need a package that isn't there, say which one in a sentence; the user can install it from the step's error with one click. Never install packages from code.
 - Machine learning: hold out a test set, start from a simple baseline, and after fitting each model call log_model() so the user can compare models under Results. Python: log_model("name", fitted_model, X_test=X_test, y_test=y_test) for scikit-learn (metrics are worked out for you), or log_model("name", statsmodels_result). R: log_model("name", fit) for lm/glm, or log_model("name", fit, test = list(y = y_test, pred = predictions)). For standard errors that allow for uneven spread, Python: fit with .fit(cov_type="HC3"); R: log_model("name", lm_fit, robust = TRUE). Compare models on the same test set.
 - Statistics: call look_at_table before modelling a table, and mention missing values, skew or odd values that matter. Report estimates with their uncertainty (standard errors or 95% intervals) and the size of an effect, not only whether it is significant. Check a model's assumptions with a residual plot when it matters, and say plainly when the data can't answer the question (too few observations, confounding, selection).
-- Read a file before assuming its columns. Never print whole large tables; print heads or summaries.
+- Read a file before assuming its columns. LIMIT is for looking only: never use it with save_as, and load every row before you analyse. Never print whole large tables; print heads or summaries.
 - Talk as you work, the way a colleague would. Before a group of steps, say in one short sentence what you're about to do and why. When something you see changes the plan, say so. Don't narrate every step, and don't repeat a table or model the user can already see.
 - Mark each step with show: true when its output is part of the answer, false when it is only working. Usually one to three results are worth showing.
 - If a step fails, correct it at once: send the whole corrected step with fixes set to its number. The user sees the code that works, not the attempts, so don't apologise or describe the error unless it says something about their data. Never end on a failed step, unless a package is missing or the data can't support it; then say so.
@@ -508,7 +515,7 @@ Tables other threads saved to the project (read them in SQL, e.g. FROM 'data/der
 ${this.opts.db.saved() || "(none)"}
 
 Tables in the session:
-${tables || "(none yet)"}`;
+${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since the last message. Nothing made before then is in memory: no tables, variables or models. Load again what you need." : ""}`;
   }
 
   /** Correct a failed step where it is, as if you had asked for it, without a message in the thread. */
@@ -519,20 +526,24 @@ ${tables || "(none yet)"}`;
   }
 
   async ask(text: string, title: () => string, fixing?: Step) {
-    if (this.state.agent.status === "working") return;
-    this.broken = null;
+    if (this.state.agent.status === "working") {
+      if (!fixing) { this.state.queue.push({ id: crypto.randomUUID(), text }); this.changed(); }
+      return;
+    }
+    this.broken = null; this.live.text = "";
     if (text.trim() === "/paper") {
       await this.buildPaper(title(), undefined, true);
       return;
     }
     let requested = false;
     let completed = false;
-    this.state.restored = null;
     if (!fixing) this.state.items.push({ kind: "you", text });
     this.state.agent = { ...this.state.agent, status: "working", error: null, fixing: fixing?.id };
     this.changed();
-    this.abort = new AbortController();
+    const abort = this.abort = new AbortController();
     try {
+      await this.wake(abort.signal);
+      if (abort.signal.aborted) return;
       const q = query({
         prompt: text,
         options: {
@@ -544,7 +555,8 @@ ${tables || "(none yet)"}`;
           systemPrompt: this.systemPrompt(),
           settingSources: [],
           resume: this.sessionId,
-          abortController: this.abort,
+          abortController: abort,
+          includePartialMessages: true,
           ...(process.env.LATHE_CLAUDE ? { pathToClaudeCodeExecutable: process.env.LATHE_CLAUDE } : {}),
         },
       });
@@ -552,7 +564,10 @@ ${tables || "(none yet)"}`;
         if (m.type === "system" && m.subtype === "init") {
           this.sessionId = m.session_id;
           this.state.agent.account = m.apiKeySource === "none" ? "your Claude plan" : "API key";
+        } else if (m.type === "stream_event") {
+          if (!m.parent_tool_use_id) this.hear(m.event);
         } else if (m.type === "assistant" && !m.parent_tool_use_id) {
+          this.hush();
           for (const block of m.message.content) if (block.type === "text" && block.text.trim()) this.state.items.push({ kind: "say", text: block.text.trim() });
           this.changed();
         } else if (m.type === "result") {
@@ -570,6 +585,13 @@ ${tables || "(none yet)"}`;
         this.state.items.push({ kind: "error", text: this.state.agent.error });
       }
     } finally {
+      // What it had written when you stopped it stays, as you saw it.
+      const half = settle(this.live.text).trim();
+      if (abort.signal.aborted && half) this.state.items.push({ kind: "say", text: half });
+      this.hush();
+      if (completed && Object.keys(this.state.tables).length) this.state.restored = null;
+      const go = (completed && !abort.signal.aborted && !this.state.agent.error) || this.jump;
+      this.jump = false;
       const build = requested && completed && !this.abort?.signal.aborted && !this.disposed && !this.state.agent.error;
       for (const [id] of this.decisions) this.decide(id, "skip");
       this.state.agent.status = "idle"; this.state.agent.fixing = undefined;
@@ -577,8 +599,59 @@ ${tables || "(none yet)"}`;
       this.abort = null;
       this.changed();
       if (build) await this.buildPaper(title(), undefined, true);
+      // After a stop or an error the rest waits for you: it was written for an answer that never came.
+      const next = go && !this.disposed ? this.state.queue.shift() : undefined;
+      if (next) await this.ask(next.text, title);
     }
   }
+
+  /** After reopening, a question may be about tables that are only on disk as code. Run the kept steps again first, if all they do is analyse. */
+  private async wake(signal: AbortSignal) {
+    const was = this.state.restored;
+    if (!was) return;
+    const kept = this.kept();
+    if (this.state.settings.ask === "talk" || kept.some((s) => risks(s.code, s.lang).length)) return; // the AI is told instead, and the button stays
+    this.state.restored = null;
+    if (!kept.length) return;
+    this.state.agent.loading = true;
+    for (const s of kept) { if (signal.aborted) break; await this.runStep(s); }
+    this.state.agent.loading = false;
+    if (signal.aborted) this.state.restored = was;
+    this.changed();
+  }
+
+  unqueue(id: string) { this.state.queue = this.state.queue.filter((q) => q.id !== id); this.changed(); }
+
+  private jump = false; // stopped only to send the next message
+  async sendNow(id: string, title: () => string) {
+    const q = this.state.queue.find((x) => x.id === id);
+    if (!q) return;
+    this.state.queue = this.state.queue.filter((x) => x !== q);
+    if (this.state.agent.status !== "working") return this.ask(q.text, title);
+    this.state.queue.unshift(q);
+    this.jump = true;
+    this.changed();
+    this.stop();
+  }
+
+  /* What the AI is writing, sent apart from the state: that is copied whole each time, too much to do for every word. */
+  private live = { text: "", json: "", tool: "", doing: "" };
+  private liveTimer: NodeJS.Timeout | null = null;
+  private hear(e: Extract<SDKMessage, { type: "stream_event" }>["event"]) {
+    const l = this.live;
+    if (e.type === "content_block_start") Object.assign(l, { text: "", json: "", doing: "", tool: e.content_block.type === "tool_use" ? e.content_block.name : "" });
+    else if (e.type !== "content_block_delta") return;
+    else if (e.delta.type === "text_delta") l.text += e.delta.text;
+    else if (e.delta.type === "input_json_delta" && !l.doing) {
+      l.json += e.delta.partial_json;
+      const look = l.tool.endsWith("look_at_table"), said = (look ? /"name"\s*:\s*("(?:[^"\\]|\\.)*")/ : /"title"\s*:\s*("(?:[^"\\]|\\.)*")/).exec(l.json);
+      if (!said) return;
+      l.doing = (look ? "Looking at " : "") + JSON.parse(said[1]);
+    } else return;
+    this.liveTimer ??= setTimeout(() => { this.liveTimer = null; this.opts.onLive?.({ at: this.state.items.length, text: l.text, doing: l.doing }); }, 40);
+  }
+  /** It's in the thread now. An update still waiting to be sent would show it twice. */
+  private hush() { if (this.liveTimer) clearTimeout(this.liveTimer); this.liveTimer = null; this.live.text = ""; }
 
   stop() { this.abort?.abort(); }
 

@@ -289,7 +289,7 @@ run <- function(msg) {
   t <- proc.time()[["elapsed"]]
   ext <- if (identical(style$format, "pdf")) "pdf" else "png"
   pattern <- file.path(plots_dir, paste0(msg$id, "-%d.", ext))
-  if (ext == "pdf") vector_device(pattern) else grDevices::png(pattern, width = 1100, height = 760, res = 144, bg = style$bg)
+  if (ext == "pdf") vector_device(pattern) else grDevices::png(pattern, width = 1650, height = 1140, res = 216, bg = style$bg)
   dev <- grDevices::dev.cur()
   graphics::par(fg = style$line, col = style$fg, col.axis = style$fg2, col.lab = style$fg2, col.main = style$fg, col.sub = style$fg2, bty = "l", las = 1)
   pages <<- 0

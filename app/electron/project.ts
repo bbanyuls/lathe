@@ -4,10 +4,10 @@ import { sqlName } from "../src/sqlName.js";
 import { readNotebook, type Notebook } from "../src/notebook.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from "node:fs";
 import path from "node:path";
-import { safeStorage, shell } from "electron";
+import { nativeImage, safeStorage, shell } from "electron";
 import { Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
 import * as env from "./env.js";
-import type { EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
+import type { EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
 import { checks } from "../src/modelChecks.js";
 
 const MAX_LIVE = 3;
@@ -16,6 +16,9 @@ const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6
 type ConnConfig = { id: string; name: string; kind: DbKind; path?: string; host?: string; port?: string; database?: string; user?: string; secret?: string };
 type Meta = { version: 2; active?: string; threads: ThreadMeta[]; connections: ConnConfig[]; saved: SavedTable[]; env?: EnvConfig };
 
+
+/** A plot as the AI sees it: sharp enough to read, at a fraction of the size drawn for the screen. */
+const plotForAI = (file: string) => { const img = nativeImage.createFromPath(file); return img.getSize().width > 1000 ? img.resize({ width: 1000 }).toPNG() : readFileSync(file); };
 
 export class Project {
   readonly dir: string;
@@ -28,7 +31,7 @@ export class Project {
   active!: Session;
 
   /** `startAt` is a thread id to open, or "new" to start a fresh thread. */
-  constructor(dir: string, private kernelsDir: string, private settings: () => Settings, private recent: () => Workspace["recent"], private send: (s: State) => void, startAt?: string) {
+  constructor(dir: string, private kernelsDir: string, private settings: () => Settings, private recent: () => Workspace["recent"], private send: (s: State) => void, private sendLive: (l: Live) => void, startAt?: string) {
     this.dir = dir;
     this.lathe = path.join(dir, ".lathe");
     mkdirSync(path.join(this.lathe, "threads"), { recursive: true });
@@ -136,6 +139,8 @@ export class Project {
       dir: this.dir, work: this.work(threadId), kernelsDir: this.kernelsDir, settings: this.settings(), db: this.host(),
       runtime: () => env.runtime(this.dir, this.envConfig), envNote: () => this.envNote(), threads: () => this.meta.threads,
       onChange: (x) => this.changed(threadId, x),
+      plotForAI,
+      onLive: (l) => { if (!this.disposed && threadId === this.meta.active) this.sendLive({ ...l, thread: threadId }); },
     });
     this.sessions.set(threadId, s);
     if (this.plot) void s.style(this.plot);

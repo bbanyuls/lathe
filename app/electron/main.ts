@@ -65,7 +65,7 @@ function open(dir: string, startAt?: string) {
   saveRecent();
   // Counted once here, not on every update: other projects don't change while this one is open.
   recent = recent.map((r) => ({ ...r, threads: r.dir === dir ? undefined : Project.threadsIn(r.dir).length }));
-  project = new Project(dir, path.join(root, "kernels"), () => settings, () => recent, send, startAt);
+  project = new Project(dir, path.join(root, "kernels"), () => settings, () => recent, send, (l) => win?.webContents.send("live", l), startAt);
   win?.setTitle(`Lathe — ${path.basename(dir)}`);
 }
 
@@ -78,6 +78,8 @@ handle("state", () => ({ ...thread().state, workspace: need().workspace() }));
 /** The open thread's title, read when it's needed: it may be renamed while the AI works. */
 const titleNow = () => { const owner = need(), id = owner.workspace().active; return () => owner.workspace().threads.find((t) => t.id === id)?.title || "Analysis"; };
 handle("ask", (text: string) => thread().ask(text, titleNow()));
+handle("unqueue", (id: string) => thread().unqueue(id));
+handle("sendNow", (id: string) => thread().sendNow(id, titleNow()));
 handle("fix", (id: string) => thread().fix(id, titleNow()));
 handle("stop", () => thread().stop());
 handle("decide", (id: string, choice: "run" | "allow" | "skip" | "change", text?: string) => thread().decide(id, choice, text));

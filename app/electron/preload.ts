@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 const call = (name: string) => (...args: unknown[]) => ipcRenderer.invoke(name, ...args);
 const names = [
-  "state", "ask", "fix", "stop", "decide", "runCode", "tryCode", "rerun", "settings", "sample", "script", "saveScript", "paper", "saveLatex", "buildPaper", "readPdf", "rerunStale", "runReady", "addNote", "editNote", "openNotebook", "profile", "check", "keep", "restart", "reveal", "rebuild", "copyPlot", "exportFigure", "holds", "exportTable", "tableTex", "modelsTex", "printFigures", "exportReport", "plotTheme",
+  "state", "ask", "unqueue", "sendNow", "fix", "stop", "decide", "runCode", "tryCode", "rerun", "settings", "sample", "script", "saveScript", "paper", "saveLatex", "buildPaper", "readPdf", "rerunStale", "runReady", "addNote", "editNote", "openNotebook", "profile", "check", "keep", "restart", "reveal", "rebuild", "copyPlot", "exportFigure", "holds", "exportTable", "tableTex", "modelsTex", "printFigures", "exportReport", "plotTheme",
   "newThread", "overview", "openThread", "renameThread", "deleteThread", "openProject", "newProject", "addFiles", "saveTable", "interpreters", "setEnv", "packages", "install", "uninstall", "cacheSizes", "clearCache",
   "addDb", "testDb", "dbName", "projectOutline", "forgetProject", "removeDb", "refreshDb", "peekDb", "pickDbFile", "titleBar",
 ];
@@ -17,6 +17,11 @@ contextBridge.exposeInMainWorld("lathe", {
     const listener = (_e: unknown, s: unknown) => cb(s);
     ipcRenderer.on("state", listener);
     return () => ipcRenderer.off("state", listener);
+  },
+  onLive: (cb: (l: unknown) => void) => {
+    const listener = (_e: unknown, l: unknown) => cb(l);
+    ipcRenderer.on("live", listener);
+    return () => ipcRenderer.off("live", listener);
   },
   pathFor: (file: File) => webUtils.getPathForFile(file),
 });
