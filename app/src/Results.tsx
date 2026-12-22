@@ -15,7 +15,7 @@ import { checks, ranking } from "./modelChecks";
 import type { Form } from "./Panel";
 import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
-import { bytes, useLocal, Menu, saved, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast, revealInThread } from "./ui";
+import { bytes, useLocal, Menu, saved, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, copyTable, toast, revealInThread } from "./ui";
 
 const FORMS: [Form, string][] = [["report", "Report"], ["pdf", "Paper"], ["tex", "LaTeX"], ["script", "Quarto"]];
 /** The same document four ways. */
@@ -178,9 +178,7 @@ export function DataGrid({ grid, total, keep }: { grid: Extract<Grid, { rows: st
     return r;
   }, [grid, q, sort, numeric]);
   const copy = () => {
-    const tsv = [grid.header, ...rows].map((r) => r.join("\t")).join("\n");
-    void navigator.clipboard.writeText(tsv);
-    toast(`Copied ${num(rows.length)} rows`);
+    copyTable(grid.header, rows);
   };
   return (
     <>

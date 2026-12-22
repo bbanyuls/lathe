@@ -3,7 +3,7 @@
 import { response } from "./MathView";
 import { target, type Names } from "./links";
 import { paint } from "./paint";
-import { nonZero, printed, results } from "./cells";
+import { printed, readable, results } from "./cells";
 import { coefRows, factTexts } from "./stats";
 import { STARS, estimates } from "./estimates";
 import { checks, ranking } from "./modelChecks";
@@ -20,15 +20,10 @@ export const keptSteps = (s: State): Step[] => s.items.flatMap((i) => (i.kind ==
 /** The result tables a report prints. */
 export const reportTables = (s: State) => [...new Set(keptSteps(s).flatMap((x) => results(x).map((t) => t.name)))];
 
-const numeric = (v: string) => v !== "" && !Number.isNaN(Number(v));
 function cells(all: { header: string[]; rows: string[][] }) {
   const g = { header: all.header.slice(0, COLS), rows: all.rows }, more = all.header.length - g.header.length;
-  const num = g.header.map((_, j) => g.rows.some((r) => numeric(r[j] ?? "")) && g.rows.every((r) => !r[j] || r[j] === "NA" || numeric(r[j])));
-  const need = (v: string) => { const n = Math.abs(Number(v)); return !numeric(v) || Number.isInteger(n) || n >= 1000 ? 0 : Math.min(/e/i.test(v) ? 9 : v.split(".")[1]?.length ?? 0, Math.max(0, 3 - Math.floor(Math.log10(n || 1)))); }; // never more digits than the data has
-  const dec = g.header.map((_, j) => (num[j] ? Math.min(4, Math.max(0, ...g.rows.map((r) => need(r[j] ?? "")))) : 0));
-  const years = g.header.map((_, j) => num[j] && g.rows.every((r) => /^(1[5-9]|20)\d\d$/.test(r[j] ?? "")));
-  const show = (v: string | undefined, j: number) => !v || v === "NA" ? "–" : !num[j] ? esc(v) : years[j] ? v : nonZero(Number(v), Number(v).toLocaleString("en-US", { minimumFractionDigits: dec[j], maximumFractionDigits: dec[j] }));
-  return `<table><thead><tr>${g.header.map((h, j) => `<th${num[j] ? ' class="n"' : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${g.rows.map((r) => `<tr>${g.header.map((_, j) => `<td${num[j] ? ' class="n"' : ""}>${show(r[j], j)}</td>`).join("")}</tr>`).join("")}</tbody></table>${more > 0 ? `<p class="fine">The first ${COLS} of ${all.header.length} columns.</p>` : ""}`;
+  const { numeric: num, text } = readable(g.header, g.rows), show = (r: string[], j: number) => { const t = text(r[j], j, r); return t === null ? "–" : esc(t); };
+  return `<table><thead><tr>${g.header.map((h, j) => `<th${num[j] ? ' class="n"' : ""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${g.rows.map((r) => `<tr>${g.header.map((_, j) => `<td${num[j] ? ' class="n"' : ""}>${show(r, j)}</td>`).join("")}</tr>`).join("")}</tbody></table>${more > 0 ? `<p class="fine">The first ${COLS} of ${all.header.length} columns.</p>` : ""}`;
 }
 
 /** A fitted model or a test: what it is, its estimates, and the facts on one line. */

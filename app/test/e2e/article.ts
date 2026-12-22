@@ -64,6 +64,11 @@ await w.locator(".inline-plot").first().hover(); await w.locator(".inline-plot >
 await wait("or added from the conversation", () => (disk().match(/plot-1\)/g) ?? []).length === 2);
 await w.locator(".art-fig").last().hover(); await w.locator(".art-fig").last().locator("text=Take out").click(); await w.waitForTimeout(600);
 
+await w.locator(".rt-w").first().hover(); await w.screenshot({ path: SHOTS + "/article-table.png" }); await w.locator(".rt-w").first().locator("text=Add to article").click();
+await wait("so can a table", () => (disk().match(/result-1\)/g) ?? []).length === 2);
+ok("a table reads the same in the chat and the article", (await w.locator(".rt-w").first().innerText()).includes("6,827") && (await w.locator(".art-t").first().innerText()).includes("6,827"));
+await w.locator(".art-fig").last().hover(); await w.locator(".art-fig").last().locator("text=Take out").click(); await w.waitForTimeout(600);
+
 // The AI
 const before = disk();
 await L("ask", "Correct it"); await w.waitForSelector(".ai-new");

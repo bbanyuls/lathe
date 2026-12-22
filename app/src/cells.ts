@@ -16,6 +16,25 @@ export function cells(header: string[], rows: string[][]) {
   return { numeric, text };
 }
 
+/** A result to read, the same in the chat, the report and the article: about four digits that mean something, thousands apart,
+ *  and years, codes and counts left as they are. The exact value stays in the data. null when it is missing. */
+export function readable(header: string[], rows: string[][]) {
+  const has = (v: string | undefined): v is string => v != null && v !== "" && v !== "NA";
+  const number = (v: string) => /^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(v) && !/^-?0\d/.test(v); // 00123 is a code
+  const column = (j: number) => rows.map((r) => r[j]).filter(has);
+  const numeric = header.map((_, j) => column(j).length > 0 && column(j).every(number));
+  const asIs = header.map((h, j) => /(^|[^a-z])(id|code|zip|year)$/i.test(h) && column(j).every((v) => /^\d+$/.test(v)) || column(j).every((v) => /^(1[5-9]|20)\d\d$/.test(v)));
+  const need = (v: string) => { const n = Math.abs(Number(v)); return Number.isInteger(n) || n >= 1000 ? 0 : Math.min(/e/i.test(v) ? 9 : v.split(".")[1]?.length ?? 0, Math.max(0, 3 - Math.floor(Math.log10(n)))); }; // never more digits than the data has
+  const decimals = header.map((_, j) => (numeric[j] ? Math.min(4, Math.max(0, ...column(j).map(need))) : 0));
+  const text = (v: string | undefined, j: number, row?: string[]): string | null => {
+    if (!has(v)) return null;
+    if (!numeric[j] || asIs[j]) return v;
+    const n = Number(v), d = Number.isInteger(n) && j > 0 && /^(count|n|nobs|obs)$/i.test(row?.[0] ?? "") ? 0 : decimals[j]; // describe() puts its count above the means
+    return nonZero(n, n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }));
+  };
+  return { numeric, text };
+}
+
 /** Tables up to this many rows are results worth printing; bigger ones are working data. */
 export const SMALL = 40;
 /** The tables of a step that a document prints. A wide one, or a loop that leaves dozens behind, is working data too. */

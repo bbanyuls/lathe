@@ -29,7 +29,9 @@ ok("counts are a table, with row labels", kinds(await run("r", "# Counts\ntable(
 ok("a correlation matrix is a table", kinds(await run("r", "# Correlations\ncor(cars[, 1:4])")) === "table");
 const mixed = await run("r", "# In order\nhead(cars, 2)\ncat('between\\n')\nas.numeric(c('1', 'x'))");
 ok("output keeps its order", kinds(mixed) === "table,text" && /between[\s\S]*Warning: NAs/.test(mixed.blocks[1].text));
-await run("r", "# Summary of columns\nsummary(cars[, 1:5])");
+const cols = await run("r", "# Summary of columns\naq <- airquality; aq$site <- 'a'; aq$hot <- factor(aq$Temp > 80)\nsummary(aq)"), line = (n: string) => cols.blocks[0].table.rows.find((r: string[]) => r[0] === n).join();
+ok("summary() of a data frame has a row per column: " + line("Ozone") + " | " + line("hot"), kinds(cols) === "table" && line("Ozone") === "Ozone,1,18,31.5,42.13,63.25,168,37," && /FALSE \d+, TRUE \d+$/.test(line("hot")) && cols.blocks[0].table.total === 8);
+ok("summary() of numbers stays as R prints it", kinds(await run("r", "# One column\nsummary(aq$Temp)")) === "text");
 const fails = await run("r", "# Stops half way\nprint('before')\nstop('here')\nprint('after')");
 ok("what was printed before an error stays", /before/.test(fails.stdout) && !/after/.test(fails.stdout) && fails.error === "here");
 
@@ -56,8 +58,15 @@ ok("two plt.show() make two figures", two.plots.length === 2);
 await run("sql", "-- By group\nselect g, count(*) as n, avg(y) as mean_y from d group by g order by g");
 
 ok("a result reads as a table on the page", (await w.locator(".res").first().innerText()).includes("Linear regression") && await w.locator(".res .rt-t").first().locator("tbody tr").count() === 5);
+const grid = (title: string) => w.locator(".card", { hasText: title }).last();
+ok("a count above means has no decimals", /count\s+200\s+200\s/.test(await grid("d.describe()").locator(".rt-t").innerText()));
+const slope = w.locator(".rt-w").first(), was = await app.evaluate(({ clipboard }) => clipboard.readText()); // yours, put back after
+await slope.hover(); await slope.locator("text=Copy").click(); await w.waitForSelector(".toast:has-text('Copied')");
+const clip = await w.evaluate(async () => { const [x] = await navigator.clipboard.read(); return { text: await (await x.getType("text/plain")).text(), html: await (await x.getType("text/html")).text() }; });
+await app.evaluate(({ clipboard }, t) => clipboard.writeText(t), was);
+ok("a table copies as cells and as a table", clip.text.includes("\t") && /<td>/.test(clip.html));
 ok("the warning is set apart", await w.locator(".warned", { hasText: "looks odd" }).count() === 1);
-await w.locator(".res header button").first().click(); ok("and can be seen as R printed it", (await w.locator(".res .out").first().innerText()).includes("Residual standard error")); await w.locator(".res header button").first().click();
+await w.locator(".res header >> text=Show as").first().click(); ok("and can be seen as R printed it", (await w.locator(".res .out").first().innerText()).includes("Residual standard error")); await w.locator(".res header >> text=Show as").first().click();
 const area = w.locator(".thread .scroll"), h = await area.evaluate((e: any) => e.scrollHeight);
 for (let i = 0, y = 0; y < h && i < 5; i++, y += 1250) { await area.evaluate((e: any, y: number) => (e.scrollTop = y), y); await w.waitForTimeout(300); await w.screenshot({ path: `${SHOTS}/output-${i}.png`, clip: { x: 248, y: 44, width: 1192, height: 1300 } }); }
 
