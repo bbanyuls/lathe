@@ -100,7 +100,7 @@ await w.fill(".composer textarea", "");
 // Another app
 await w.waitForTimeout(600); writeFileSync(FILE, disk() + "\nFrom another app.\n"); await w.evaluate(() => dispatchEvent(new Event("focus")));
 await end(); await w.keyboard.type(" Typed after.");
-await wait("words from another app are never lost", () => { const all = readdirSync(P).filter((f) => f.startsWith("article")).map((f) => readFileSync(path.join(P, f), "utf8")); return all.some((t) => t.includes("From another app.")) && disk().includes("Typed after."); });
+await wait("words from another app are never lost", () => { const all = readdirSync(P).filter((f) => f.startsWith("article") && !f.endsWith(".tmp")).map((f) => readFileSync(path.join(P, f), "utf8")); return all.some((t) => t.includes("From another app.")) && disk().includes("Typed after."); });
 
 // Out of Lathe
 await w.waitForTimeout(600);

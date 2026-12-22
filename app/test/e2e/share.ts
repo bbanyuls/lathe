@@ -39,7 +39,7 @@ await L("settings", { appearance: "light", ask: "never" });
 if (await app.evaluate(() => process.env.LATHE_CLAUDE) !== FIX + "/claude.mjs") { console.log("FAIL the stand-in for Claude Code isn't used"); await app.close(); process.exit(1); }
 const ask = async (q: string, n: number) => { await w.fill(".composer textarea", q); await w.press(".composer textarea", "Enter"); await w.waitForFunction((n: number) => document.querySelectorAll(".answer:not(.brief)").length === n && !document.querySelector(".working"), n, { timeout: 40000 }); await w.waitForTimeout(400); };
 const was = await app.evaluate(({ clipboard }) => clipboard.readText()); // yours, put back at the end
-const text = () => app.evaluate(({ clipboard }) => clipboard.readText());
+const text = async () => (await app.evaluate(({ clipboard }) => clipboard.readText())).replace(/\r\n/g, "\n"); // Windows gives its own line ends
 const pasted = () => w.evaluate(async () => (await navigator.clipboard.read())[0].types);
 const pick = async (at: any, menu: string, item: string) => { await w.locator(".toast").first().waitFor({ state: "detached", timeout: 9000 }).catch(() => {}); await at.getByLabel(menu).click(); await at.locator(".m-i", { hasText: item }).click(); await w.waitForSelector(".toast"); };
 
