@@ -128,6 +128,11 @@ export type Connection = {
 };
 export type NewConnection = { name: string; kind: DbKind; path?: string; host?: string; port?: string; database?: string; user?: string; password?: string };
 
+/** A plot to show small. `dark`: it was drawn on a dark background. */
+export type Cover = { file: string; dark: boolean };
+/** A project as a folder in the library: `color` is which of the folder colours it keeps. */
+export type Shelf = { name: string; dir: string; color: number; threads: number; data: string[]; cover?: Cover };
+
 /** What a project that isn't open holds, read from disk. */
 export type Outline = { threads: ThreadMeta[]; data: { name: string; kind: "file" | "database"; size?: number }[] };
 
@@ -140,6 +145,7 @@ export type ThreadSummary = {
   outline: { title: string; lang: StepLang; status: Step["status"] }[]; // the first few steps
   question?: string; answer?: string; // the first question asked, and the AI's last answer
   plot?: string; // the newest plot
+  dark?: boolean; // it was drawn on a dark background
   output?: Pick<Table, "name" | "rows" | "cols">;
   models: { name: string; target: string; lang: "r" | "python"; metric?: [string, number]; problems: number; checked: boolean }[];
   paper?: { pdf: string; built: number };
@@ -169,7 +175,7 @@ export type Workspace = {
   connections: Connection[];
   saved: SavedTable[];
   env: EnvState;
-  recent: { name: string; dir: string; opened: number; threads?: number }[]; // threads: how many, for projects that aren't open
+  recent: { name: string; dir: string; opened: number; threads?: number; color?: number }[]; // threads: how many, for projects that aren't open
 };
 
 export type State = {
@@ -251,6 +257,7 @@ export type Api = {
   // threads
   newThread(): Promise<void>;
   overview(): Promise<ThreadSummary[]>;
+  library(): Promise<Shelf[]>;
   openThread(id: string): Promise<void>;
   renameThread(id: string, title: string): Promise<void>;
   deleteThread(id: string): Promise<void>;

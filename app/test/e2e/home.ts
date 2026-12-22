@@ -1,7 +1,7 @@
 // The project overview: every thread as a card with its newest plot, every model with its checks, and the data
 // with where each saved table came from. Opening a card goes to that thread.
 import { APP, ELECTRON, MOD, S, SHOTS, _electron, list } from "../lib.ts";
-import { rmSync, mkdirSync, cpSync } from "node:fs";
+import { rmSync, mkdirSync, cpSync, writeFileSync, existsSync } from "node:fs";
 const M = S + "/lathe-home";
 rmSync(M, { recursive: true, force: true }); rmSync(S + "/ud-home", { recursive: true, force: true }); mkdirSync(M);
 cpSync(APP + "/demo/gdp.csv", M + "/gdp.csv");
@@ -39,6 +39,10 @@ await w.waitForTimeout(400);
 await w.click(".overview-i");
 await w.waitForSelector(".h-card");
 await w.waitForFunction(() => document.querySelectorAll(".h-card").length === 2);
+ok("threads are a list, the plot on its cover", await w.locator(".h-list .book .print").count() === 1 && await w.locator(".h-list .book svg").count() === 1);
+ok("the project is a folder with its newest plot on the front", await w.locator(".folder [aria-current] .print img").count() === 1);
+ok("the open folder counts every thread", (await w.locator(".folder [aria-current] small").innerText()).startsWith("2 threads"));
+await w.waitForTimeout(500); await shot("library"); await w.click(".h-toolbar >> text=Cards");
 ok("two thread cards", true);
 ok("breadcrumb says Overview", (await w.locator(".crumb-now").innerText()) === "Overview");
 ok("results panel hidden", (await w.locator(".results").count()) === 0);
@@ -97,5 +101,20 @@ const sample = w.locator(".h-result", { hasText: "sample" });
 ok("table preview shows dimensions", (await sample.innerText({ timeout: 5000 })).includes("12 rows × 3 columns"));
 await w.mouse.move(0, 0);
 await shot("mixed");
+// More projects: each a folder with its own colour. Opening one stays in the library.
+await w.evaluate(() => (window as any).lathe.settings({ appearance: "light" }));
+for (const [n, files] of [["Encuesta de hogares 2026 – Comunidad de Madrid (versión final)", ["hogares.csv", "renta.parquet"]], ["Penguins", []], ["Rain", ["rain.csv"]], ["Votes", ["votes.csv"]]] as [string, string[]][]) {
+  const d = `${S}/library/${n}`; rmSync(d, { recursive: true, force: true }); mkdirSync(d, { recursive: true }); for (const f of files) writeFileSync(`${d}/${f}`, "a,b\n1,2\n");
+  await w.evaluate((d) => (window as any).lathe.openProject(d), d); }
+await w.evaluate((d) => (window as any).lathe.openProject(d), M); await w.waitForFunction(() => document.querySelector(".crumb")?.textContent?.includes("lathe-home")); await idle();
+if (!await w.locator(".home").count()) await w.click(".lathe-brand");
+await w.waitForSelector(".f-all"); ok("four folders, and the rest a click away", await w.locator(".folder").count() === 4); await w.click(".f-all"); ok("all five, in five colours", new Set(await w.locator(".folder").evaluateAll((e: Element[]) => e.map((x) => x.className))).size === 5);
+await w.click(".h-toolbar >> text=List"); await w.mouse.move(0, 0); await w.waitForTimeout(500); await shot("folders");
+await w.evaluate(() => (window as any).lathe.settings({ appearance: "dark", darkTheme: "graphite" })); await w.setViewportSize({ width: 980, height: 640 }); await w.waitForTimeout(500); await shot("folders-small-dark");
+ok("folders fit a small window", await w.locator(".home").evaluate((e: Element) => e.scrollWidth <= e.clientWidth)); await w.setViewportSize({ width: 1440, height: 900 });
+await w.locator(".folder", { hasText: "Penguins" }).locator(".f-open").click(); await w.waitForFunction(() => document.querySelector(".crumb")?.textContent?.includes("Penguins"));
+ok("opening a folder stays in the library", await w.locator(".home-h.this h2").innerText() === "Penguins" && await w.locator(".folder [aria-current]").count() === 1);
+await w.locator(".folder", { hasText: "Votes" }).locator(".icon-btn").click(); await w.click('text="Remove from the library"'); await w.waitForFunction(() => document.querySelectorAll(".folder").length === 4);
+ok("removing one leaves its files alone", existsSync(`${S}/library/Votes/votes.csv`));
 console.log(bad, "failures"); await app.close();
 process.exit(bad ? 1 : 0);

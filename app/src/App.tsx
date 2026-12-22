@@ -39,6 +39,7 @@ export function App() {
   const [draft, setDraft] = useState("");
   const [drop, setDrop] = useState(false);
   const [finding, setFinding] = useState(false);
+  const stay = useRef(""); // the project being opened from the library, which stays in view
   const [homeOn, setHome] = useState(false); // the project overview, in place of the thread and its results
   const [side, setSide] = useLocal("lathe.side", { show: true, w: 248 });
   const [res, setRes] = useLocal("lathe.panel", { w: 560 });
@@ -75,7 +76,7 @@ export function App() {
     }
     editing.current = threadKey;
     const saved = drafts.current.get(threadKey);
-    setHome(false); setFinding(false);
+    setHome(stay.current === s.project.dir); stay.current = ""; setFinding(false);
     setDraft(saved?.draft ?? ""); setMode(saved?.mode ?? "ai");
   }, [threadKey, draft, mode]);
   useEffect(() => { composer.current?.focus(); }, [threadKey]);
@@ -228,7 +229,7 @@ export function App() {
           </div>
         )}
         {homeOn ? (
-          <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} /></main>
+          <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} openProject={(dir) => { stay.current = dir; void lathe.openProject(dir); }} newProject={() => setDialog("project")} /></main>
         ) : <main className="thread">
           {finding && <Find changed={s.items} close={() => { setFinding(false); composer.current?.focus(); }} />}
           <Thread key={threadKey} s={s} a={{
