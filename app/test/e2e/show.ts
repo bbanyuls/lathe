@@ -80,7 +80,7 @@ try {
   const tex = readFileSync(paper.tex, "utf8");
   ok("chat math is typeset in the paper", tex.includes(String.raw`\[g = \left(\frac{Y_T}{Y_0}`) && tex.includes(String.raw`\(T = 33\)`));
   await page.click('[title="Next page"]');
-  await page.locator(".card-t").last().click();
+  await page.locator(".card-h").last().click();
   await page.locator(".answer").last().scrollIntoViewIfNeeded();
   await page.waitForTimeout(500);
   await page.mouse.move(0, 0);

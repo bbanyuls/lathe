@@ -75,13 +75,12 @@ const handle = (name: string, fn: (...args: any[]) => unknown) => ipcMain.handle
 handle("titleBar", (o: { color: string; symbolColor: string }) => { if (!IS_MAC) win?.setTitleBarOverlay({ ...o, height: 44 }); });
 
 handle("state", () => ({ ...thread().state, workspace: need().workspace() }));
-handle("ask", (text: string) => {
-  const owner = need();
-  const id = owner.workspace().active;
-  return owner.active.ask(text, () => owner.workspace().threads.find(t => t.id === id)?.title || "Analysis");
-});
+/** The open thread's title, read when it's needed: it may be renamed while the AI works. */
+const titleNow = () => { const owner = need(), id = owner.workspace().active; return () => owner.workspace().threads.find((t) => t.id === id)?.title || "Analysis"; };
+handle("ask", (text: string) => thread().ask(text, titleNow()));
+handle("fix", (id: string) => thread().fix(id, titleNow()));
 handle("stop", () => thread().stop());
-handle("decide", (id: string, choice: "run" | "skip" | "change", text?: string) => thread().decide(id, choice, text));
+handle("decide", (id: string, choice: "run" | "allow" | "skip" | "change", text?: string) => thread().decide(id, choice, text));
 handle("runCode", (lang, code: string, saveAs?: string, title?: string) => thread().runCode(lang, code, saveAs, title));
 handle("tryCode", (lang, code: string) => thread().tryCode(lang, code));
 handle("rerun", (id: string, code?: string) => thread().rerun(id, code));

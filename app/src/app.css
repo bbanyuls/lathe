@@ -1113,3 +1113,63 @@ svg.down { transform: rotate(180deg); }
 /* Figures of one step side by side, as they would be in a paper. */
 .plots.many { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 4px 20px; margin-left: var(--in); }
 .plots.many .inline-plot { margin-left: 0; min-width: 0; }
+
+/* The conversation. What you wrote is on the right; the reply is words and results; the machinery is a quiet line. */
+.talk { --in: 0px; margin: 0; }
+.talk > .card-h { min-height: 24px; gap: 8px; font-size: var(--t-sm); color: var(--text3); }
+.talk > .card-h .n { font: inherit; min-width: 0; }
+.talk > .card-h .card-t { flex: 0 1 auto !important; font-weight: 400; }
+.talk > .card-h .uses { display: none; }
+.talk.done > .card-h .time, .talk.done > .card-h .stat { opacity: 0; transition: opacity .12s; }
+.talk.done > .card-h:hover .time, .talk.done > .card-h:focus-within .time { opacity: 1; }
+.talk > .card-h .time { min-width: 0; }
+.talk > .card-h .acts { top: 0; }
+.talk .inline-plot { position: relative; }
+.card.typed .code-w { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 14px; }
+.card.typed .code-w .code { max-width: 88%; margin: 0; padding: 11px 16px; border: 0; border-radius: 17px; background: var(--raised2); }
+.card.typed .code-w .more { margin: 6px 4px 0; }
+.work-h { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 24px; font-size: var(--t-sm); color: var(--text3); text-align: left; }
+.work-h:hover { color: var(--text); }
+.work-h svg { flex: none; transition: transform .15s var(--ease); }
+.work-h[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.work-b { margin: 8px 0 4px; padding-left: 14px; border-left: 2px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
+.work-b[hidden] { display: none; }
+.answer.brief { margin: 0; }
+.fix-l { width: fit-content; }
+.tried { margin: 2px 0 8px var(--in); font-size: var(--t-sm); color: var(--text3); }
+.tried summary { cursor: default; width: fit-content; } .tried summary:hover { color: var(--text); }
+.tried .out { margin-left: 0; }
+.diff > span { display: block; padding-left: 16px; position: relative; }
+.diff > span > i { position: absolute; left: 3px; font-style: normal; color: var(--text3); user-select: none; }
+.diff .add { background: color-mix(in srgb, var(--green) 13%, transparent); }
+.diff .del { background: color-mix(in srgb, var(--red) 10%, transparent); }
+/* One figure: its two buttons share the line under it with where it came from. */
+.talk .plots:not(.many) .inline-plot > span { position: absolute; right: 0; top: 100%; margin: 8px 0 0; min-height: 24px; font-size: 0; z-index: 1; }
+.talk .plots:not(.many) .inline-plot > span button { font-size: var(--t-sm); }
+.talk:has(.plots:not(.many)) > .card-h .acts { right: 160px; }
+/* What was done, in words. Its number and language are there on hover. */
+.talk.done > .card-h .n, .talk.done > .card-h .lang-m { opacity: 0; transition: opacity .12s; }
+.talk.done > .card-h .card-t { order: -1; }
+.talk.done > .card-h:is(:hover, :focus-visible, :focus-within) :is(.n, .lang-m) { opacity: 1; }
+.card.typed.done > .card-h { opacity: 0; transition: opacity .12s; } /* your code above says it */
+.card.typed.done:is(:hover, :focus-within) > .card-h { opacity: 1; }
+.perm { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 6px; color: var(--text2); font-size: var(--t-md); white-space: nowrap; }
+.perm:hover { background: var(--raised2); color: var(--text); }
+.perm.full svg:first-child { color: var(--amber); }
+/* Sized and placed by the message box, which can be narrow beside an open panel. */
+.composer { container-type: inline-size; position: relative; }
+.menu-anchor:has(> .perm) { position: static; }
+.menu.perms { width: 330px; max-width: 100%; right: 0; bottom: calc(100% + 8px); }
+@container (max-width: 480px) { .perm > span { display: none; } }
+.perm-i { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border-radius: 7px; text-align: left; }
+.perm-i:hover, .perm-i:focus-visible { background: var(--raised2); }
+.perm-i > span { flex: 1; } .perm-i b { display: block; font-weight: 500; } .perm-i svg { flex: none; color: var(--accent); }
+.perm-i small { display: block; margin-top: 2px; color: var(--text3); font-size: var(--t-sm); line-height: 1.4; }
+.risk { display: flex; align-items: center; gap: 7px; margin: -4px 12px 10px; font-size: var(--t-sm); color: var(--amber); }
+.next .more { margin: 0; padding: 0 16px 10px; background: var(--code); width: 100%; text-align: left; }
+.next .btns { flex-wrap: wrap; } .btn.quiet { color: var(--text3); font-weight: 400; }
+.models.levels { grid-template-columns: repeat(2, 1fr); }
+.next-t b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next-t .dim { flex: none; }
+.pk-shared { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0 0; font-size: var(--t-sm); color: var(--text3); }
+.pk-shared .link-b { flex: none; }

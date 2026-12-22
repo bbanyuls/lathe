@@ -15,7 +15,7 @@ import { checks, ranking } from "./modelChecks";
 import type { Form } from "./Panel";
 import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
-import { bytes, useLocal, Menu, saved, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
+import { bytes, useLocal, Menu, saved, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast, revealInThread } from "./ui";
 
 const FORMS: [Form, string][] = [["report", "Report"], ["pdf", "Paper"], ["tex", "LaTeX"], ["script", "Quarto"]];
 /** The same document four ways. */
@@ -392,7 +392,7 @@ export function ModelsView({ s, onAsk, start }: { start: number | null; s: State
         </tbody>
       </table>
       </>}
-      <ModelDetail key={sel} s={s} m={models[sel]} onAsk={onAsk} onStep={() => document.getElementById(`step-${models[sel].step}`)?.scrollIntoView({ behavior: "smooth", block: "center" })} />
+      <ModelDetail key={sel} s={s} m={models[sel]} onAsk={onAsk} onStep={() => revealInThread(`step-${models[sel].step}`)} />
     </div>
   );
 }

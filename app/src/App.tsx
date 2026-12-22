@@ -235,7 +235,7 @@ export function App() {
             names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
             showMap: () => openPane({ kind: "map" }), openStep: (id) => openPane({ kind: "step", id }), showTable: openTable, addDb: () => setDialog("db"),
           }} />
-          <Composer openNotebook={() => void openNotebook()} report={() => openForm("report")} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
+          <Composer privacy={() => openSettings("privacy")} openNotebook={() => void openNotebook()} report={() => openForm("report")} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
         </main>}
         {resultsOn && (
           <section className="results pane-wrap">
@@ -252,9 +252,6 @@ export function App() {
         ))}
         {s.workspace.connections.length > 0 && <span><Icon.db />{okDbs} of {s.workspace.connections.length} databases</span>}
         <span className="grow" />
-        <button className="link-b" onClick={() => lathe.settings({ ask: s.settings.ask === "always" ? "never" : "always" })}>
-          <Icon.eye />{s.settings.ask === "always" ? "Asks before running code" : "Runs code without asking"}
-        </button>
         <button className="link-b" onClick={() => openSettings("privacy")}><Icon.shield />{s.settings.shareRows ? "AI sees column names + 20 rows" : "AI sees column names only"}</button>
       </footer>
 

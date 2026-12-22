@@ -46,7 +46,8 @@ export function response(text: string, from: Source[] | null, names?: Names) {
 export const told = (n: Num) => !n.source ? "No step above printed this"
   : n.also.length ? `Fits ${[n.source, ...n.also].slice(0, 4).map((s) => `${s.raw} (${s.where})`).join(" and ")}` : `${n.source.raw === n.text ? "" : `${n.source.raw}, `}from ${n.source.where}`;
 
-export function Answer({ text, from, suggest, show, names, go, last }: { last: boolean; names: Names; go: (link: string) => void; suggest: (text: string) => void; text: string; from: Source[]; show: (step: string, raws: string[], model: boolean) => void }) {
+/** `brief`: said on the way, with more to come, so it has no buttons of its own. */
+export function Answer({ text, from, suggest, show, names, go, last, brief }: { last: boolean; brief?: boolean; names: Names; go: (link: string) => void; suggest: (text: string) => void; text: string; from: Source[]; show: (step: string, raws: string[], model: boolean) => void }) {
   const { html, nums } = useMemo(() => response(text, from, names), [text, from, names]);
   const lost = [...new Set(nums.filter((n) => !n.source).map((n) => n.text))];
   const numAt = (e: React.SyntheticEvent) => { const el = (e.target as HTMLElement).closest<HTMLElement>("[data-num]"); return el ? { el, n: nums[Number(el.dataset.num)] } : null; };
@@ -59,11 +60,11 @@ export function Answer({ text, from, suggest, show, names, go, last }: { last: b
       ? selection.toString().trim() : "";
     suggest((excerpt || text).split("\n").map(line => "> " + line).join("\n") + "\n\n");
   }
-  return <article className={`answer ${last ? "last" : ""}`} aria-label="Answer">
+  return <article className={`answer ${last ? "last" : ""} ${brief ? "brief" : ""}`} aria-label="Answer">
     <div ref={body} className="say" dangerouslySetInnerHTML={{ __html: html }}
       onMouseOver={(e) => { const x = numAt(e); if (x) x.el.title = told(x.n); }} onFocus={(e) => { const x = numAt(e); if (x) x.el.setAttribute("aria-label", `${x.n.text}, ${told(x.n)}`); }}
       onClick={(e) => { const link = (e.target as HTMLElement).closest<HTMLElement>("[data-link]"); if (link) return go(link.dataset.link!); const x = numAt(e); if (!x) return; if (x.n.source?.step) show(x.n.source.step, [x.n.source, ...x.n.also].map((s) => s.raw), !!x.n.source.model); else toast(x.n.source ? `${x.n.text}: ${told(x.n)}` : `No step above printed ${x.n.text}`); }} />
-    <div className="answer-foot">{nums.length > 0 && <p className="traced">
+    {(!brief || lost.length > 0) && <div className="answer-foot">{nums.length > 0 && <p className="traced">
       {lost.length === 0 ? <><Icon.check />{nums.length === 1 ? "The number appears" : `All ${nums.length} numbers appear`} in the results above.</>
         : <><span>No step above printed <b>{lost.slice(0, 4).join(", ")}</b>{lost.length > 4 ? ` and ${lost.length - 4} more` : ""}.</span>
           <button onClick={() => suggest(`No step printed ${lost.join(", ")} from your answer. Work ${lost.length === 1 ? "it" : "them"} out in a step so I can see where ${lost.length === 1 ? "it comes" : "they come"} from, and correct the answer if needed.`)}>Ask to show the working</button></>}
@@ -72,6 +73,6 @@ export function Answer({ text, from, suggest, show, names, go, last }: { last: b
         <button title="Quote the selected text, or the whole answer" onMouseDown={e => e.preventDefault()} onClick={quote}>Quote</button>
         <button title="Copy the answer" onClick={copy}>{copied ? <><Icon.check />Copied</> : "Copy"}</button>
       </span>
-    </div>
+    </div>}
   </article>;
 }

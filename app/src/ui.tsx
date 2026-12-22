@@ -127,7 +127,8 @@ export function useLocal<T>(key: string, initial: T): [T, (v: T | ((old: T) => T
 export function revealInThread(id: string) {
   const item = document.getElementById(id);
   if (!item) return;
-  item.scrollIntoView({ block: "center", behavior: "smooth" });
+  item.closest(".work")?.querySelector<HTMLElement>('.work-h[aria-expanded="false"]')?.click(); // folded with other working steps
+  requestAnimationFrame(() => item.scrollIntoView({ block: "center", behavior: "smooth" }));
   item.animate([{ backgroundColor: "color-mix(in srgb, var(--accent) 15%, transparent)" }, { backgroundColor: "transparent" }], { duration: 1300 });
 }
 

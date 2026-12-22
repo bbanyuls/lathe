@@ -2,9 +2,12 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import type { Item, State, Step, StepLang } from "./types";
 import { Answer } from "./MathView";
 import { paint } from "./paint";
+import { diffLines } from "./diff";
 import { Editor } from "./Editor";
+import { Permissions } from "./Permissions";
+import { RISKS } from "./risk";
 import { Icon } from "./icons";
-import { LANG, MODELS, Tag, Menu, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
+import { LANG, MODELS, Menu, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
 import { staleSteps } from "./stale";
 import { nextAsks } from "./nextAsks";
 import { evidence, facts, type Source } from "./trace";
@@ -45,16 +48,28 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const stale = staleSteps(order, s.tables, s.steps);
   const asks = stale.size || s.paper.status === "building" ? [] : nextAsks(s); // rerun first: ideas from old results would mislead
   const lastSay = s.items.findLastIndex((i) => i.kind === "say");
+  const working = s.agent.status === "working", lastStep = order.at(-1);
+  // Failed, and the AI is at work on it: the error is its business, not yours.
+  const fixing = (x: Step) => working && x.status === "error" && (s.agent.fixing === x.id || (x.by === "ai" && x === lastStep));
+  // Said on the way to an answer: the AI goes on after it.
+  const brief = (n: number) => { const next = s.items.slice(n + 1).find((i) => i.kind !== "note"); return next ? next.kind === "say" || (next.kind === "step" && s.steps[next.id].by === "ai") : working; };
   const item = (it: Item, n: number) => {
     if (it.kind === "you") return <div className="you">{it.text}</div>;
-    if (it.kind === "say") return <Answer last={n === lastSay} suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
+    if (it.kind === "say") return <Answer last={n === lastSay} brief={brief(n)} suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
     if (it.kind === "note") return <Note id={it.id} text={it.text} from={whole} names={a.names} go={a.go} show={show} />;
     if (it.kind === "error") return <p className="say err">{it.text}</p>;
     const step = s.steps[it.id], old = stale.get(step.id);
     return step.status === "proposed"
-      ? <Proposal step={step} />
-      : <Card step={step} spot={spot?.step === step.id ? spot : null} open={lastSteps.has(step.id)} a={a} stale={old && { table: old.table, n: s.steps[old.by].n }} />;
+      ? <Proposal step={step} ask={s.settings.ask} />
+      : <Card step={step} spot={spot?.step === step.id ? spot : null} open={lastSteps.has(step.id)} fixing={fixing(step)} busy={working} a={a} stale={old && { table: old.table, n: s.steps[old.by].n }} />;
   };
+  const keyOf = (n: number) => { const it = s.items[n]; return it.kind === "step" || it.kind === "note" ? it.id : n; };
+  // The thread in pieces: an item on its own, or steps that were only working, one after another, folded into a line.
+  const parts: { at: number; folded: number[] }[] = [];
+  s.items.forEach((it, n) => {
+    const fold = it.kind === "step" && !stale.has(it.id) && onlyWorking(s.steps[it.id]), last = parts.at(-1);
+    if (fold && last?.folded.length) last.folded.push(n); else parts.push({ at: n, folded: fold ? [n] : [] });
+  });
   const busy = s.agent.status === "working" || order.some((x) => x.status === "running");
   return (
     <>
@@ -71,11 +86,11 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
             <button className="btn pri sm" onClick={() => lathe.rebuild()}>Rerun the kept steps</button>
           </div>
         )}
-        {s.items.map((it, n) => <Fragment key={it.kind === "step" || it.kind === "note" ? it.id : n}>
-          <div className="ins"><button tabIndex={-1} onClick={() => lathe.addNote(n)}><Icon.plus />Note</button></div>
-          {item(it, n)}
+        {parts.map(({ at, folded }) => <Fragment key={keyOf(at)}>
+          <div className="ins"><button tabIndex={-1} onClick={() => lathe.addNote(at)}><Icon.plus />Note</button></div>
+          {folded.length ? <Work steps={folded.map((n) => s.steps[(s.items[n] as { id: string }).id])} spot={spot?.step}>{folded.map((n) => <Fragment key={keyOf(n)}>{item(s.items[n], n)}</Fragment>)}</Work> : item(s.items[at], at)}
         </Fragment>)}
-        {s.agent.status === "working" && !waiting && (
+        {working && !waiting && lastStep?.status !== "running" && !order.some(fixing) && (
           <div className="working"><span className="pulse" /><span className="shimmer">Working</span><button className="ghost-b" onClick={() => lathe.stop()}>Stop <kbd>esc</kbd></button></div>
         )}
         {s.paper.status !== "idle" && <button className="thread-paper" onClick={a.paper}>
@@ -179,20 +194,37 @@ function InlinePlot({ src, label, open, ask }: { src: string; label: string; ope
 
 const lines = (t: string) => t.split("\n");
 
-function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: number } | null; step: Step; open: boolean; a: ThreadActions; stale?: { table: string; n: number } }) {
+/** A step of the AI's that ran and has nothing to show for itself: the AI said so, or it only printed text. */
+const onlyWorking = (x: Step) => x.by === "ai" && x.kept && x.status === "done" && !(x.show ?? (x.plots.length > 0 || !!x.models?.length || !!x.blocks?.some((b) => b.kind !== "text")));
+
+/** Working steps in one quiet line; click to see them. `spot`: a step inside that something points at. */
+function Work({ steps, spot, children }: { steps: Step[]; spot?: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const shown = open || steps.some((x) => x.id === spot);
+  return <div className="work">
+    <button className="work-h" aria-expanded={shown} onClick={() => setOpen(!shown)} title={steps.map((x) => `${x.n}. ${x.title}`).join("\n")}>
+      <span className="ell">{steps.slice(0, 2).map((x, i) => (i ? x.title.replace(/^[A-Z](?=[a-z])/, (l) => l.toLowerCase()) : x.title)).join(", ")}{steps.length > 2 && ` and ${steps.length - 2} more`}</span><Icon.down />
+    </button>
+    <div className="work-b" hidden={!shown}>{children}</div>
+  </div>;
+}
+
+function Card({ step, open, a, stale, spot, fixing, busy }: { fixing: boolean; busy: boolean; spot: { raws: string[]; k: number } | null; step: Step; open: boolean; a: ThreadActions; stale?: { table: string; n: number } }) {
   const [shown, setShown] = useState<boolean | null>(null);
   // The AI's code stays folded, its results never do. Your own recent code, failures and code that hasn't run are in view.
-  const isOpen = shown ?? (step.status === "error" || step.status === "ready" || (open && step.by === "you"));
+  const isOpen = step.typed || (shown ?? (!fixing && (step.status === "error" || step.status === "ready" || (open && step.by === "you"))));
+  // In the conversation the result comes first, and where it came from is a quiet line under it. A notebook's steps keep their headings.
+  const talk = step.typed || step.by === "ai";
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!spot) return;
     requestAnimationFrame(() => (card.current?.querySelector("mark") ?? card.current)?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
   }, [spot?.k]);
   const act = (e: React.MouseEvent, f: () => void) => { e.stopPropagation(); f(); };
-  return (
-    <div ref={card} id={`step-${step.id}`} className={`card ${step.status} ${step.kept ? "" : "left-out"} ${isOpen ? "open" : ""} ${stale ? "stale" : ""}`}>
+  const code = isOpen && step.status !== "skipped" && <><Code code={step.code} lang={step.lang} whole={shown === true} />{!step.typed && <Tried step={step} />}</>;
+  const head = (
       <div className="card-h" role="button" tabIndex={0} aria-expanded={isOpen} title={isOpen ? "Hide code" : "Show code"} onClick={() => setShown(!isOpen)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setShown(!isOpen); }}>
-        <span className="n">{step.n}</span>
+        <span className="n">{talk ? `Step ${step.n}` : step.n}</span>
         <span className="card-t">{step.title}</span>
         <span className="acts">
           <button title="Copy code" onClick={(e) => act(e, () => { void navigator.clipboard.writeText(step.code); toast("Copied the code"); })}><Icon.copy /></button>
@@ -208,15 +240,19 @@ function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: numbe
           : <span className="time">{step.status === "running" ? "running" : step.status === "skipped" ? "skipped" : step.ms < 1000 ? `${step.ms} ms` : `${(step.ms / 1000).toFixed(1)} s`}</span>}
         {step.status !== "ready" && <span className={`stat ${step.status}`}>{step.status === "done" ? <Icon.check /> : step.status === "error" ? "!" : step.status === "running" ? <span className="spin" /> : "–"}</span>}
       </div>
+  );
+  return (
+    <div ref={card} id={`step-${step.id}`} className={`card ${step.status} ${talk ? "talk" : ""} ${step.typed ? "typed" : ""} ${step.kept ? "" : "left-out"} ${isOpen ? "open" : ""} ${stale ? "stale" : ""}`}>
       {stale && (
         <div className="stale-l">
           <span><code>{stale.table}</code> changed in step {stale.n} after this ran, so these results may be out of date.</span>
           <button className="link-b" onClick={() => lathe.rerun(step.id)}>Rerun</button>
         </div>
       )}
-      {isOpen && step.status !== "skipped" && <Code code={step.code} lang={step.lang} whole={shown === true} />}
+      {(step.typed || !talk) && <>{!talk && head}{code}</>}
+      {fixing ? <div className="working"><span className="pulse" />Correcting the code</div> : <>
       <StepOutput key={spot?.k} step={step} raws={spot?.raws} open={a.showTable} />
-      <StepError step={step} ask={a.suggest} />
+      <StepError step={step} busy={busy} /></>}
       {step.plots.length > 0 && <div className={step.plots.length > 1 ? "plots many" : "plots"}>{step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} open={() => a.openStep(step.id)}
         ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}</div>}
       {step.made.length > 0 && (
@@ -224,8 +260,23 @@ function Card({ step, open, a, stale, spot }: { spot: { raws: string[]; k: numbe
           {step.made.map((t) => <TableResult key={t.name} table={t} show={a.showTable} />)}
         </div>
       )}
+      {talk && head}
+      {step.typed ? shown && <Tried step={step} /> : talk && code}
     </div>
   );
+}
+
+/** The attempts before the code that works, for who wants to know. */
+function Tried({ step }: { step: Step }) {
+  if (!step.tries?.length || step.status === "error") return null;
+  return <details className="tried"><summary>Corrected {step.tries.length === 1 ? "once" : `${step.tries.length} times`}</summary>
+    {step.tries.map((t, i) => <div key={i}><pre className="out error">{t.error}</pre><Diff before={t.code} after={step.tries![i + 1]?.code ?? step.code} lang={step.lang} /></div>)}
+  </details>;
+}
+
+function Diff({ before, after, lang }: { before: string; after: string; lang: StepLang }) {
+  const rows = useMemo(() => diffLines(before, after), [before, after]);
+  return <pre className="code diff">{rows.map((r, i) => <span key={i} className={r.kind}><i aria-hidden>{r.kind === "add" ? "+" : r.kind === "del" ? "−" : " "}</i><span dangerouslySetInnerHTML={{ __html: paint(r.text, lang) || " " }} /></span>)}</pre>;
 }
 
 function Code({ code, lang, whole }: { code: string; lang: StepLang; whole: boolean }) {
@@ -268,9 +319,17 @@ function TableResult({ table, show }: { table: Step["made"][number]; show: Threa
   );
 }
 
-function Proposal({ step }: { step: Step }) {
+/** The code to approve: all of it when short, or its start and how much more there is. */
+function Peek({ code, lang }: { code: string; lang: StepLang }) {
+  const [all, setAll] = useState(false), rows = lines(code), cut = !all && rows.length > 12;
+  return <><pre className="code" dangerouslySetInnerHTML={{ __html: paint(cut ? rows.slice(0, 9).join("\n") : code, lang) }} />{cut && <button className="more" onClick={() => setAll(true)}>{rows.length - 9} more lines</button>}</>;
+}
+
+function Proposal({ step, ask }: { step: Step; ask: State["settings"]["ask"] }) {
+  const risks = step.risks ?? [];
   const [code, setCode] = useState(step.code);
   const [editing, setEditing] = useState(false);
+  const failed = step.tries?.at(-1); // this corrects code that failed
   const run = () => lathe.decide(step.id, "run", code);
   const card = useRef<HTMLDivElement>(null), since = useRef(Date.now());
   // After a question the message box still has the focus, so the keys on the buttons would type into it. Take it, unless something is being written.
@@ -292,23 +351,28 @@ function Proposal({ step }: { step: Step }) {
     return () => removeEventListener("keydown", key);
   });
   return (
-    <div className="next" ref={card} tabIndex={-1}>
-      <div className="next-t"><span className="n">{step.n}</span><Tag lang={step.lang} /><b>{step.title}</b><span className="grow" /><span className="dim">The AI wants to run this</span></div>
+    <div className="next" id={`step-${step.id}`} ref={card} tabIndex={-1}>
+      <div className="next-t"><b title={step.title}>{step.title}</b><span className="grow" /><span className="dim">{failed ? "Corrected" : LANG[step.lang]}</span></div>
+      {risks.length > 0 && <p className="risk"><Icon.shield />{risks.map((r) => RISKS[r]).join(". ")}.</p>}
       {editing
         ? <div onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setEditing(false); card.current?.focus(); } }}><Editor lang={step.lang} code={code} edit={setCode} run={run} label="Code to run" focus /></div>
-        : <pre className="code" dangerouslySetInnerHTML={{ __html: paint(code, step.lang) }} />}
+        : failed ? <Diff before={failed.code} after={code} lang={step.lang} />
+        : <Peek code={code} lang={step.lang} />}
       <div className="btns">
         <button className="btn pri" onClick={run}>Run <kbd>{editing ? keys("⌘↵") : "↵"}</kbd></button>
         {!editing && <button className="btn" onClick={() => setEditing(true)}>Edit code <kbd>E</kbd></button>}
         <button className="btn" title="Say what it should do instead" onClick={change}>Ask for a change {!editing && <kbd>C</kbd>}</button>
         <button className="btn ghost" onClick={() => lathe.decide(step.id, "skip")}>Skip {!editing && <kbd>S</kbd>}</button>
+        <span className="grow" />
+        {!editing && (risks.length ? ask === "risky" && <button className="btn ghost quiet" title="Until you close the app" onClick={() => lathe.decide(step.id, "allow")}>Run, and don’t ask for this again here</button>
+          : ask === "always" && <button className="btn ghost quiet" title="Steps that only analyse data will run. Files, the internet and other programs still need you." onClick={() => { void lathe.settings({ ask: "risky" }); run(); }}>Run, and ask only when it matters</button>)}
       </div>
     </div>
   );
 }
 
-export function Composer({ s, openNotebook, report, paper, mode, setMode, draft, setDraft, inputRef }: {
-  s: State; openNotebook: () => void; report: () => void; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
+export function Composer({ s, privacy, openNotebook, report, paper, mode, setMode, draft, setDraft, inputRef }: {
+  s: State; privacy: () => void; openNotebook: () => void; report: () => void; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const [mention, setMention] = useState<{ from: number; q: string } | null>(null); // an @ being typed
   const [at, setAt] = useState(0);
@@ -387,6 +451,7 @@ export function Composer({ s, openNotebook, report, paper, mode, setMode, draft,
           {mode === "ai" ? <button className="paper-link" title="See this thread as a report" onClick={report}><Icon.doc />Report</button> :
             <button className="paper-link" onClick={() => { setMode("ai"); inputRef.current?.focus(); }} title="Return to chat">{LANG[mode]} <Icon.x /></button>}
           <span className="grow" />
+          {mode === "ai" && <Permissions s={s} privacy={privacy} />}
           {mode === "ai" && (
             <label className="model">
               <select value={s.settings.model} onChange={(e) => lathe.settings({ model: e.target.value })}>

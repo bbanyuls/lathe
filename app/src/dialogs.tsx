@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { DbKind, DbTable, NewConnection, Settings, State } from "./types";
 import { ACCENTS, CODE_FONTS, THEMES, type Theme } from "./theme";
 import { Icon } from "./icons";
+import { LEVELS } from "./Permissions";
 import { printTheme } from "./Results";
 import type { Pane } from "./Panel";
 import { IS_MAC, Kbd, MODELS, Seg, Toggle, home, lathe, num, toast } from "./ui";
@@ -85,9 +86,11 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             ))}</div>
             <div className="prov soon"><span className="mono-b">G</span><div className="rt"><b>ChatGPT</b><small>Through Codex · not in this version yet</small></div></div>
             <div className="prov soon"><span className="mono-b">O</span><div className="rt"><b>Ollama</b><small>Free and offline · not in this version yet</small></div></div>
-            <div className="s-row"><div className="rt"><b>Before running code</b><small>Ask shows each step first, so you can run, edit or skip it</small></div>
-              <Seg value={st.ask} set={(v) => set({ ask: v })} options={[["always", "Ask"], ["never", "Don't ask"]] as const} />
-            </div>
+            <h3>What the AI may do</h3>
+            <div className="models levels">{LEVELS.map(([id, name, sub]) => (
+              <button key={id} className={st.ask === id ? "on" : ""} aria-pressed={st.ask === id} onClick={() => set({ ask: id })}><b>{name}</b><small>{sub}</small>{st.ask === id && <Icon.check />}</button>
+            ))}</div>
+            <p className="lead">Lathe decides what matters by reading the code. It doesn't fence it in: code that hides what it does could get past.</p>
           </>
         )}
         {section === "privacy" && (
@@ -380,7 +383,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Settings", text: "Appearance and themes", key: "⌘ ,", run: () => a.settings("appearance") },
     { group: "Settings", text: "AI and model", run: () => a.settings("ai") },
     { group: "Settings", text: "What the AI can see", run: () => a.settings("privacy") },
-    { group: "Settings", text: s.settings.ask === "always" ? "Stop asking before running code" : "Ask before running code", run: () => lathe.settings({ ask: s.settings.ask === "always" ? "never" : "always" }) },
+    ...LEVELS.filter(([id]) => id !== s.settings.ask).map(([id, name]) => ({ group: "What the AI may do", text: name, run: () => lathe.settings({ ask: id }) })),
   ];
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = all.filter((c) => words.every((w) => `${c.text} ${c.group} ${c.sub ?? ""}`.toLowerCase().includes(w))).slice(0, 60);

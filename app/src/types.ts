@@ -1,4 +1,6 @@
 // Shapes shared by the main process and the window.
+import type { Risk } from "./risk";
+
 export type StepLang = "r" | "python" | "sql";
 
 export type Table = {
@@ -28,6 +30,10 @@ export type Step = {
   ms: number;
   kept: boolean;
   edited?: boolean; // you changed its code after it first ran
+  typed?: boolean; // you wrote it in the thread, so it reads as your message
+  show?: boolean; // the AI said whether its output is part of the answer or only working
+  risks?: Risk[]; // what its code could do beyond analysis, while it waits for you
+  tries?: { code: string; error: string }[]; // code that failed before the AI corrected it
   models?: Model[]; // logged with log_model() during the step
   blocks?: Block[]; // the same output as `stdout`, in order, with tables and statistical results told apart from text
   read?: Record<string, number>; // version of each table the step read when it last ran
@@ -73,7 +79,7 @@ export type Item = { kind: "you"; text: string } | { kind: "say"; text: string }
 export type Appearance = "system" | "light" | "dark";
 export type Settings = {
   model: string;
-  ask: "always" | "never";
+  ask: "talk" | "always" | "risky" | "never"; // what the AI may do on its own; see Permissions.tsx
   shareRows: boolean;
   shareWholeTables: false;
   appearance: Appearance;
@@ -166,7 +172,7 @@ export type State = {
   looks?: Look[];
   tables: Record<string, Table>;
   kernels: Record<"r" | "python", { status: string; version: string; packages: string[]; parquet?: boolean; missing?: string[]; problem?: string | null }>;
-  agent: { status: "idle" | "working"; account: string; error: string | null; turns: number };
+  agent: { status: "idle" | "working"; account: string; error: string | null; turns: number; fixing?: string }; // fixing: the step you asked it to correct
   settings: Settings;
   check: { status: "idle" | "running" | "same" | "different" | "failed"; detail: string };
   paper: Paper;
@@ -197,9 +203,10 @@ export type Api = {
   onState(cb: (s: State) => void): () => void;
   ask(text: string): Promise<void>;
   stop(): Promise<void>;
-  decide(id: string, choice: "run" | "skip" | "change", text?: string): Promise<void>;
+  decide(id: string, choice: "run" | "allow" | "skip" | "change", text?: string): Promise<void>;
   runCode(lang: StepLang, code: string, saveAs?: string, title?: string): Promise<void>;
   tryCode(lang: StepLang, code: string): Promise<Trial>; // run it and put everything back: no step, no changed tables
+  fix(id: string): Promise<void>; // the AI corrects a failed step, in place
   rerun(id: string, code?: string): Promise<void>; // code: run this instead, and keep it
   holds(step: string, index: number, term: string): Promise<Holds | { error: string; gone?: boolean }>; // gone: the model isn't in memory, run its step again
   exportFigure(file: string, title: string, print?: PlotTheme): Promise<string>; // exports go to the project's exports/ folder and return the file

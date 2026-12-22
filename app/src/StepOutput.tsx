@@ -66,12 +66,12 @@ function Output({ out: all, raws = [] }: { out: string; raws?: string[] }) {
   </>;
 }
 
-/** What went wrong, and the way on: install the missing package, or ask the AI. */
-export function StepError({ step, ask }: { step: Step; ask: (text: string) => void }) {
+/** What went wrong, and the way on: install the missing package, or have the AI correct the code where it is. */
+export function StepError({ step, busy }: { step: Step; busy?: boolean }) {
   if (!step.error) return null;
   return <>
     <pre className="out error">{step.error}</pre>
     {step.status === "error" && (missingPackage(step.error) ? <InstallMissing error={step.error} again={() => lathe.rerun(step.id)} />
-      : <button className="link-b fix-l" onClick={() => ask(`Step ${step.n} (${step.title}) failed. Find out why and fix it.`)}>Ask the AI to fix it</button>)}
+      : <button className="btn sm fix-l" disabled={busy} title="The AI corrects the code, and you see what changed" onClick={() => lathe.fix(step.id)}>Fix it</button>)}
   </>;
 }

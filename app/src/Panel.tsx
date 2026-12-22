@@ -103,7 +103,7 @@ export function StepPane({ step, print, zoom, onAsk, openTable }: { step: Step; 
       <button className={`btn sm ${changed || step.status === "ready" ? "pri" : ""}`} disabled={running} onClick={run} title={keys("Run  ⌘↵")}>{running ? <><span className="spin" />Running</> : step.status === "ready" ? "Run" : "Run again"}</button>
     </div>
     <Editor lang={step.lang} code={code} edit={edit} run={run} label={`Code of step ${step.n}`} />
-    <StepError step={step} ask={onAsk} />
+    <StepError step={step} />
     <StepOutput step={step} open={openTable} />
     {step.made.length > 0 && <div className="vars">{step.made.map((t) => <button className="var" key={t.name} onClick={() => openTable(t.name)}><Icon.table /><code>{t.name}</code><span className="dim">{num(t.rows)} × {t.cols}</span></button>)}</div>}
   </div>;
