@@ -632,7 +632,7 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
         } else if (m.type === "result") {
           this.state.agent.turns++;
           // `usage` is this question's. `modelUsage` would count the whole conversation again each time.
-          const used = { read: m.usage.input_tokens + (m.usage.cache_creation_input_tokens ?? 0), again: m.usage.cache_read_input_tokens ?? 0, wrote: m.usage.output_tokens };
+          const u = m.usage, used = { read: (u?.input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0), again: u?.cache_read_input_tokens ?? 0, wrote: u?.output_tokens ?? 0 }; // counting never breaks an answer
           const answer = this.state.items.findLast((it, n) => n >= from && it.kind === "say");
           if (used.read + used.again + used.wrote) { this.opts.onUse?.({ ...used, model }); if (answer?.kind === "say") answer.used = used; }
           completed = m.subtype === "success";
