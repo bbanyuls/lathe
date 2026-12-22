@@ -5,11 +5,13 @@ import { HoldsView } from "./HoldsView";
 import { checks, points, qq } from "./modelChecks";
 import { ticks } from "./ticks";
 import { fixAsk } from "./nextAsks";
+import { termName } from "./estimates";
 
 const fmt = (v: number | null | undefined) => {
   if (v == null || !Number.isFinite(v)) return "–";
   const a = Math.abs(v);
-  if (a !== 0 && (a < 0.001 || a >= 1e5)) return v.toExponential(2);
+  if (a >= 1000 && a < 1e7) return Math.round(v).toLocaleString("en-US");
+  if (a !== 0 && (a < 0.001 || a >= 1e7)) return v.toExponential(2);
   return Number(v.toPrecision(3)).toString();
 };
 const pval = (p: number | null | undefined) => (p == null ? "" : p < 0.001 ? "p < 0.001" : `p = ${p.toFixed(3)}`);
@@ -21,10 +23,10 @@ function CoefPlot({ m }: { m: Model }) {
   let cs = (m.coefs ?? []).filter((c) => c.est != null && c.lo != null && c.hi != null);
   const isIntercept = (t: string) => /^\(?intercept\)?$|^const$/i.test(t);
   const others = cs.filter((c) => !isIntercept(c.term));
-  const hidden = others.length && cs.length > others.length && Math.max(...cs.filter((c) => isIntercept(c.term)).map((c) => Math.abs(c.hi!) + Math.abs(c.lo!))) > 5 * Math.max(...others.map((c) => Math.abs(c.hi!) + Math.abs(c.lo!)));
+  const hidden = others.length && cs.length > others.length && Math.max(...cs.filter((c) => isIntercept(c.term)).map((c) => Math.abs(c.hi!) + Math.abs(c.lo!))) > 1.5 * Math.max(...others.map((c) => Math.abs(c.hi!) + Math.abs(c.lo!)));
   if (hidden) cs = others;
   if (!cs.length) return null;
-  const W = 560, label = 150, right = 96, row = 24, top = 6, H = top + cs.length * row + 22;
+  const W = 520, label = Math.min(190, 24 + 6.7 * Math.max(...cs.map((c) => termName(c.term).length))), right = 96, row = 24, top = 6, H = top + cs.length * row + 22;
   const [lo, hi] = pad(Math.min(0, ...cs.map((c) => c.lo!)), Math.max(0, ...cs.map((c) => c.hi!)));
   const x = (v: number) => label + ((v - lo) / (hi - lo)) * (W - label - right);
   return (
@@ -39,7 +41,7 @@ function CoefPlot({ m }: { m: Model }) {
             <g key={c.term} className={`coef ${crosses ? "weak" : ""}`}>
               <title>{`${c.term}: ${fmt(c.est)} (95% ${fmt(c.lo)} to ${fmt(c.hi)})${c.p != null ? `, ${pval(c.p)}` : ""}`}</title>
               <rect x={0} y={y - row / 2} width={W} height={row} fill="transparent" />
-              <text className="term" x={label - 10} y={y + 4} textAnchor="end">{c.term.length > 22 ? c.term.slice(0, 21) + "…" : c.term}</text>
+              <text className="term" x={label - 10} y={y + 4} textAnchor="end">{termName(c.term).length > 25 ? termName(c.term).slice(0, 24) + "…" : termName(c.term)}</text>
               <line className="ci" x1={x(c.lo!)} x2={x(c.hi!)} y1={y} y2={y} />
               <circle className="est" cx={x(c.est!)} cy={y} r={4} />
               <text className="val" x={W - right + 12} y={y + 4}>{fmt(c.est)}<tspan className="dim">{c.p != null ? (c.p < 0.001 ? "  ***" : c.p < 0.01 ? "  **" : c.p < 0.05 ? "  *" : "") : ""}</tspan></text>
@@ -54,7 +56,7 @@ function CoefPlot({ m }: { m: Model }) {
 
 /** A small scatter with a reference line: residuals against fitted values, or a normal Q-Q plot. */
 function Scatter({ pts, title, xl, yl, ref }: { pts: [number, number][]; title: string; xl: string; yl: string; ref: "zero" | "diagonal" }) {
-  const W = 270, H = 200, L = 40, B = 30, T = 8, R = 8;
+  const W = 270, H = 200, L = 46, B = 30, T = 8, R = 8;
   const [x0, x1] = pad(Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0])));
   const [y0, y1] = pad(Math.min(...pts.map((p) => p[1]), ref === "zero" ? 0 : Infinity), Math.max(...pts.map((p) => p[1]), ref === "zero" ? 0 : -Infinity));
   const x = (v: number) => L + ((v - x0) / (x1 - x0)) * (W - L - R), y = (v: number) => H - B - ((v - y0) / (y1 - y0)) * (H - B - T);

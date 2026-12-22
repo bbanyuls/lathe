@@ -66,10 +66,11 @@ def first(cols):
     nums = [c for c in cols if c["kind"] == "number" and not c["id"] and not c["groups"]] or [c for c in cols if c["kind"] == "number" and not c["id"]]
     times = [c for c in cols if c["kind"] in ("date", "year") and c["distinct"] > 2]
     groups = [c for c in cols if c["groups"] and c["kind"] == "text"]
+    most = max(nums, key=lambda c: c["distinct"] or 0)["name"] if nums else None  # an income says more than an age or a count
     if times and nums:
-        return {"kind": "trend", "x": times[0]["name"], "y": nums[0]["name"]}
+        return {"kind": "trend", "x": times[0]["name"], "y": most}
     if groups and nums:
-        return {"kind": "groups", "x": groups[0]["name"], "y": nums[0]["name"]}
+        return {"kind": "groups", "x": groups[0]["name"], "y": most}
     if len(nums) > 1:
         return {"kind": "scatter", "x": nums[0]["name"], "y": nums[1]["name"]}
     if nums:

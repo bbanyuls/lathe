@@ -34,6 +34,7 @@ export function MapView({ s, openStep }: { s: State; openStep: (id: string) => v
   };
   const x = (lane: number) => dot - 8 - lane * gap, y = (row: number) => row * ROW + ROW / 2;
   return <div className="map">
+    <header className="p-h"><h2>Step map</h2></header>
     <div className="map-say" role="status">
       <p>{say()}</p>
       {step && <span><button className="btn sm" onClick={() => revealInThread(`step-${step.id}`)}>Show in thread</button><button className="btn sm" onClick={() => openStep(step.id)}>Open step</button></span>}

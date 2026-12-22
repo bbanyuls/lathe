@@ -60,7 +60,7 @@ ok("choosing the other axis swaps the pair", await fields.nth(0).inputValue() ==
 await kinds.getByText("Histogram").click();
 await w.waitForSelector(".chart-preview:not(.busy) h3:has-text('Distribution')");
 ok("a distribution says where its middle is", /Half of the values lie between .+ around a median of/.test(await w.innerText(".chart-summary")));
-await w.click('.t-head >> text="Show rows"');
+await w.click('.t-head >> text="Rows"');
 ok("previewing a file creates no steps", Object.keys((await L("state")).steps).length === 0);
 await shot("2-file"); await fits("with the file open");
 await w.click('text="Load into thread"');

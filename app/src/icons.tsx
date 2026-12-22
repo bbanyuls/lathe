@@ -50,6 +50,7 @@ export const Icon = {
   star: I(<path d="M8 2.3l1.7 3.6 3.9.5-2.9 2.7.8 3.9L8 11.1 4.5 13l.8-3.9L2.4 6.4l3.9-.5z" />, 13),
   keep: I(<><path d="M4 2.5h8v11l-4-2.8-4 2.8z" /></>, 13),
   lock: I(<><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 015 0v2" /></>, 13),
+  board: I(<><rect x="2.5" y="2.5" width="4.5" height="6" rx="1" /><rect x="9" y="2.5" width="4.5" height="3.5" rx="1" /><rect x="2.5" y="11" width="4.5" height="2.5" rx="1" /><rect x="9" y="8.5" width="4.5" height="5" rx="1" /></>),
   grow: I(<path d="M9.5 3H13v3.5M13 3L9 7M6.5 13H3V9.5M3 13l4-4" />),
   shrink: I(<path d="M12.5 7H9V3.5M9 7l4-4M3.5 9H7v3.5M7 9l-4 4" />),
   branch: I(<><circle cx="4.5" cy="3.8" r="1.6" /><circle cx="4.5" cy="12.2" r="1.6" /><circle cx="11.5" cy="5.6" r="1.6" /><path d="M4.5 5.4v5.2M11.5 7.2c0 2.4-3.6 1.8-5.6 4" /></>),
