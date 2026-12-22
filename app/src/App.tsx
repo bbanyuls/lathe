@@ -271,7 +271,7 @@ export function App() {
       {dialog === "env" && <EnvDialog s={s} lang={envLang} setLang={setEnvLang} close={() => setDialog(null)} />}
       {dialog === "project" && <NewProject close={() => setDialog(null)} />}
       {(dialog === "palette" || dialog === "switch") && <Palette key={dialog} projectsOnly={dialog === "switch"} s={s} close={() => setDialog(null)} a={{
-        find: () => { setHome(false); setFinding(true); }, mode: (m) => { setMode(m); setTimeout(() => composer.current?.focus()); }, open: openPane,
+        openFigure, find: () => { setHome(false); setFinding(true); }, mode: (m) => { setMode(m); setTimeout(() => composer.current?.focus()); }, open: openPane,
         thread: () => setHome(false), openNotebook: () => void openNotebook(), settings: openSettings, switchProject: () => setDialog("switch"), addDb: () => setDialog("db"), newProject: () => setDialog("project"), openDb, openTable, env: openEnv,
         toggleSide: () => setSide((x) => ({ ...x, show: !x.show })), toggleResults: togglePanel, flipMode, home: () => setHome(true),
       }} />}

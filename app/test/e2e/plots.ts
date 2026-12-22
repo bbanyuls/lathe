@@ -41,6 +41,15 @@ await w.hover('[aria-label="Open Rain by station"]'); await w.waitForTimeout(120
 await w.mouse.move(700, 900); await w.waitForTimeout(150); ok("and it goes when you leave", await w.locator(".fig-peek").count() === 0);
 await w.click('[title="Choose what the sidebar shows"]'); await w.waitForTimeout(200); await w.screenshot({ path: SHOTS + "/plots-menu.png" });
 await w.click('.m-i.pick:has-text("Plots")'); ok("the section can be hidden", await w.locator(".fig").count() === 0 && await w.locator(".sec-t", { hasText: "Data" }).count() === 1);
+await w.keyboard.press("Escape");
+await w.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
+await w.fill(".palette input", "1970 trend");
+await w.waitForSelector(".prow.on .ps:has-text('step')");
+await w.keyboard.press("Enter");
+await w.waitForSelector(".tab.on:has-text('Trend since 1970')");
+ok("search opens a hidden plot in its own thread", (await L("state")).workspace.active !== first && await w.locator(".fig").count() === 0);
+await L("openThread", first); await idle();
+await w.click('[title="Choose what the sidebar shows"]');
 await w.click('.m-i.pick:has-text("Plots")'); await w.keyboard.press("Escape"); ok("and brought back", await count(4));
 await w.keyboard.press((process.platform === "darwin" ? "Meta" : "Control") + "+,"); await w.click(".s-nav >> text=Plots"); await w.click(".plot-colors >> text=Okabe"); await w.click('[aria-label="Grid lines"]');
 await w.waitForTimeout(400); await w.screenshot({ path: SHOTS + "/plots-settings.png" }); await w.keyboard.press("Escape"); await idle();
