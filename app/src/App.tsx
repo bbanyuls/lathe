@@ -13,6 +13,7 @@ import { Scratchpad } from "./Scratch";
 import { ProjectNotesView } from "./ProjectNotesView";
 import { MapView } from "./MapView";
 import { Find } from "./Find";
+import { ArticleView } from "./ArticleView";
 import { ReportView } from "./Report";
 import { NOTEBOOK } from "./notebook";
 import { target, type Names } from "./links";
@@ -86,7 +87,7 @@ export function App() {
   const setPanel = (f: (p: PanelState) => PanelState) => setPanels((all) => ({ ...all, [threadKey]: f(all[threadKey] ?? CLOSED) }));
   const openPane = (pane: Pane) => { setHome(false); setPanel((p) => openIn(p, pane)); };
   /** A figure opens beside the thread that drew it, going there first if need be. */
-  const openFigure = (f: Figure) => {
+  const openFigure = (f: Pick<Figure, "step" | "thread">) => {
     setHome(false);
     const key = `${s!.project.dir}#${f.thread}`;
     setPanels((all) => ({ ...all, [key]: openIn(all[key] ?? CLOSED, { kind: "step", id: f.step }) }));
@@ -136,6 +137,10 @@ export function App() {
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   });
+
+  // What is written there is seen there: the page opens when the AI writes, or you add something to it.
+  const openPaneNow = useRef(openPane); openPaneNow.current = openPane;
+  useEffect(() => lathe.onArticle((_, edit) => { if (edit) openPaneNow.current({ kind: "article" }); }), []);
 
   const building = s?.paper.status === "building";
   useEffect(() => {
@@ -188,6 +193,7 @@ export function App() {
     if (pane.kind === "scratch") return <Scratchpad s={s} id={threadKey} zoom={setZoom} />;
     if (pane.kind === "map") return <MapView s={s} openStep={(id) => openPane({ kind: "step", id })} />;
     if (pane.kind === "projectNotes") return <ProjectNotesView s={s} />;
+    if (pane.kind === "article") return <ArticleView s={s} onAsk={suggest} openPart={(p) => openFigure({ step: p.step, thread: p.thread })} />;
     if (pane.kind === "models") return <ModelsView key={pane.start} s={s} start={pane.start} onAsk={suggest} />;
     if (pane.kind === "table") return <TableView s={s} view={pane.view} pick={(view) => openPane({ kind: "table", view })} onSql={(sql) => edit("sql", sql)}
       onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`A new step makes ${name}`); }} onAsk={suggest} />;
@@ -233,7 +239,7 @@ export function App() {
       <div className="body" style={{ gridTemplateColumns: cols }}>
         {side.show && (
           <div className="pane-wrap">
-            <Sidebar s={s} a={{ projectNotes: () => openPane({ kind: "projectNotes" }), openTable, openFigure, figure: resultsOn && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, openFile: (name) => openPane({ kind: "table", view: { kind: "file", name } }), openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, home: homeOn, showHome: setHome }} />
+            <Sidebar s={s} a={{ article: () => openPane({ kind: "article" }), projectNotes: () => openPane({ kind: "projectNotes" }), openTable, openFigure, figure: resultsOn && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, openFile: (name) => openPane({ kind: "table", view: { kind: "file", name } }), openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, home: homeOn, showHome: setHome }} />
             <div className="handle r" onPointerDown={drag("side")} onDoubleClick={() => setSide({ ...side, w: 248 })} />
           </div>
         )}
@@ -242,8 +248,8 @@ export function App() {
         ) : <main className="thread">
           {finding && <Find changed={s.items} close={() => { setFinding(false); composer.current?.focus(); }} />}
           <Thread key={threadKey} s={s} a={{
-            names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
-            showMap: () => openPane({ kind: "map" }), showProjectNotes: () => openPane({ kind: "projectNotes" }), openStep: (id) => openPane({ kind: "step", id }), beside: panel.open && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, showTable: openTable, addDb: () => setDialog("db"),
+            thread: s.workspace.active, toArticle: (md) => void lathe.addToArticle(md), names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
+            showMap: () => openPane({ kind: "map" }), showArticle: () => openPane({ kind: "article" }), showProjectNotes: () => openPane({ kind: "projectNotes" }), openStep: (id) => openPane({ kind: "step", id }), beside: panel.open && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, showTable: openTable, addDb: () => setDialog("db"),
           }} />
           <Composer privacy={() => openSettings("privacy")} openNotebook={() => void openNotebook()} report={() => openForm("report")} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
         </main>}

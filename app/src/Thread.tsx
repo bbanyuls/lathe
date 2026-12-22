@@ -6,6 +6,7 @@ import { diffLines } from "./diff";
 import { Editor } from "./Editor";
 import { Permissions } from "./Permissions";
 import { RISKS } from "./risk";
+import { embed } from "./article";
 import { Icon } from "./icons";
 import { LANG, MODELS, Menu, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
 import { staleSteps } from "./stale";
@@ -17,7 +18,7 @@ import type { Names } from "./links";
 import { Picks, match, type Pick } from "./Picks";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; showProjectNotes: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; beside?: string; showTable: (n: string) => void; addDb: () => void };
+export type ThreadActions = { thread: string; toArticle: (md: string) => void; showArticle: () => void; names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; showProjectNotes: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; beside?: string; showTable: (n: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -61,7 +62,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   // Failed, and the AI is at work on it: the error is its business, not yours.
   const fixing = (x: Step) => working && x.status === "error" && (s.agent.fixing === x.id || (x.by === "ai" && x === lastStep));
   // Said on the way to an answer: the AI goes on after it.
-  const brief = (n: number) => { const next = s.items.slice(n + 1).find((i) => i.kind !== "note" && i.kind !== "learned"); return next ? next.kind === "say" || (next.kind === "step" && s.steps[next.id].by === "ai") : working; };
+  const brief = (n: number) => { const next = s.items.slice(n + 1).find((i) => i.kind !== "note" && i.kind !== "learned" && i.kind !== "wrote"); return next ? next.kind === "say" || (next.kind === "step" && s.steps[next.id].by === "ai") : working; };
   const item = (it: Item, n: number) => {
     if (it.kind === "you") return <div className="you">{it.text}</div>;
     if (it.kind === "say") return <Answer last={n === lastSay} brief={brief(n)} suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
@@ -70,17 +71,18 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
       const f = s.workspace.facts.find((x) => x.id === it.id);
       return f && <div className="learned"><Icon.doc /><button className="link" title="See what it knows about this project" onClick={a.showProjectNotes}>Noted for this project</button><span>{f.text}</span><button className="link" onClick={() => lathe.forgetFact(f.id)}>Forget</button></div>;
     }
+    if (it.kind === "wrote") return <div className="learned"><Icon.pencil /><button className="link" onClick={a.showArticle}>Changed the article</button></div>;
     if (it.kind === "error") return <p className="say err">{it.text}</p>;
     const step = s.steps[it.id], old = stale.get(step.id);
     return step.status === "proposed"
       ? <Proposal step={step} ask={s.settings.ask} />
       : <Card step={step} spot={spot?.step === step.id ? spot : null} open={lastSteps.has(step.id)} fixing={fixing(step)} busy={working} a={a} stale={old && { table: old.table, n: s.steps[old.by].n }} />;
   };
-  const keyOf = (n: number) => { const it = s.items[n]; return it.kind === "step" || it.kind === "note" || it.kind === "learned" ? it.id : n; };
+  const keyOf = (n: number) => { const it = s.items[n]; return it.kind === "step" || it.kind === "note" || it.kind === "learned" || it.kind === "wrote" ? it.id : n; };
   // The thread in pieces: an item on its own, or steps that were only working, one after another, folded into a line.
   const parts: { at: number; folded: number[] }[] = [];
   s.items.forEach((it, n) => {
-    const fold = it.kind === "step" && !stale.has(it.id) && onlyWorking(s.steps[it.id]), last = parts.findLast((p) => s.items[p.at].kind !== "learned"); // noting something doesn't break up the work around it
+    const fold = it.kind === "step" && !stale.has(it.id) && onlyWorking(s.steps[it.id]), last = parts.findLast((p) => !["learned", "wrote"].includes(s.items[p.at].kind)); // noting something doesn't break up the work around it
     if (fold && last?.folded.length) last.folded.push(n); else parts.push({ at: n, folded: fold ? [n] : [] });
   });
   const busy = s.agent.status === "working" || order.some((x) => x.status === "running");
@@ -205,14 +207,14 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
   );
 }
 
-function InlinePlot({ src, label, open, ask, beside }: { beside: boolean; src: string; label: string; open: () => void; ask: () => void }) {
+function InlinePlot({ src, label, open, ask, add, beside }: { add: () => void; beside: boolean; src: string; label: string; open: () => void; ask: () => void }) {
   const [missing, setMissing] = useState(false);
   if (missing) return <div className="result">Figure unavailable. Rerun this step to recreate it.</div>;
   return <div className={`inline-plot ${beside ? "beside" : ""}`}>
     <button className="figure-image" onClick={open} title="Edit the figure">
     <img loading="lazy" src={fileUrl(src)} alt={label} onLoad={(e) => { const el = e.currentTarget; el.style.maxWidth = `${Math.round(el.naturalWidth / 1.4)}px`; }} onError={() => setMissing(true)} />
     </button>
-    <span>{label}<button onClick={ask}>Ask about this</button>{beside ? <em>Open on the right</em> : <button onClick={open}>Edit figure</button>}</span>
+    <span>{label}<button onClick={ask}>Ask about this</button><button onClick={add}>Add to article</button>{beside ? <em>Open on the right</em> : <button onClick={open}>Edit figure</button>}</span>
   </div>;
 }
 
@@ -278,7 +280,7 @@ function Card({ step, open, a, stale, spot, fixing, busy }: { fixing: boolean; b
       {fixing ? <div className="working"><span className="pulse" />Correcting the code</div> : <>
       <StepOutput key={spot?.k} step={step} raws={spot?.raws} open={a.showTable} />
       <StepError step={step} busy={busy} /></>}
-      {step.plots.length > 0 && <div className={step.plots.length > 1 ? "plots many" : "plots"}>{step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} beside={a.beside === step.id} open={() => a.openStep(step.id)}
+      {step.plots.length > 0 && <div className={step.plots.length > 1 ? "plots many" : "plots"}>{step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} add={() => a.toArticle(embed(`${a.thread}/${step.id}/plot-${i + 1}`, step.title))} beside={a.beside === step.id} open={() => a.openStep(step.id)}
         ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}</div>}
       {step.made.length > 0 && (
         <div className="result">

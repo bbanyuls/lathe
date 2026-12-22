@@ -34,7 +34,6 @@ export function ReportView({ s, names, forms, systemDark }: { s: State; names: N
     try {
       // On a dark theme the figures are drawn again on white: a report is read on paper and in other people's browsers.
       const light = dark && s.settings.plotStyle !== "white";
-      if (light && keptSteps(s).some((x) => x.plots.length)) toast("Redrawing the figures on white…");
       const redrawn = light ? await lathe.printFigures(printTheme(s)) : {};
       const page = reportHtml(s, { title, names, samples, code, colors: light ? printTheme(s) : look, dark: false, image: (p) => fileUrl(redrawn[p] ?? p) });
       saved(await lathe.exportReport(page, kind, title));

@@ -96,7 +96,7 @@ try {
   await page.locator(".thread .scroll").evaluate(el => el.scrollTop = 0);
   await page.click(".latest-wrap button", { timeout: 4000 });
   ok("latest returns to final answer", await page.locator(".thread .scroll").evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight < 10));
-  await page.locator(".inline-plot span button").nth(2).click();
+  await page.locator(".inline-plot", { hasText: "of step 3" }).locator("text=Ask about this").first().click();
   ok("chart question identifies its step", (await page.locator(".composer textarea").inputValue()).includes("step 3"));
   await page.locator(".answer").last().locator("b").first().evaluate(el => {
     const range = document.createRange();

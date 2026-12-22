@@ -5,6 +5,7 @@ import os from "node:os";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { Article } from "./article.js";
 import { Project } from "./project.js";
 import { cacheSizes, clearCache } from "./env.js";
 import { NOTEBOOK } from "../src/notebook.js";
@@ -69,7 +70,7 @@ function open(dir: string, startAt?: string) {
   saveRecent();
   // Counted once here, not on every update: other projects don't change while this one is open.
   recent = recent.map((r) => ({ ...r, threads: r.dir === dir ? undefined : Project.threadsIn(r.dir).length }));
-  project = new Project(dir, path.join(root, "kernels"), () => settings, () => recent, send, (l) => win?.webContents.send("live", l), startAt);
+  project = new Project(dir, path.join(root, "kernels"), () => settings, () => recent, send, (l) => win?.webContents.send("live", l), (a, edit) => win?.webContents.send("article", a, edit), startAt);
   win?.setTitle(`Lathe — ${path.basename(dir)}`);
 }
 
@@ -187,6 +188,18 @@ handle("addFact", (text: string) => { need().learn(text, "you"); });
 handle("editFact", (id: string, text: string) => need().editFact(id, text));
 handle("forgetFact", (id: string) => need().forget(id));
 handle("figures", () => need().figures());
+handle("article", () => need().article.show());
+// Typing can still be on its way when you switch projects, so it says which one it belongs to.
+handle("saveArticle", (dir: string, text: string, base: string) => {
+  if (dir === need().dir) return need().saveArticle(text, base);
+  if (!recent.some((r) => r.dir === dir)) throw new Error("That project isn't open");
+  return new Article(dir, () => {}).save(text, base);
+});
+handle("addToArticle", (md: string) => { need().writeArticle("", md, "you"); });
+handle("settleArticle", (ids: string[]) => need().article.settle(ids));
+handle("articleParts", () => need().articleParts());
+handle("articlePrints", (refs: string[], print: PlotTheme) => need().articlePrints(refs, print));
+handle("articleTex", (print: PlotTheme) => need().articleTex(print));
 handle("star", (key: string, on: boolean) => need().star(key, on));
 handle("projectOutline", (dir: string) => Project.outline(dir));
 handle("library", (): Shelf[] => recent.map(({ name, dir, color = 0 }) => {

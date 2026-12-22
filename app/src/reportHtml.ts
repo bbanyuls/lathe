@@ -7,7 +7,8 @@ import { nonZero, printed, results } from "./cells";
 import { coefRows, factTexts } from "./stats";
 import { STARS, estimates } from "./estimates";
 import { checks, ranking } from "./modelChecks";
-import type { Grid, Model, PlotTheme, State, Stats, Step } from "./types";
+import { pieces } from "./article";
+import type { ArticlePart, Block, Grid, Model, PlotTheme, State, Stats, Step } from "./types";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const COLS = 10; // more than this doesn't fit a page
@@ -87,11 +88,19 @@ export function reportHtml(s: State, o: ReportOptions): string {
   const langs = [...new Set(kept.map((x) => LANG[x.lang]))].join(", ");
   const used = [kept.some((x) => x.lang === "r") && v("r") && `R ${v("r")}`, kept.some((x) => x.lang !== "r") && v("python") && `Python ${v("python")}`].filter(Boolean).join(" and ");
   const checked = s.check.status === "same" ? " Rerun from scratch with the same tables." : "";
+  return page(o.title, c, o.dark, `<h1>${esc(o.title)}</h1><p class="meta">${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</p>
+${body}
+${models.length ? `<section data-models><h2>Models</h2>${modelTable(models)}${estimatesHtml(models)}</section>` : ""}
+${kept.length ? `<footer class="fine">${kept.length} ${kept.length === 1 ? "step" : "steps"} in ${langs}${used ? `, run with ${used}` : ""}.${checked}</footer>` : ""}`);
+}
+
+/** The page every document that leaves Lathe is set on. */
+function page(title: string, c: PlotTheme, dark: boolean, body: string) {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: file:; style-src 'unsafe-inline'">
-<title>${esc(o.title)}</title><style>
-:root { color-scheme: ${o.dark ? "dark" : "light"}; }
+<title>${esc(title)}</title><style>
+:root { color-scheme: ${dark ? "dark" : "light"}; }
 html { background: ${c.bg}; scrollbar-width: thin; scrollbar-color: ${c.line} transparent; }
 body { margin: 0; background: ${c.bg}; color: ${c.fg}; font: 16px/1.65 -apple-system, "Segoe UI", system-ui, sans-serif; }
 main { max-width: 700px; margin: 0 auto; padding: 40px 28px 64px; }
@@ -108,9 +117,20 @@ pre { font: 13px/1.6 ui-monospace, Menlo, Consolas, monospace; white-space: pre-
 .formula-link.wide { display: block; text-align: center; margin: 1em 0; overflow-x: auto; } footer { margin-top: 3em; padding-top: 1em; border-top: 1px solid ${c.line}; }
 @media print { body { font-size: 11pt; } main { max-width: none; padding: 0; } h2, h3, h4 { break-after: avoid; } }
 </style></head><body><main>
-<h1>${esc(o.title)}</h1><p class="meta">${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</p>
 ${body}
-${models.length ? `<section data-models><h2>Models</h2>${modelTable(models)}${estimatesHtml(models)}</section>` : ""}
-${kept.length ? `<footer class="fine">${kept.length} ${kept.length === 1 ? "step" : "steps"} in ${langs}${used ? `, run with ${used}` : ""}.${checked}</footer>` : ""}
 </main></body></html>`;
+}
+
+/** A table, model or test a step printed. */
+export const blockHtml = (b: Exclude<Block, { kind: "text" }>) => (b.kind === "stats" ? statsHtml(b.stats) : cells(b.table) + (b.table.rows.length < b.table.total ? `<p class="fine">The first ${b.table.rows.length} of ${b.table.total.toLocaleString("en-US")} rows.</p>` : ""));
+
+/** The article as one page: the same look as a report. */
+export function articleHtml(text: string, parts: Map<string, ArticlePart>, o: { title: string; colors: PlotTheme; image: (p: ArticlePart) => string }): string {
+  let fig = 0, tab = 0;
+  const body = pieces(text.replace(/^#\s+.+$/m, "")).map((p) => {
+    if ("md" in p) return `<div class="text">${response(p.md, null).html}</div>`;
+    const x = parts.get(p.ref)!, caption = `<figcaption><b>${x.file ? `Figure ${++fig}` : `Table ${++tab}`}.</b> ${esc(p.caption)}</figcaption>`;
+    return x.file ? `<figure><img src="${esc(o.image(x))}" alt="${esc(p.caption)}">${caption}</figure>` : `<figure class="t">${caption}${blockHtml(x.block!)}</figure>`;
+  }).join("\n");
+  return page(o.title, o.colors, false, `<h1>${esc(o.title)}</h1><p class="meta">${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</p>\n${body}`);
 }

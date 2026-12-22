@@ -8,7 +8,10 @@ import { nativeImage, safeStorage, shell } from "electron";
 import { Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
 import * as env from "./env.js";
 import { MAX_FACTS, tidy } from "../src/projectNotes.js";
-import type { Cover, Fact, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
+import type { Article as Shown, ArticleEdit, ArticlePart, Cover, Fact, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
+import { Article } from "./article.js";
+import { partsOf, pieces, titleIn } from "../src/article.js";
+import { articleTex, type PaperPart } from "./paper.js";
 import { checks } from "../src/modelChecks.js";
 
 const MAX_LIVE = 3;
@@ -40,10 +43,12 @@ export class Project {
   private live = new Map<string, Omit<Connection, keyof ConnConfig | "label"> & { status: Connection["status"] }>();
   private saveTimer: NodeJS.Timeout | null = null;
   active!: Session;
+  readonly article: Article;
 
   /** `startAt` is a thread id to open, or "new" to start a fresh thread. */
-  constructor(dir: string, private kernelsDir: string, private settings: () => Settings, private recent: () => Workspace["recent"], private send: (s: State) => void, private sendLive: (l: Live) => void, startAt?: string) {
+  constructor(dir: string, private kernelsDir: string, private settings: () => Settings, private recent: () => Workspace["recent"], private send: (s: State) => void, private sendLive: (l: Live) => void, sendArticle: (a: Shown, edit?: ArticleEdit) => void, startAt?: string) {
     this.dir = dir;
+    this.article = new Article(dir, (a, edit) => { if (!this.disposed) sendArticle(a, edit); });
     this.lathe = path.join(dir, ".lathe");
     mkdirSync(path.join(this.lathe, "threads"), { recursive: true });
     this.meta = this.load();
@@ -131,7 +136,7 @@ export class Project {
     const rt = env.runtime(this.dir, this.envConfig);
     const k = this.active?.state.kernels;
     const side = (lang: "r" | "python") => ({ path: lang === "r" ? rt.r : rt.python, version: k?.[lang].version ?? "", ok: k?.[lang].status !== "stopped", error: k?.[lang].problem ?? undefined });
-    return { threads, active: this.meta.active ?? "", connections: this.connections(), recent: this.recent(), saved: this.meta.saved, stars: this.meta.stars ?? [], facts: this.meta.facts ?? [],
+    return { threads, active: this.meta.active ?? "", connections: this.connections(), recent: this.recent(), saved: this.meta.saved, stars: this.meta.stars ?? [], article: this.article.exists, facts: this.meta.facts ?? [],
       env: { config: this.envConfig, job: this.job, python: side("python"), r: side("r") } };
   }
 
@@ -161,6 +166,7 @@ export class Project {
       runtime: () => env.runtime(this.dir, this.envConfig), envNote: () => this.envNote(), threads: () => this.meta.threads,
       onChange: (x) => this.changed(threadId, x),
       plotForAI, facts: () => this.meta.facts ?? [], learn: (text) => this.learn(text, "ai"),
+      article: { read: () => this.article.read(), write: (old, next, results) => this.writeArticle(old, next, "ai", { thread: threadId, results }) },
       onLive: (l) => { if (!this.disposed && threadId === this.meta.active) this.sendLive({ ...l, thread: threadId }); },
     });
     this.sessions.set(threadId, s);
@@ -187,6 +193,62 @@ export class Project {
   figures(): Figure[] {
     return this.meta.threads.flatMap((t) => this.read(t.id).order.flatMap((s) => s.plots.map((file, i) => ({ key: `${t.id}/${s.id}/${i}`, file, step: s.id, n: s.n, title: s.title, thread: t.id, from: t.title }))))
       .flatMap((f) => (existsSync(f.file) ? [{ f, at: statSync(f.file).mtimeMs }] : [])).sort((a, b) => b.at - a.at).map((x) => x.f);
+  }
+
+  /* ---------------- the article ---------------- */
+
+  saveArticle(text: string, base: string) {
+    const was = this.article.exists, r = this.article.save(text, base);
+    if (!was) this.push();
+    return r;
+  }
+
+  /** `at`: written by the AI in that thread, where ](step-3) means what step 3 made. */
+  writeArticle(old: string, next: string, by: ArticleEdit["by"], at?: { thread: string; results: Step[] }): { error?: string } {
+    const lost: string[] = [];
+    const text = !at ? next : next.replace(/\]\((step-(\d+)(?:-(\d+))?)\)/g, (all, name, n, k = "1") => {
+      const s = at.results.find((x) => x.n === Number(n)), part = s && partsOf(s)[Number(k) - 1];
+      if (!part) { lost.push(name); return all; }
+      return `](lathe:${at.thread}/${s.id}/${part.part})`;
+    });
+    if (lost.length) return { error: `No figure, table or model to show from ${lost.join(", ")}. Nothing was written.` };
+    const was = this.article.exists, r = this.article.change(old, text, by);
+    if (!was) this.push();
+    return r;
+  }
+
+  articleParts(): ArticlePart[] {
+    return [...this.meta.threads].sort((a, b) => b.updated - a.updated).flatMap((t) => this.read(t.id).order.filter((s) => s.kept && s.status === "done").reverse()
+      .flatMap((s) => partsOf(s).filter((p) => !p.file || existsSync(p.file)).map((p) => ({ ref: `${t.id}/${s.id}/${p.part}`, title: s.title, n: s.n, step: s.id, thread: t.id, from: t.title, file: p.file, dark: p.file ? isDark(p.file) : undefined, block: p.block }))));
+  }
+
+  /** Figures drawn for a dark screen, drawn again on white by running their thread's steps in a fresh session. */
+  async articlePrints(refs: string[], print: PlotTheme): Promise<Record<string, string>> {
+    const out: Record<string, string> = {}, dark = this.articleParts().filter((p) => p.file && p.dark && refs.includes(p.ref));
+    for (const thread of new Set(dark.map((p) => p.thread))) {
+      const wanted = dark.filter((p) => p.thread === thread), kept = this.read(thread).order.filter((s) => s.kept && s.status === "done");
+      const upTo = Math.max(...wanted.map((p) => kept.findIndex((s) => s.id === p.step)));
+      await this.active.redraw(kept.slice(0, upTo + 1), print, (drawn, failed) => {
+        for (const p of wanted) { if (!drawn[p.file!]) throw new Error(failed ?? "A figure wasn't drawn when its step was run again."); out[p.ref] = drawn[p.file!]; }
+      });
+    }
+    return out;
+  }
+
+  /** The article as LaTeX in a new folder, with its figures beside it. */
+  async articleTex(print: PlotTheme): Promise<string> {
+    const text = this.article.read(), title = titleIn(text) || path.basename(this.dir);
+    const refs = pieces(text).flatMap((p) => ("ref" in p ? [p.ref] : [])), all = this.articleParts(), drawn = await this.articlePrints(refs, print);
+    const file = this.active.exportPath(title, "tex", true), figures = path.join(path.dirname(file), "figures"), parts: Record<string, PaperPart> = {};
+    for (const ref of refs) {
+      const p = all.find((x) => x.ref === ref);
+      if (!p) throw new Error("A result in the article isn't in the project any more. Take it out or run its step again.");
+      if (!p.file) { parts[ref] = { block: p.block! }; continue; }
+      const name = `figure-${Object.values(parts).filter((x) => "file" in x).length + (parts[ref] ? 0 : 1)}.png`;
+      if (!parts[ref]) { mkdirSync(figures, { recursive: true }); copyFileSync(drawn[ref] ?? p.file, path.join(figures, name)); parts[ref] = { file: `figures/${name}` }; }
+    }
+    writeFileSync(file, articleTex(text, title, parts));
+    return file;
   }
 
   /** Keep something about the project for every thread. Nothing when it's empty, known already, or there is no room. */

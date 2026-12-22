@@ -76,7 +76,7 @@ export type Look = { name: string; text: string; at: number };
 export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
 /** A note's `made` is what Lathe itself wrote in it, such as a check's result: numbers from there count as traced. */
-export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "error"; text: string }; // learned: the AI noted a fact
+export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "wrote"; id: string } | { kind: "error"; text: string }; // learned: the AI noted a fact
 
 /** A message written while the AI was working. It goes next, in order. */
 export type Queued = { id: string; text: string };
@@ -138,6 +138,13 @@ export type Shelf = { name: string; dir: string; color: number; threads: number;
 /** Something lasting about a project that its files don't say, kept for every thread. */
 export type Fact = { id: string; text: string; by: "you" | "ai"; at: number };
 
+/** A change to the article: the text it replaced, empty when it was added at the end, and the text now there. */
+export type ArticleEdit = { id: string; by: "you" | "ai"; old: string; text: string };
+/** The project's article.md, and the AI's changes to it you haven't kept or undone yet. */
+export type Article = { dir: string; text: string; edits: ArticleEdit[] };
+/** A result an article can show. */
+export type ArticlePart = { ref: string; title: string; n: number; step: string; thread: string; from: string; file?: string; dark?: boolean; block?: Exclude<Block, { kind: "text" }> };
+
 /** One figure of the open project. `key` names it across reruns, which give the file a new name. */
 export type Figure = { key: string; file: string; step: string; n: number; title: string; thread: string; from: string };
 
@@ -183,6 +190,7 @@ export type Workspace = {
   connections: Connection[];
   saved: SavedTable[];
   facts: Fact[]; // what the analyst knows about the project
+  article: boolean; // whether there is an article.md
   stars: string[]; // keys of the figures you starred
   env: EnvState;
   recent: { name: string; dir: string; opened: number; threads?: number; color?: number }[]; // threads: how many, for projects that aren't open
@@ -284,6 +292,14 @@ export type Api = {
   overview(): Promise<ThreadSummary[]>;
   library(): Promise<Shelf[]>;
   figures(): Promise<Figure[]>;
+  article(): Promise<Article>;
+  onArticle(cb: (a: Article, edit?: ArticleEdit) => void): () => void; // changed from outside the page
+  saveArticle(dir: string, text: string, base: string): Promise<{ again?: boolean; copy?: string }>;
+  addToArticle(md: string): Promise<void>;
+  settleArticle(ids: string[]): Promise<void>;
+  articleParts(): Promise<ArticlePart[]>; // every result in the project, newest thread first
+  articlePrints(refs: string[], print: PlotTheme): Promise<Record<string, string>>; // figures drawn on a dark background, drawn again for print
+  articleTex(print: PlotTheme): Promise<string>;
   addFact(text: string): Promise<void>;
   editFact(id: string, text: string): Promise<void>;
   forgetFact(id: string): Promise<void>;
