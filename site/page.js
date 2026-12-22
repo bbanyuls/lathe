@@ -30,10 +30,3 @@ function show(button) {
 }
 for (const b of numbers) b.addEventListener("click", () => show(b));
 show(numbers[2]);
-
-const copy = document.getElementById("copy");
-copy.addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(document.getElementById("commands").textContent); copy.textContent = "Copied"; }
-  catch { getSelection().selectAllChildren(document.getElementById("commands")); copy.textContent = "Selected"; }
-  setTimeout(() => { copy.textContent = "Copy"; }, 1500);
-});

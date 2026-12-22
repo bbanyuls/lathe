@@ -43,7 +43,6 @@ blockquote button[aria-pressed=true]{background:var(--mark)}
 .source{border-left:1px solid var(--line);padding:clamp(22px,3vw,38px);min-width:0;min-height:330px}
 .where{font-size:15px;color:var(--soft);margin-bottom:16px}.where b{display:block;font-size:17px;font-weight:600;color:var(--ink)}
 pre{font:13.5px/1.75 var(--mono);overflow-x:auto;color:var(--soft)}
-code{font:inherit}
 pre mark{background:var(--mark);color:var(--ink);border-radius:4px;padding:2px 3px;margin:0 -3px}
 
 .keep figure{display:grid;grid-template-columns:2.1fr 1fr;gap:clamp(28px,4vw,56px);align-items:center;margin-top:44px}
@@ -56,12 +55,6 @@ pre mark{background:var(--mark);color:var(--ink);border-radius:4px;padding:2px 3
 .sides ul{list-style:none;padding:0;margin-top:12px}.sides li{padding:12px 0;border-top:1px solid var(--line)}
 .privacy>.small{max-width:68ch}
 
-.run{display:grid;grid-template-columns:1fr 1.1fr;gap:clamp(28px,5vw,72px);align-items:center}
-.code{position:relative;background:#211f2b;border-radius:12px;min-width:0}
-.code pre{color:#eeecf6;font-size:14.5px;line-height:1.9;padding:60px 26px 26px}
-.code button{position:absolute;right:12px;top:10px;font:inherit;font-size:14px;color:#d5d2e6;background:#ffffff14;border:0;border-radius:8px;min-width:78px;min-height:38px;cursor:pointer}
-.code button:hover{background:#ffffff26}.code :focus-visible{outline-color:#b1b4e0}
-
 .faq{display:grid;grid-template-columns:1fr 2.1fr;gap:24px 56px}
 details{border-top:1px solid var(--line)}details:last-child{border-bottom:1px solid var(--line)}
 summary{cursor:pointer;padding:17px 0;font-weight:560;list-style:none;display:flex;justify-content:space-between;gap:20px}
@@ -71,13 +64,13 @@ details p{padding-bottom:20px;color:var(--soft);max-width:62ch}
 footer{margin-top:clamp(80px,10vw,130px);padding-block:28px 44px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 32px;font-size:15px;color:var(--soft)}
 
 @media(max-width:860px){
-  .demo,.run,.sides,.faq,.keep figure,.keep .flip{grid-template-columns:minmax(0,1fr)}
+  .demo,.sides,.faq,.keep figure,.keep .flip{grid-template-columns:minmax(0,1fr)}
   .flip>a{order:0}.keep figure{gap:22px}.keep figure+figure{margin-top:56px}
   .source{border-left:0;border-top:1px solid var(--line);min-height:320px}
 }
 @media(max-width:640px){
   .wrap{width:calc(100% - 40px)}nav{gap:18px}nav a:first-child{display:none}
-  pre{font-size:12px}.code pre{font-size:13px;padding-inline:20px}
+  pre{font-size:12px}
   blockquote{font-size:17px;line-height:2}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}

@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Lathe: ask your data a question, and check the answer</title>
-<meta name="description" content="An open source desktop app for data analysis. Ask in plain words; Lathe works it out in R, SQL and Python on your computer, and shows where every number came from.">
+<meta name="description" content="A desktop app for data analysis. Ask in plain words; Lathe works it out in R, SQL and Python on your computer, and shows where every number came from.">
+<meta property="og:title" content="Lathe">
+<meta property="og:description" content="Ask your data a question. Check how it got the answer.">
+<meta property="og:image" content="https://lathe.bernardbanyuls.workers.dev/preview.png">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f4f1eb">
 <link rel="icon" href="lathe.png">
 <link rel="stylesheet" href="page.css">
@@ -15,15 +19,15 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="wrap">
   <a class="brand" href="#main"><img src="lathe.png" alt="" width="30" height="30">Lathe</a>
-  <nav aria-label="Main"><a href="#privacy">Privacy</a><a href="#run">Run it</a><a href="https://github.com/bbanyuls/lathe">GitHub</a></nav>
+  <nav aria-label="Main"><a href="#privacy">Privacy</a><a href="#trace">How it works</a><a href="#questions">Questions</a></nav>
 </header>
 
 <main id="main">
 <section class="hero wrap">
   <h1>Ask your data a question. Check how it got the answer.</h1>
   <p class="lead">Lathe is a desktop app for data analysis. Ask in plain words, and it works out the answer in R, SQL and Python on your computer. Every step stays there for you to open, change or run again.</p>
-  <p class="actions"><a class="button" href="https://github.com/bbanyuls/lathe">Get the source</a><a href="https://github.com/bbanyuls/lathe/blob/main/docs/guide.md">Read the guide</a></p>
-  <p class="small">Open source, MIT licence. For macOS and Windows. You bring your own Claude plan.</p>
+  <p class="actions"><a class="button" href="#trace">See how it works</a><a href="lathe-example.pdf">Open an example paper</a></p>
+  <p class="small">For macOS and Windows, with your own Claude plan. The code will be open source, and isn’t out yet.</p>
 </section>
 
 <figure class="shot wrap">
@@ -68,25 +72,17 @@
   <p class="small">Lathe spots risky steps by reading the code. That is a check, not a sandbox: code written to hide what it does could get past it.</p>
 </section>
 
-<section class="run wrap" id="run">
-  <div class="intro"><h2>Run it from source</h2><p>There is no installer yet. You need Node 22, Python 3, R, and <a href="https://claude.com/claude-code">Claude Code</a>, signed in. If something is missing, the first screen says what and how to get it.</p></div>
-  <div class="code"><button id="copy" type="button">Copy</button><pre tabindex="0"><code id="commands">git clone https://github.com/bbanyuls/lathe.git
-cd lathe/app
-npm install
-npm start</code></pre></div>
-</section>
-
-<section class="faq wrap">
+<section class="faq wrap" id="questions">
   <h2>Questions</h2>
   <div>
   <details><summary>Which AI does it use?</summary><p>Claude, through the Claude Code already on your computer. Lathe sells no tokens and adds no charge. It works with no other AI yet, and help with that is welcome.</p></details>
   <details><summary>Can I write the code myself?</summary><p>Yes. Write a step in SQL, R or Python from the + menu, or change one the AI wrote. A table made in one language can be used by name in the others.</p></details>
   <details><summary>Which data can I open?</summary><p>CSV, Parquet, Excel and JSON files, and DuckDB, SQLite, PostgreSQL and MySQL databases. Databases are opened read-only.</p></details>
   <details><summary>Can I open my R Markdown or Jupyter notebooks?</summary><p>Yes: .Rmd, .qmd, .ipynb and .md files open as a new thread. The file is only read, and nothing runs until you say so.</p></details>
-  <details><summary>How can I help?</summary><p>Try it on your own data and <a href="https://github.com/bbanyuls/lathe/issues">say what went wrong</a>. To change the code, start with the <a href="https://github.com/bbanyuls/lathe/blob/main/CONTRIBUTING.md">contributing guide</a>.</p></details>
+  <details><summary>When can I try it?</summary><p>There’s no download yet. The code will be shared on GitHub under the MIT licence, so anyone can run it, read it and change it. This page will link to it then.</p></details>
   </div>
 </section>
 </main>
-<footer class="wrap"><p>Lathe is made by Bernard Banyuls and shared under the <a href="https://github.com/bbanyuls/lathe/blob/main/LICENSE">MIT licence</a>.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006.</p></footer>
+<footer class="wrap"><p>Lathe is made by Bernard Banyuls.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006.</p></footer>
 </body>
 </html>

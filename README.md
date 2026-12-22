@@ -73,7 +73,7 @@ By default Lathe asks before it runs each step. You can also let it ask only whe
 | [`site/`](site) | The web page: plain HTML, CSS and JavaScript with no build step |
 | [`mockups/`](mockups) | The first design sketches |
 
-To see the web page, open `site/index.html` in a browser. To deploy it, upload the `site/` folder to any static host.
+To see the web page, open `site/index.html` in a browser. To deploy it, run `npx wrangler deploy` here with your own Cloudflare account, or upload the `site/` folder to any static host.
 
 ## Help out
 
