@@ -1219,3 +1219,14 @@ svg.down { transform: rotate(180deg); }
 /* Open on the right: a reminder of it here, not a second copy. */
 .inline-plot.beside img { max-height: 110px; opacity: .6; } .inline-plot em { font-style: normal; font-size: var(--t-sm); color: var(--text3); margin-left: 12px; }
 .see-models { margin: 2px 0 8px; font-size: var(--t-sm); color: var(--accent); }
+
+/* Plots in the sidebar */
+.item.fig { padding-right: 4px; } .fig-open { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; align-self: stretch; } .fig-open svg { flex: none; color: var(--text3); } .item.fig:hover { background: color-mix(in srgb, var(--raised2) 70%, transparent); color: var(--text); }
+.fig-star { flex: none; width: 22px; height: 22px; margin: -3px 0; display: grid; place-items: center; border-radius: 6px; color: var(--text3); opacity: 0; }
+.fig:hover .fig-star, .fig-star:focus-visible, .fig-star.on { opacity: 1; } .fig-star:hover { color: var(--text); } .fig-star.on { color: var(--amber); } .fig-star.on svg { fill: currentColor; }
+.fig-peek { position: fixed; z-index: 40; width: 380px; padding: 8px; border: 1px solid var(--line2); border-radius: 12px; background: var(--pop); box-shadow: var(--shadow); pointer-events: none; }
+.fig-peek img { display: block; width: 100%; max-height: 260px; object-fit: contain; border-radius: 6px; } .fig-peek div { padding: 8px 4px 2px; } .fig-peek b, .fig-peek small { display: block; } .fig-peek b { font-weight: 500; } .fig-peek small { color: var(--text3); font-size: var(--t-sm); }
+.m-t { padding: 5px 10px 4px; font-size: var(--t-xs); color: var(--text3); white-space: nowrap; } .m-i.pick { min-height: 30px; } .m-i.pick svg { margin-left: auto; color: var(--accent); }
+.sec-b .menu-anchor { display: inline-flex; } .sec-b .menu { right: -52px; min-width: 0; width: 190px; }
+.plot-sample { display: block; width: 100%; margin: 14px 0 12px; border: 1px solid var(--line2); border-radius: 10px; }
+.plot-colors button { display: flex; flex-direction: column; align-items: flex-start; } .plot-colors .chips { display: flex; width: 100%; gap: 3px; margin-bottom: 8px; } .plot-colors .chips i { flex: 1; max-width: 18px; height: 12px; border-radius: 3px; }

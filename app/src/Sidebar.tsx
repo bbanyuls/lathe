@@ -1,10 +1,12 @@
-import { Fragment, useEffect, useState } from "react";
-import type { Connection, Outline, State } from "./types";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { Connection, Figure, Outline, State } from "./types";
 import { Icon } from "./icons";
-import { Dot, ago, bytes, home, keys, lathe, num, toast, useLocal } from "./ui";
+import { Dot, Menu, ago, bytes, fileUrl, home, keys, lathe, num, toast, useLocal } from "./ui";
 
 export type SideActions = {
   openTable: (name: string) => void; openFile: (name: string) => void;
+  openFigure: (f: Figure) => void; figure?: string; // the step open on the right
   openDb: (conn: string, schema: string, table: string) => void;
   addDb: () => void;
   newProject: () => void;
@@ -13,18 +15,31 @@ export type SideActions = {
   home: boolean; showHome: (on: boolean) => void;
 };
 
+const PARTS = ["Tables", "Plots", "Data", "Environment"] as const;
+type PartName = (typeof PARTS)[number];
+
+/** Which parts of a project the sidebar lists. */
+function PartsMenu({ hidden, set }: { hidden: PartName[]; set: (h: PartName[]) => void }) {
+  return <Menu align="right" button={(show, on) => <button className="icon-b" title="Choose what the sidebar shows" aria-haspopup="menu" aria-expanded={on} onClick={show}><Icon.more /></button>}>{() => <>
+    <div className="m-t">Show in each project</div>
+    {PARTS.map((p) => { const on = !hidden.includes(p); return <button key={p} className="m-i pick" role="menuitemcheckbox" aria-checked={on} onClick={() => set(on ? [...hidden, p] : hidden.filter((x) => x !== p))}>{p}{on && <Icon.check />}</button>; })}
+  </>}</Menu>;
+}
+
 export function Sidebar({ s, a }: { s: State; a: SideActions }) {
+  const [hidden, setHidden] = useLocal<PartName[]>("lathe.side.hidden", []);
   return (
     <aside className="side">
       <div className="side-scroll">
         <div className="sec">
           <span className="sec-t">Projects</span>
           <span className="sec-b">
+            <PartsMenu hidden={hidden} set={setHidden} />
             <button className="icon-b" title={keys("Open a folder as a project  ⌘O")} onClick={() => lathe.openProject()}><Icon.folder /></button>
             <button className="icon-b" title={keys("New project  ⌘⇧N")} onClick={a.newProject}><Icon.plus /></button>
           </span>
         </div>
-        <Projects s={s} a={a} />
+        <Projects s={s} a={a} shows={(p) => !hidden.includes(p)} />
       </div>
     </aside>
   );
@@ -56,6 +71,37 @@ function Data({ s, a }: { s: State; a: SideActions }) {
     <Saved s={s} />
     {ws.connections.map((c) => <Database key={c.id} c={c} a={a} />)}
     <button className="item t-sub add" onClick={a.addDb}><Icon.plus /><span className="ell">Connect a database</span></button>
+  </Part>;
+}
+
+/** Every figure in the project by title, starred ones first. Resting on one shows it; a click opens it beside the thread that drew it. */
+function Plots({ s, a }: { s: State; a: SideActions }) {
+  const ws = s.workspace;
+  const [all, setAll] = useState(false);
+  const [list, setList] = useState<Figure[]>([]);
+  const [peek, setPeek] = useState<{ f: Figure; row: DOMRect } | null>(null);
+  const timer = useRef(0), last = useRef(0); // when a preview last closed: moving on to the next title shows it at once
+  const stamp = JSON.stringify([s.project.dir, ws.threads.map((t) => [t.id, t.title, t.steps]), Object.values(s.steps).map((x) => x.plots)]);
+  useEffect(() => { let on = true; void lathe.figures().then((l) => on && setList(l)); return () => { on = false; }; }, [stamp]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  if (!list.length) return null;
+  const starred = (f: Figure) => ws.stars.includes(f.key);
+  const order = [...list.filter(starred), ...list.filter((f) => !starred(f))];
+  const show = (f: Figure, el: HTMLElement) => {
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setPeek({ f, row: el.getBoundingClientRect() }), Date.now() - last.current < 300 ? 0 : 180);
+  };
+  const hide = () => { clearTimeout(timer.current); if (peek) last.current = Date.now(); setPeek(null); };
+  return <Part id={`plots.${s.project.dir}`} name="Plots">
+    {(all ? order : order.slice(0, 6)).map((f) => (
+      <div key={f.key} className={`item t-sub fig ${a.figure === f.step && f.thread === ws.active ? "on" : ""}`} onPointerEnter={(e) => e.pointerType === "mouse" && show(f, e.currentTarget)} onPointerLeave={hide}>
+        <button className="fig-open" onClick={() => { hide(); a.openFigure(f); }} onFocus={(e) => e.target.matches(":focus-visible") && show(f, e.currentTarget.parentElement!)} onBlur={hide} aria-label={`Open ${f.title}`}><Icon.plot /><span className="ell">{f.title}</span></button>
+        <button className={`fig-star ${starred(f) ? "on" : ""}`} aria-pressed={starred(f)} title={starred(f) ? "Remove the star" : "Star it, to keep it first"} aria-label={`Star ${f.title}`} onClick={() => void lathe.star(f.key, !starred(f))}><Icon.star /></button>
+      </div>))}
+    {order.length > 6 && <button className="item t-sub more" onClick={() => setAll(!all)}>{all ? "Show fewer" : `${order.length - 6} more`}</button>}
+    {peek && createPortal(<div className="fig-peek" style={{ left: peek.row.right + 12, top: Math.max(52, Math.min(peek.row.top - 60, innerHeight - 320)) }}>
+      <img src={fileUrl(peek.f.file)} alt="" /><div><b className="ell">{peek.f.title}</b><small className="ell">{peek.f.thread === ws.active ? "This thread" : peek.f.from} · step {peek.f.n}</small></div>
+    </div>, document.body)}
   </Part>;
 }
 
@@ -129,7 +175,7 @@ function Saved({ s }: { s: State }) {
 }
 
 /** Every project you have opened, in a fixed order, each with its own threads and data. Only the open project runs anything. */
-function Projects({ s, a }: { s: State; a: SideActions }) {
+function Projects({ s, a, shows }: { s: State; a: SideActions; shows: (p: PartName) => boolean }) {
   const ws = s.workspace;
   const [open, setOpen] = useLocal<Record<string, boolean>>("lathe.projects.open", {});
   const [outlines, setOutlines] = useState<Record<string, Outline>>({});
@@ -159,7 +205,7 @@ function Projects({ s, a }: { s: State; a: SideActions }) {
               <button className="row-x" title={`New thread in ${p.name}`} onClick={(e) => { e.stopPropagation(); setOpen({ ...open, [p.dir]: true }); void (here ? lathe.newThread() : lathe.openProject(p.dir, "new")); }}><Icon.plus /></button>
               {!here && <button className="row-x" title="Remove from this list (the folder stays)" onClick={(e) => { e.stopPropagation(); void lathe.forgetProject(p.dir); }}><Icon.x /></button>}
             </div>
-            {isOpen(p.dir) && (here ? <><Threads s={s} a={a} /><Data s={s} a={a} /><Environment s={s} a={a} /></> : <OtherProject dir={p.dir} has={outlines[p.dir]} />)}
+            {isOpen(p.dir) && (here ? <><Threads s={s} a={a} tables={shows("Tables")} />{shows("Plots") && <Plots s={s} a={a} />}{shows("Data") && <Data s={s} a={a} />}{shows("Environment") && <Environment s={s} a={a} />}</> : <OtherProject dir={p.dir} has={outlines[p.dir]} />)}
           </div>
         );
       })}
@@ -189,7 +235,7 @@ function OtherProject({ dir, has }: { dir: string; has?: Outline }) {
   );
 }
 
-function Threads({ s, a }: { s: State; a: SideActions }) {
+function Threads({ s, a, tables }: { s: State; a: SideActions; tables: boolean }) {
   const ws = s.workspace;
   const [editing, setEditing] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -210,7 +256,7 @@ function Threads({ s, a }: { s: State; a: SideActions }) {
           <span className="meta">{t.status === "waiting" ? "needs you" : ago(t.updated)}</span>
           <button className="row-x" title="Delete thread" onClick={(e) => { e.stopPropagation(); void lathe.deleteThread(t.id); }}><Icon.x /></button>
         </div>
-        {t.id === ws.active && <Tables s={s} a={a} />}
+        {tables && t.id === ws.active && <Tables s={s} a={a} />}
       </Fragment>)}
       {shown.length > 8 && <button className="item t-sub more" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `${shown.length - 8} more`}</button>}
     </>

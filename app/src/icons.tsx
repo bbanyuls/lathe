@@ -47,6 +47,7 @@ export const Icon = {
   shield: I(<path d="M8 2l5 2v4c0 3-2.2 5.2-5 6-2.8-.8-5-3-5-6V4z" />, 14),
   server: I(<><rect x="2.5" y="2.5" width="11" height="4.5" rx="1.2" /><rect x="2.5" y="9" width="11" height="4.5" rx="1.2" /><path d="M5 4.75h.01M5 11.25h.01" strokeWidth={2} /></>),
   dbfile: I(<><path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3" /><ellipse cx="8" cy="9" rx="2.2" ry=".9" /><path d="M5.8 9v2c0 .5 1 .9 2.2.9s2.2-.4 2.2-.9V9" /></>),
+  star: I(<path d="M8 2.3l1.7 3.6 3.9.5-2.9 2.7.8 3.9L8 11.1 4.5 13l.8-3.9L2.4 6.4l3.9-.5z" />, 13),
   keep: I(<><path d="M4 2.5h8v11l-4-2.8-4 2.8z" /></>, 13),
   lock: I(<><rect x="3.5" y="7" width="9" height="6.5" rx="1.5" /><path d="M5.5 7V5a2.5 2.5 0 015 0v2" /></>, 13),
   link: I(<><path d="M7 9a2.8 2.8 0 004 0l2-2a2.8 2.8 0 00-4-4l-.7.7" /><path d="M9 7a2.8 2.8 0 00-4 0l-2 2a2.8 2.8 0 004 4l.7-.7" /></>, 14),

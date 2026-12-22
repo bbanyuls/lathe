@@ -97,6 +97,8 @@ export type Settings = {
   density: "compact" | "cozy";
   codeFont: string;
   plotStyle: "theme" | "white";
+  plotColors: "lathe" | "safe" | "greys";
+  plotGrid: boolean;
 };
 
 /** Colours the R and Python plots use, so plots sit in the theme instead of on white paper. */
@@ -132,6 +134,9 @@ export type NewConnection = { name: string; kind: DbKind; path?: string; host?: 
 export type Cover = { file: string; dark: boolean };
 /** A project as a folder in the library: `color` is which of the folder colours it keeps. */
 export type Shelf = { name: string; dir: string; color: number; threads: number; data: string[]; cover?: Cover };
+
+/** One figure of the open project. `key` names it across reruns, which give the file a new name. */
+export type Figure = { key: string; file: string; step: string; n: number; title: string; thread: string; from: string };
 
 /** What a project that isn't open holds, read from disk. */
 export type Outline = { threads: ThreadMeta[]; data: { name: string; kind: "file" | "database"; size?: number }[] };
@@ -174,6 +179,7 @@ export type Workspace = {
   active: string;
   connections: Connection[];
   saved: SavedTable[];
+  stars: string[]; // keys of the figures you starred
   env: EnvState;
   recent: { name: string; dir: string; opened: number; threads?: number; color?: number }[]; // threads: how many, for projects that aren't open
 };
@@ -258,6 +264,8 @@ export type Api = {
   newThread(): Promise<void>;
   overview(): Promise<ThreadSummary[]>;
   library(): Promise<Shelf[]>;
+  figures(): Promise<Figure[]>;
+  star(key: string, on: boolean): Promise<void>;
   openThread(id: string): Promise<void>;
   renameThread(id: string, title: string): Promise<void>;
   deleteThread(id: string): Promise<void>;

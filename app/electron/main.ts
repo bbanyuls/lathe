@@ -14,7 +14,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const userFile = (name: string) => path.join(app.getPath("userData"), name);
 const DEFAULTS: Settings = {
   model: "claude-opus-5-5", ask: "always", shareRows: true, shareWholeTables: false,
-  appearance: "system", darkTheme: "graphite", lightTheme: "paper", accent: "theme", fontSize: 13, density: "cozy", codeFont: "sf", plotStyle: "theme",
+  appearance: "system", darkTheme: "graphite", lightTheme: "paper", accent: "theme", fontSize: 13, density: "cozy", codeFont: "sf", plotStyle: "theme", plotColors: "lathe", plotGrid: true,
 };
 const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?|txt)$/i;
 const DB_FILE = /\.(duckdb|db|sqlite3?|ddb)$/i;
@@ -182,6 +182,8 @@ handle("openProject", async (dir?: string, startAt?: string) => {
   if (dir === project?.dir) { if (startAt === "new") need().newThread(); else if (startAt) need().open(startAt); return; }
   if (canLeaveProject()) open(dir, startAt || undefined);
 });
+handle("figures", () => need().figures());
+handle("star", (key: string, on: boolean) => need().star(key, on));
 handle("projectOutline", (dir: string) => Project.outline(dir));
 handle("library", (): Shelf[] => recent.map(({ name, dir, color = 0 }) => {
   const { threads, data } = Project.outline(dir);

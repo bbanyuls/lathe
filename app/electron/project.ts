@@ -7,14 +7,14 @@ import path from "node:path";
 import { nativeImage, safeStorage, shell } from "electron";
 import { Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
 import * as env from "./env.js";
-import type { Cover, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
+import type { Cover, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
 import { checks } from "../src/modelChecks.js";
 
 const MAX_LIVE = 3;
 const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 type ConnConfig = { id: string; name: string; kind: DbKind; path?: string; host?: string; port?: string; database?: string; user?: string; secret?: string };
-type Meta = { version: 2; active?: string; threads: ThreadMeta[]; connections: ConnConfig[]; saved: SavedTable[]; env?: EnvConfig };
+type Meta = { version: 2; stars?: string[]; active?: string; threads: ThreadMeta[]; connections: ConnConfig[]; saved: SavedTable[]; env?: EnvConfig };
 
 
 /** A plot as the AI sees it: sharp enough to read, at a fraction of the size drawn for the screen. */
@@ -83,7 +83,7 @@ export class Project {
   private load(): Meta {
     try {
       const m = JSON.parse(readFileSync(this.metaFile, "utf8"));
-      return { version: 2, threads: m.threads ?? [], connections: m.connections ?? [], saved: m.saved ?? [], active: m.active, env: m.env };
+      return { version: 2, threads: m.threads ?? [], connections: m.connections ?? [], saved: m.saved ?? [], active: m.active, env: m.env, stars: m.stars };
     } catch { /* new project, or one from the first version of Lathe */ }
     const meta: Meta = { version: 2, threads: [], connections: [], saved: [] };
     const old = path.join(this.lathe, "thread.json"); // version 1 kept one thread per project
@@ -130,7 +130,7 @@ export class Project {
     const rt = env.runtime(this.dir, this.envConfig);
     const k = this.active?.state.kernels;
     const side = (lang: "r" | "python") => ({ path: lang === "r" ? rt.r : rt.python, version: k?.[lang].version ?? "", ok: k?.[lang].status !== "stopped", error: k?.[lang].problem ?? undefined });
-    return { threads, active: this.meta.active ?? "", connections: this.connections(), recent: this.recent(), saved: this.meta.saved,
+    return { threads, active: this.meta.active ?? "", connections: this.connections(), recent: this.recent(), saved: this.meta.saved, stars: this.meta.stars ?? [],
       env: { config: this.envConfig, job: this.job, python: side("python"), r: side("r") } };
   }
 
@@ -170,19 +170,35 @@ export class Project {
     return s;
   }
 
+  /** What a thread holds: from memory when it's open, from its saved file when not. */
+  private read(threadId: string): { items: Item[]; order: Step[]; paper?: Paper } {
+    let items: Item[] = [], steps: Record<string, Step> = {}, paper: Paper | undefined;
+    const live = this.sessions.get(threadId);
+    if (live) ({ items, steps, paper } = live.state);
+    else {
+      try { ({ items = [], steps = {}, paper } = JSON.parse(readFileSync(path.join(this.work(threadId), "thread.json"), "utf8"))); }
+      catch { /* never saved: a thread with nothing in it */ }
+    }
+    return { items, order: items.flatMap((i) => (i.kind === "step" && steps[i.id] ? [steps[i.id]] : [])), paper };
+  }
+
+  /** Every figure in the project, the newest first. */
+  figures(): Figure[] {
+    return this.meta.threads.flatMap((t) => this.read(t.id).order.flatMap((s) => s.plots.map((file, i) => ({ key: `${t.id}/${s.id}/${i}`, file, step: s.id, n: s.n, title: s.title, thread: t.id, from: t.title }))))
+      .flatMap((f) => (existsSync(f.file) ? [{ f, at: statSync(f.file).mtimeMs }] : [])).sort((a, b) => b.at - a.at).map((x) => x.f);
+  }
+
+  star(key: string, on: boolean) {
+    this.meta.stars = [...(this.meta.stars ?? []).filter((k) => k !== key), ...(on ? [key] : [])];
+    this.save(); this.push();
+  }
+
   /** Every thread at a glance, for the project's home page: from memory when it's open, from its saved file when not. */
   overview(): ThreadSummary[] {
     const HEADLINE = ["r2", "accuracy", "auc", "f1", "rmse", "mae", "adj_r2", "aic", "bic"];
     const out: ThreadSummary[] = [];
     for (const t of [...this.meta.threads].sort((a, b) => b.updated - a.updated)) {
-      let items: Item[] = [], steps: Record<string, Step> = {}, paper: Paper | undefined;
-      const live = this.sessions.get(t.id);
-      if (live) ({ items, steps } = live.state), (paper = live.state.paper);
-      else {
-        try { ({ items = [], steps = {}, paper } = JSON.parse(readFileSync(path.join(this.work(t.id), "thread.json"), "utf8"))); }
-        catch { /* never saved: a thread with nothing in it */ }
-      }
-      const order = items.flatMap((i) => (i.kind === "step" && steps[i.id] ? [steps[i.id]] : []));
+      const { items, order, paper } = this.read(t.id);
       if (!order.length && !t.titleSet && !items.length) continue;
       const said = items.filter((i): i is Extract<Item, { kind: "say" }> => i.kind === "say");
       const asked = items.find((i): i is Extract<Item, { kind: "you" }> => i.kind === "you");

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { State, StepLang } from "./types";
+import type { Figure, State, StepLang } from "./types";
 import { applyTheme, plotTheme } from "./theme";
 import { Icon } from "./icons";
 import { Dot, IS_MAC, Kbd, Toasts, revealInThread, fileUrl, keys, lathe, modKey, toast, useLocal } from "./ui";
@@ -84,6 +84,13 @@ export function App() {
   const panel = panels[threadKey] ?? CLOSED;
   const setPanel = (f: (p: PanelState) => PanelState) => setPanels((all) => ({ ...all, [threadKey]: f(all[threadKey] ?? CLOSED) }));
   const openPane = (pane: Pane) => { setHome(false); setPanel((p) => openIn(p, pane)); };
+  /** A figure opens beside the thread that drew it, going there first if need be. */
+  const openFigure = (f: Figure) => {
+    setHome(false);
+    const key = `${s!.project.dir}#${f.thread}`;
+    setPanels((all) => ({ ...all, [key]: openIn(all[key] ?? CLOSED, { kind: "step", id: f.step }) }));
+    if (f.thread !== s!.workspace.active) void lathe.openThread(f.thread);
+  };
   const openForm = (form: Form) => openPane({ kind: "report", form });
   const togglePanel = () => { if (panel.open && !homeOn) composer.current?.focus(); setHome(false); setPanel((p) => ({ ...p, open: homeOn || !p.open })); };
 
@@ -224,7 +231,7 @@ export function App() {
       <div className="body" style={{ gridTemplateColumns: cols }}>
         {side.show && (
           <div className="pane-wrap">
-            <Sidebar s={s} a={{ openTable, openFile: (name) => openPane({ kind: "table", view: { kind: "file", name } }), openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, home: homeOn, showHome: setHome }} />
+            <Sidebar s={s} a={{ openTable, openFigure, figure: resultsOn && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, openFile: (name) => openPane({ kind: "table", view: { kind: "file", name } }), openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, home: homeOn, showHome: setHome }} />
             <div className="handle r" onPointerDown={drag("side")} onDoubleClick={() => setSide({ ...side, w: 248 })} />
           </div>
         )}
