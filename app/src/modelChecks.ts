@@ -109,7 +109,7 @@ export function checks(m: Model): Check[] {
   const far = z.filter((v) => Math.abs(v) > 3).length;
   if (far > Math.max(1, 0.01 * z.length)) out.push({ ok: false, title: `${far} residuals beyond 3 SD`, detail: `About ${Math.max(1, Math.round(0.0027 * z.length))} would be expected by chance. Check those rows for errors or a group the model treats badly.` });
 
-  if (!out.length) out.push({ ok: true, title: "The residuals look fine", detail: `No trend, curve, unequal spread or skew ${where} (${pts.length} points).` });
+  if (!out.length) out.push({ ok: true, title: "The residuals look fine", detail: `No trend, curve, unequal spread or skew ${where} (${pts.length.toLocaleString("en-US")} points).` });
   return out;
 }
 

@@ -10,7 +10,7 @@ export function ProjectNotesView({ s }: { s: State }) {
   const add = () => { if (fresh.trim()) void lathe.addFact(fresh); setFresh(""); };
   return <div className="projectNotes">
     <section>
-      <h3>Notes for {s.project.name}</h3>
+      <header className="p-h"><h2>Project notes</h2></header>
       <p className="lead">Every thread in this project starts with these. Write what the files don’t say: what a column means, a unit, a rule you follow.</p>
       <form className="fact-new" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <input value={fresh} maxLength={MAX_FACT} placeholder="Income is net, yearly, in euros" aria-label="Something to know about this project" onChange={(e) => setFresh(e.target.value)} />

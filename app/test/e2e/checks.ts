@@ -83,7 +83,7 @@ await run("R", [
   "log_model('lm, robust', fit, robust = TRUE)", "log_model('lm, log', lm(log(abs(y) + 1) ~ x, u))",
 ].join("\n"));
 ok("R robust = TRUE clears it too, with a term R dropped", await spreadFine("lm, robust"));
-ok("only the terms R kept are drawn", (await w.locator(".coef").count()) === 4);
+ok("only the terms R kept are drawn, without the larger intercept", (await w.locator(".coef").count()) === 3 && /intercept not shown/.test(await w.locator(".md-fig figcaption").last().innerText()));
 await shot("3-robust");
 
 const chips = await w.locator(".next-asks button").allInnerTexts();

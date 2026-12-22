@@ -98,7 +98,7 @@ await shot("hist");
 await w.evaluate(() => (window as any).lathe.runCode("python", "import pandas as pd\npeople = pd.read_csv('people.csv')"));
 await w.waitForFunction(async () => !!(await (window as any).lathe.state()).tables.people, null, { timeout: 30000 });
 const t = await w.evaluate(async () => (window as any).lathe.chart('"people"'));
-ok("dates kept as text still make a line over time", t.spec.kind === "trend" && t.spec.x === "interviewed" && t.data.n === 6000 && t.data.unit !== "year");
+ok("dates kept as text still make a line over time", t.spec.kind === "trend" && t.spec.x === "interviewed" && t.spec.y === INCOME && t.data.n === 5880 && t.data.unit !== "year");
 const broken = await w.evaluate(async () => (window as any).lathe.chart('"people"', { kind: "hist", x: "gone" }, []));
 ok("a column that is gone gives a reason: " + broken.error, !!broken.error);
 

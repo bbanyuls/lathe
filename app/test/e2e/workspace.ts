@@ -35,7 +35,7 @@ try {
   await w.click('.t-head >> text="Chart"');
   await w.waitForSelector(".chart-summary");
   ok("database chart without importing", await tableNames() === beforeChart);
-  await w.click('.t-head >> text="Show rows"');
+  await w.click('.t-head >> text="Rows"');
   await w.click("text=Load into thread");
   await w.waitForSelector(".card.done >> text=Load countries", { timeout: 30000 });
   ok("loaded into thread as a table", (await w.locator(".side").innerText()).includes("countries"));

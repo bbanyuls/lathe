@@ -10,10 +10,11 @@ import { ChartPreview } from "./ChartPreview";
 import { ColumnsView } from "./Columns";
 import { ModelDetail } from "./ModelDetail";
 import { evidence, facts, proseOnly, trace } from "./trace";
-import { STARS, estimates, type Below } from "./estimates";
+import { STARS, estimates, termName, type Below } from "./estimates";
 import { checks, ranking } from "./modelChecks";
 import type { Form } from "./Panel";
 import { Icon } from "./icons";
+import { isNumber, isText, kindOf } from "./kinds";
 import { saveTable } from "./Sidebar";
 import { bytes, useLocal, Menu, saved, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, copyTable, toast, revealInThread } from "./ui";
 
@@ -110,12 +111,15 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk, dashboard }: { 
           </select>
           <Icon.down />
         </label>
-        <span className="dim t-meta">
+        {(t || dbt) && <span className="dim t-meta">
           {t && <>{t.cols} columns</>}
           {dbt && <>{dbt.rows != null ? `${num(dbt.rows)} rows × ` : ""}{dbt.columns.length} columns · {conn?.kind}, read-only</>}
-        </span>
+        </span>}
         {!t && data && "rows" in data && (
-          <button className="btn sm" onClick={() => setPreviewKey(chart ? "" : key)}>{chart ? "Show rows" : "Chart"}</button>
+          <div className="seg mini">
+            <button aria-pressed={!chart} className={chart ? "" : "on"} onClick={() => setPreviewKey("")}>Rows</button>
+            <button aria-pressed={chart} className={chart ? "on" : ""} onClick={() => setPreviewKey(key)}>Chart</button>
+          </div>
         )}
         {t && (
           <div className="seg mini">
@@ -132,13 +136,13 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk, dashboard }: { 
           <button className="m-i" title="Written to data/derived/ as Parquet, so every thread in the project can use it" onClick={() => { close(); void saveTable(t.name); }}>{s.workspace.saved.some((x) => x.name === t.name && x.thread === s.workspace.active) ? "Save to project again" : "Save to project"}</button>
         </>}</Menu>}
         {v.kind === "file" && <>
-          <button className="btn sm" onClick={() => onSql(`select *\nfrom ${qname}\nlimit 100`)}>Query in SQL</button>
-          <button className="btn sm pri" onClick={() => { const code = `select * from ${qname}`; onLoad(code, freeName(s, tableName(v.name), code), `Load ${v.name.split("/").pop()}`); }}>Load into thread</button>
+          <button className="btn sm" onClick={() => onSql(`select *\nfrom ${qname}\nlimit 100`)} title="Start a query on it in SQL">Query</button>
+          <button className="btn sm" title="Keep it as a table this thread can use" onClick={() => { const code = `select * from ${qname}`; onLoad(code, freeName(s, tableName(v.name), code), `Load ${v.name.split("/").pop()}`); }}>Load into thread</button>
         </>}
         {v.kind === "db" && conn && (
           <>
-            <button className="btn sm" onClick={() => onSql(`select *\nfrom ${qname}\nlimit 100`)}>Query in SQL</button>
-            <button className="btn sm pri" onClick={() => { const code = `select * from ${qname}`; onLoad(code, freeName(s, v.table.replace(/[^A-Za-z0-9_]/g, "_"), code), `Load ${v.table} from ${conn.name}`); }}>Load into thread</button>
+            <button className="btn sm" onClick={() => onSql(`select *\nfrom ${qname}\nlimit 100`)} title="Start a query on it in SQL">Query</button>
+            <button className="btn sm" title="Keep it as a table this thread can use" onClick={() => { const code = `select * from ${qname}`; onLoad(code, freeName(s, v.table.replace(/[^A-Za-z0-9_]/g, "_"), code), `Load ${v.table} from ${conn.name}`); }}>Load into thread</button>
           </>
         )}
       </div>
@@ -167,8 +171,6 @@ const CALCS: { id: string; label: string; n?: boolean; sql: (c: string) => strin
   { id: "range", label: "Range", n: true, sql: (c) => `min(${c}) || ' to ' || max(${c})` }, { id: "mode", label: "Most common", sql: (c) => `mode(${c})` },
   { id: "distinct", label: "Different values", sql: (c) => `count(distinct ${c})` }, { id: "missing", label: "Missing", sql: (c) => `count(*) - count(${c})` },
 ];
-const isNumber = (type = "") => /^(u?int\d*|float\d*|double|numeric|integer|u?(big|small|tiny|huge)int|decimal|real)\b/i.test(type);
-const isText = (type = "") => /^(varchar|str|object|character|factor|category|text|enum|char)/i.test(type);
 const usual = (name: string, number: boolean) => (!number || /(^|[^a-z])(id|code|zip)$/i.test(name) ? "distinct" : /(^|[^a-z])year$/i.test(name) ? "range" : "avg");
 
 const said = (v: string) => (/^-?[\d.e+-]+ to -?[\d.e+-]+$/i.test(v) ? v.split(" to ") : [v]).map((x) => readable([""], [[x]]).text(x, 0) ?? "–").join(" to ");
@@ -267,7 +269,7 @@ export function DataGrid({ grid, total, source, ask, keep }: { grid: Rows; total
             {grid.header.map((h, j) => (
               <th key={j} className={numeric[j] ? "n" : ""} aria-sort={sort?.col === j ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
                 <button onClick={() => setSort(sort?.col === j ? (sort.dir === 1 ? { col: j, dir: -1 } : null) : { col: j, dir: 1 })}>
-                  <span>{h}{sort?.col === j && <i className="arr">{sort.dir === 1 ? "↑" : "↓"}</i>}</span><small>{grid.types?.[j] ?? ""}</small>
+                  <span>{h}{sort?.col === j && <i className="arr">{sort.dir === 1 ? "↑" : "↓"}</i>}</span><small title={grid.types?.[j]}>{kindOf(grid.types?.[j])}</small>
                 </button>
               </th>
             ))}
@@ -439,7 +441,7 @@ function EstimatesTable({ e, below, sel, pick }: { e: NonNullable<ReturnType<typ
     <table className="et">
       <thead><tr><th />{e.models.map((m, i) => <th key={i} className={on(m)}><button onClick={() => pick(m)} aria-pressed={m === sel} title={`${m.name}\n${m.params.formula ?? ""}`}>{m.name}{e.outcomes && <small>{m.target}</small>}</button></th>)}</tr></thead>
       <tbody>
-        {e.rows.map((r) => <tr key={r.term}><td title={r.term}>{r.term}</td>{r.cells.map((c, i) => <td key={i} className={on(e.models[i])}>{c && <><span>{c.est}<sup>{c.stars}</sup></span><small>{se ? `(${c.se})` : `[${c.ci}]`}</small></>}</td>)}</tr>)}
+        {e.rows.map((r) => <tr key={r.term}><td title={r.term}>{termName(r.term)}</td>{r.cells.map((c, i) => <td key={i} className={on(e.models[i])}>{c && <><span>{c.est}<sup>{c.stars}</sup></span><small>{se ? `(${c.se})` : `[${c.ci}]`}</small></>}</td>)}</tr>)}
       </tbody>
       <tfoot>{e.foot.map((f) => <tr key={f.key}><td>{FOOT[f.key]}</td>{f.cells.map((c, i) => <td key={i} className={on(e.models[i])}>{c}</td>)}</tr>)}</tfoot>
     </table>
@@ -468,7 +470,7 @@ export function ModelsView({ s, onAsk, start }: { start: number | null; s: State
       </div>
       {tab !== "fit" ? <EstimatesTable e={est!} below={tab} sel={models[sel]} pick={(m) => setPick(models.indexOf(m as typeof models[number]))} /> : <>
       <p className="models-lead">{models.length} {models.length === 1 ? "model" : "models"}{models[0].target && models.every((m) => m.target === models[0].target) && <> predicting <code>{models[0].target}</code></>}{models.every((m) => m.resid?.test) ? ", measured on held-out data" : models.every((m) => m.resid && !m.resid.test) ? ", measured on the data they were fit to" : ""}. Pick one to check it.{why && <> The best values aren’t marked because {why}.</>}</p>
-      <table className="mt">
+      <div className="mt-w"><table className="mt">
         <thead><tr><th>Model</th>{keys.map((k) => <th key={k} className="num">{LABEL[k] ?? k}</th>)}<th className="num">n</th></tr></thead>
         <tbody>
           {models.map((m, i) => (
@@ -479,7 +481,7 @@ export function ModelsView({ s, onAsk, start }: { start: number | null; s: State
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       </>}
       <ModelDetail key={sel} s={s} m={models[sel]} onAsk={onAsk} onStep={() => revealInThread(`step-${models[sel].step}`)} />
     </div>

@@ -4,6 +4,7 @@ import { readable } from "./cells";
 import { coefRows, factTexts } from "./stats";
 import { InstallMissing, missingPackage } from "./Environment";
 import { TableActions } from "./Share";
+import { termName } from "./estimates";
 import { lathe, num } from "./ui";
 
 /** What a step printed, in order: text as text, tables as tables, and models and tests as results. `raws`: numbers to point at, in the printed text. */
@@ -28,7 +29,7 @@ function Result({ stats, text, add }: { stats: Stats; text: string; add?: () => 
     {raw ? <pre className="out all">{tidy(text)}</pre> : <>
       {table && <div className="rt-s"><table className="rt-t">
         <thead><tr>{table.header.map((h, j) => <th key={h} className={j ? "num" : ""}>{h}</th>)}</tr></thead>
-        <tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={j ? "num" : "term"}>{c}</td>)}</tr>)}</tbody>
+        <tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={j ? "num" : "term"} title={j ? undefined : c}>{j ? c : termName(c)}</td>)}</tr>)}</tbody>
       </table></div>}
       <dl>{factTexts(stats).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {stats.note && <p>{stats.note}.</p>}
@@ -44,7 +45,7 @@ function Table({ view, title, made, open, add }: { view: View; title: string; ma
   return <div className="rt-w">
     <div className="rt-s"><table className="rt-t">
       <thead><tr>{header.map((h, j) => <th key={j} className={numeric[j] ? "num" : ""}>{h}</th>)}</tr></thead>
-      <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => { const t = text(c, j, r); return <td key={j} className={numeric[j] ? "num" : ""} title={t !== null && t !== c && t.replace(/,/g, "") !== c ? c : undefined}>{t ?? <span className="na">{c ? "NA" : "–"}</span>}</td>; })}</tr>)}</tbody>
+      <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => { const t = !numeric[j] && /^C\(.+\[/.test(c) ? termName(c) : text(c, j, r); return <td key={j} className={numeric[j] ? "num" : ""} title={t !== null && t !== c && t.replace(/,/g, "") !== c ? c : undefined}>{t ?? <span className="na">{c ? "NA" : "–"}</span>}</td>; })}</tr>)}</tbody>
     </table></div>
     <div className="rt-f">{less && <span>{less}{open && <button onClick={open}>See all</button>}</span>}
       <TableActions add={add} get={() => ({ title: made ?? title, header, rows, numeric, shown: rows.map((r) => r.map((c, j) => text(c, j, r) ?? "–")), whole: made ? { name: made, rows: total } : undefined })} /></div>

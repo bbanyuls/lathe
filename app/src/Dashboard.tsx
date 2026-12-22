@@ -51,7 +51,7 @@ export function Dashboard({ s, open, ask }: { s: State; open: (v: View) => void;
     <p>Open a file or a table, choose <b>Chart</b>, then <b>Pin to dashboard</b>. Or let the AI choose:</p>
     <button className="btn sm pri" onClick={() => ask("Make a dashboard of the most useful charts in this project's data.")}>Ask for a dashboard</button></div>;
   return <div className="board">
-    <header><h2>Dashboard</h2><span className="grow" /><button className="icon-btn" title="Read the data again" onClick={() => setFresh((n) => n + 1)}><Icon.refresh /></button></header>
+    <header className="p-h"><h2>Dashboard</h2><span className="grow" /><button className="icon-btn" title="Read the data again" onClick={() => setFresh((n) => n + 1)}><Icon.refresh /></button></header>
     {filters.length > 0 && <div className="board-by" role="group" aria-label="Filters">
       {filters.map(([name, x]) => <label key={name} className={picked[name] ? "on" : ""}><span>{name}</span><select aria-label={name} value={picked[name] ?? ""} onChange={(e) => pick({ ...picked, [name]: e.target.value })}><option value="">All</option>{[...x.values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((v) => <option key={v}>{v}</option>)}</select></label>)}
       {active.length > 0 && <button className="btn sm ghost" onClick={() => pick({})}>Clear</button>}

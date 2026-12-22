@@ -2,16 +2,21 @@
 // values, the distribution of each number or date, and the most common values of each category.
 import { useEffect, useState } from "react";
 import type { ColumnProfile, Profile } from "./types";
+import { kindOf } from "./kinds";
 import { lathe, num } from "./ui";
 
-const fmt = (v: number | string | undefined | null) => {
+/** thousands: the column goes past 10,000, so its 6,113 is written like its 39,403. A year never is. */
+const fmt = (v: number | string | undefined | null, thousands = false) => {
   if (v == null) return "–";
   if (typeof v === "string") return v.replace(/ 00:00:00$/, "");
   const a = Math.abs(v);
   if (a !== 0 && (a < 0.001 || a >= 1e6)) return v.toExponential(2);
-  if (a >= 10000) return num(Math.round(v));
+  if (a >= 10000 || (thousands && a >= 1000)) return num(Math.round(v));
   return Number.isInteger(v) ? String(v) : Number(v.toPrecision(4)).toString();
 };
+
+const large = (c: ColumnProfile) => typeof c.max === "number" && c.max >= 10000;
+const isYear = (c: ColumnProfile) => /(^|[^a-z])year$/i.test(c.name);
 
 /** Equal-width bins from min to max. Each bar has a hover label with its range and count. */
 function Histogram({ c }: { c: ColumnProfile }) {
@@ -35,7 +40,7 @@ function Histogram({ c }: { c: ColumnProfile }) {
         })}
         <line x1={0} x2={w} y1={ht - 0.5} y2={ht - 0.5} className="base" />
       </svg>
-      <div className="hist-ax"><span>{fmt(c.min)}</span><span>{fmt(c.max)}</span></div>
+      <div className="hist-ax"><span>{fmt(c.min, large(c))}</span><span>{fmt(c.max, large(c))}</span></div>
     </div>
   );
 }
@@ -73,7 +78,7 @@ export function ColumnsView({ name, version, onAsk }: { name: string; version?: 
         return (
           <div className="col-p" key={c.name}>
             <div className="col-h">
-              <code>{c.name}</code><span className="dim">{c.type}</span>
+              <code>{c.name}</code><span className="dim" title={c.type}>{kindOf(c.type)}</span>
               <span className="grow" />
               <button className="link-b ask-c" onClick={() => onAsk(`Look at ${c.name} in ${name}: its distribution, outliers and missing values. What should I do with it before modelling?`)}>Ask</button>
             </div>
@@ -84,9 +89,10 @@ export function ColumnsView({ name, version, onAsk }: { name: string; version?: 
                 ? <p className="uniq">{num(c.distinct!)} values, each {num(c.top![0][1])} times: a balanced panel.</p>
                 : c.kind === "cat" ? <Top c={c} rows={p.rows} /> : <Histogram c={c} />}
               <dl className="col-s">
-                {c.kind === "num" && <>
-                  <dt>mean</dt><dd>{fmt(c.mean)}{c.sd != null && <span className="dim"> ± {fmt(c.sd)}</span>}</dd>
-                  <dt>median</dt><dd>{fmt(c.median)} <span className="dim">[{fmt(c.q1)}, {fmt(c.q3)}]</span></dd>
+                {c.kind === "num" && isYear(c) && <><dt>from</dt><dd>{fmt(c.min)} to {fmt(c.max)}</dd></>}
+                {c.kind === "num" && !isYear(c) && <>
+                  <dt>mean</dt><dd>{fmt(c.mean, large(c))}{c.sd != null && <span className="dim"> ± {fmt(c.sd, large(c))}</span>}</dd>
+                  <dt>median</dt><dd>{fmt(c.median, large(c))} <span className="dim">[{fmt(c.q1, large(c))}, {fmt(c.q3, large(c))}]</span></dd>
                 </>}
                 <dt>distinct</dt><dd>{c.distinct != null ? num(c.distinct) : "–"}</dd>
                 <dt>missing</dt><dd className={miss > 0 ? "warn" : ""}>{c.missing ? `${num(c.missing)} (${(100 * miss).toFixed(miss < 0.01 ? 1 : 0)}%)` : "none"}</dd>

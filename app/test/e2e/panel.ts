@@ -28,7 +28,8 @@ await shot("1-closed");
 
 await w.locator(".figure-image").first().click();
 await w.waitForSelector(".step-pane .plot-frame img");
-ok("a figure opens with its code", (await w.locator(".ed textarea").inputValue()).startsWith("# Growth against starting income") && await w.locator(".tab").count() === 1);
+ok("a figure opens on its own, with its code folded", await w.locator(".step-pane .ed").count() === 0); await w.click('.step-pane >> text="Show code"');
+ok("one click shows the code", (await w.locator(".ed textarea").inputValue()).startsWith("# Growth against starting income") && await w.locator(".tab").count() === 1);
 ok("and isn't there twice: the one in the thread steps back", await w.locator(".inline-plot.beside").count() === 1 && await w.locator(".inline-plot.beside img").evaluate((e: Element) => e.getBoundingClientRect().height <= 111));
 const before = (await steps())[2].plots[0];
 await w.locator(".ed textarea").fill((await w.locator(".ed textarea").inputValue()).replace("palette()[2]", "palette()[4]").replace("pch = 19", "pch = 17"));

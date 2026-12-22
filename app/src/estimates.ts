@@ -10,6 +10,9 @@ export const STARS = "* p < 0.05, ** p < 0.01, *** p < 0.001";
 
 const stars = (p: number | null | undefined) => (p == null ? "" : p < 0.001 ? "***" : p < 0.01 ? "**" : p < 0.05 ? "*" : "");
 
+/** A term as a person says it: C(region)[T.Madrid] is "region: Madrid". */
+export const termName = (t: string) => isIntercept(t) ? "Intercept" : t.replace(/C\(\s*([^,()]+?)\s*(?:,(?:[^()]|\([^()]*\))*)?\)/g, "$1").replace(/\[(?:T\.)?([^\]]*)\]/g, ": $1");
+
 export function estimates(all: Model[]): Estimates | null {
   const models = all.filter((m) => m.coefs?.some((c) => c.est != null));
   if (!models.length) return null;
