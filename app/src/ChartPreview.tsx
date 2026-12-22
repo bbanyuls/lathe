@@ -128,7 +128,7 @@ function Drawing({ s, d, title, years }: { s: ChartSpec; d: ChartData; title: st
     setAt(best < 0 ? null : best);
   };
   const m = at == null ? null : marks[at];
-  return <div ref={box}>
+  return <div ref={box} className="chart-box">
     <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="slider" tabIndex={0} aria-label={title} aria-valuemin={1} aria-valuemax={marks.length} aria-valuenow={(at ?? 0) + 1} aria-valuetext={marks[at ?? 0]?.say}
       onPointerMove={near} onPointerLeave={(e) => { if (document.activeElement !== e.currentTarget) setAt(null); }} onFocus={(e) => e.target.matches(":focus-visible") && setAt((i) => i ?? 0)} onBlur={() => setAt(null)} onKeyDown={go}>
       {xs.map((t) => <g key={`x${t.at}`}>{s.kind !== "trend" && s.kind !== "hist" && <path className="grid" d={`M${px(t.at)} ${T}V${H - B}`} />}<text x={px(t.at)} y={H - B + 18} textAnchor="middle">{t.text}</text></g>)}
@@ -147,7 +147,10 @@ function Drawing({ s, d, title, years }: { s: ChartSpec; d: ChartData; title: st
       </g>)}
       {s.kind === "groups" || <path className="axis" d={`M${L} ${H - B}H${W - R}`} />}
     </svg>
-    <div className="chart-detail">{m ? m.say : (s.agg ?? "avg") === "avg" && (d.groups?.some((g) => g.lo != null) || d.line?.some((g) => g.lo != null)) ? `${s.kind === "trend" ? "The band is" : "Lines are"} the 95% interval of each average` : "Point at it, or use the arrow keys, to read values"}</div>
+    {m && <div className="chart-card" aria-hidden style={{ top: 14 + Math.max(0, Math.min(m.y - 30, H - 100)), ...(m.x > W / 2 ? { right: `calc(100% - ${m.x - 14}px)` } : { left: m.x + 14 }) }}>
+      <b>{m.big}</b><span>{m.of}</span>{m.more.map(([k, v]) => <div key={k}><small>{k}</small><i>{v}</i></div>)}
+    </div>}
+    <div className="chart-detail">{ (s.agg ?? "avg") === "avg" && (d.groups?.some((g) => g.lo != null) || d.line?.some((g) => g.lo != null)) ? `${s.kind === "trend" ? "The band is" : "Lines are"} the 95% interval of each average` : "Point at it, or use the arrow keys, to read values"}</div>
   </div>;
 }
 
@@ -160,7 +163,7 @@ function bands(line: NonNullable<ChartData["line"]>) {
 
 type Tick = { at: number; text: string };
 function layout(s: ChartSpec, d: ChartData, years: string[], W: number) {
-  const val = (c: string, v: number) => `${c} ${years.includes(c) ? v : fmt(v)}`;
+  const val = (c: string, v: number, of = c) => `${c} ${years.includes(of) ? v : fmt(v)}`.trim();
   const groups = d.groups, T = 10, R = 18, B = 28, H = groups ? 48 + 30 * groups.length : Math.round(Math.min(320, W * .62));
   const L = groups ? Math.min(150, W * .42, 26 + 6.6 * Math.max(...groups.map((g) => Math.min(20, g.name.length)))) : 58;
   const around = (v: number[]) => { let lo = Math.min(...v), hi = Math.max(...v); if (lo === hi) { const p = Math.abs(lo) * .1 || 1; lo -= p; hi += p; } return [lo, hi]; };
@@ -179,23 +182,24 @@ function layout(s: ChartSpec, d: ChartData, years: string[], W: number) {
   };
   const place = (k: { lo: number; hi: number; log: boolean }, a: number, b: number) => (v: number) => k.log ? a + (b - a) * Math.log(v / k.lo) / Math.log(k.hi / k.lo) : a + (b - a) * (v - k.lo) / (k.hi - k.lo);
   const ends = (l: { value: number; lo: number | null; hi: number | null }[]) => l.flatMap((p) => [p.value, p.lo ?? p.value, p.hi ?? p.value]);
+  const more = (p: { n: number; lo: number | null; hi: number | null }): [string, string][] => [["Rows", num(p.n)], ...(p.lo != null ? [["95% interval", `${fmt(p.lo)} to ${fmt(p.hi!)}`] as [string, string]] : [])];
   const interval = (p: { lo: number | null; hi: number | null }) => (p.lo != null ? ` · 95% interval ${fmt(p.lo)} to ${fmt(p.hi!)}` : "");
   if (groups) {
     const x = scale(ends(groups), false, s.agg === "sum"), px = place(x, L, W - R), py = (i: number) => T + 15 + i * 30;
-    return { W, H, L, R, T, B, xs: x.ticks, ys: [] as Tick[], px, py, marks: groups.map((g, i) => ({ x: px(g.value), y: py(i), say: `${g.name} · ${fmt(g.value)} from ${rowsOf(g.n)}${interval(g)}` })) };
+    return { W, H, L, R, T, B, xs: x.ticks, ys: [] as Tick[], px, py, marks: groups.map((g, i) => ({ x: px(g.value), y: py(i), big: fmt(g.value), of: g.name, more: more(g), say: `${g.name} · ${fmt(g.value)} from ${rowsOf(g.n)}${interval(g)}` })) };
   }
   if (s.kind === "hist") {
     const end = d.start! + d.bins!.length * d.width!, x = { lo: d.start!, hi: end, log: false }, y = scale([0, ...d.bins!], false, true), px = place(x, L, W - R), py = place(y, H - B, T);
     return { W, H, L, R, T, B, xs: ticks(d.start!, end, 5).filter((t) => t >= d.start! && t <= end).map((at) => ({ at, text: short(at) })), ys: y.ticks, px, py,
-      marks: d.bins!.map((n, i) => { const a = d.start! + i * d.width!; return { x: px(a + d.width! / 2), y: py(n), say: `${d.width === 1 && a % 1 ? fmt(a + .5) : `${fmt(a)} to ${fmt(a + d.width!)}`} · ${rowsOf(n)}` }; }) };
+      marks: d.bins!.map((n, i) => { const a = d.start! + i * d.width!, of = d.width === 1 && a % 1 ? fmt(a + .5) : `${fmt(a)} to ${fmt(a + d.width!)}`; return { x: px(a + d.width! / 2), y: py(n), big: rowsOf(n), of, more: [["Share", `${(100 * n / d.n).toFixed(1)}%`]] as [string, string][], say: `${of} · ${rowsOf(n)}` }; }) };
   }
   if (s.kind === "trend") {
     const l = d.line!, [lo, hi] = around(l.map((p) => p.at)), x = { lo, hi, log: false }, y = scale(ends(l), false, s.agg === "sum"), px = place(x, L, W - R - 6), py = place(y, H - B, T);
     const yearly = d.unit === "year", every = Math.max(1, Math.ceil(l.length / Math.max(2, Math.floor(W / 95)))), long = hi - lo > 200 * 86400;
     const day = (name: string) => new Date(name.slice(0, 10) + "T00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", month: "short", ...(long ? { year: "numeric" } : { day: "numeric" }) });
     const xs = l[0].at === +l[0].name ? ticks(lo, hi, 5).filter((t) => t % 1 === 0).map((at) => ({ at, text: String(at) })) : l.filter((_, i) => i % every === 0).map((p) => ({ at: p.at, text: yearly ? p.name.slice(0, 4) : day(p.name) }));
-    return { W, H, L, R, T, B, xs, ys: y.ticks, px, py, marks: l.map((p) => ({ x: px(p.at), y: py(p.value), say: `${yearly ? p.name.slice(0, 4) : p.name} · ${fmt(p.value)} from ${rowsOf(p.n)}${interval(p)}` })) };
+    return { W, H, L, R, T, B, xs, ys: y.ticks, px, py, marks: l.map((p) => ({ x: px(p.at), y: py(p.value), big: fmt(p.value), of: yearly ? p.name.slice(0, 4) : p.name, more: more(p), say: `${yearly ? p.name.slice(0, 4) : p.name} · ${fmt(p.value)} from ${rowsOf(p.n)}${interval(p)}` })) };
   }
   const pts = d.points!, x = scale(pts.map((p) => p[0]), s.logX), y = scale(pts.map((p) => p[1]), s.logY), px = place(x, L, W - R), py = place(y, H - B, T);
-  return { W, H, L, R, T, B, xs: x.ticks, ys: y.ticks, px, py, marks: pts.map((p) => ({ x: px(p[0]), y: py(p[1]), say: `${p[2] ? `${p[2]} · ` : ""}${val(s.x, p[0])} · ${val(s.y!, p[1])} · row ${num(p[3])}` })) };
+  return { W, H, L, R, T, B, xs: x.ticks, ys: y.ticks, px, py, marks: pts.map((p) => ({ x: px(p[0]), y: py(p[1]), big: p[2] ? String(p[2]) : `Row ${num(p[3])}`, of: p[2] ? `Row ${num(p[3])}` : "", more: [[s.y!, val("", p[1], s.y!)], [s.x, val("", p[0], s.x)]] as [string, string][], say: `${p[2] ? `${p[2]} · ` : ""}${val(s.x, p[0])} · ${val(s.y!, p[1])} · row ${num(p[3])}` })) };
 }

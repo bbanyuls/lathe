@@ -376,12 +376,13 @@ export class Session {
     await this.runStep(step);
   }
 
+  private tries = 0; // two tries can start in the same millisecond, and answers find their way back by this number
   private tried: Partial<Record<StepLang, string[]>> = {}; // figures from the last try in each language, deleted by the next
   /** Run code on this thread's tables without keeping anything: no step, and the kernel puts its state back. */
   async tryCode(lang: StepLang, code: string): Promise<Trial> {
     const k = kernelFor(lang);
     await this.shareTables(k, code);
-    const r = await this.kernels[k].run(`try-${Date.now().toString(36)}`, code, { lang, trial: true });
+    const r = await this.kernels[k].run(`try-${++this.tries}-${Date.now().toString(36)}`, code, { lang, trial: true });
     for (const p of this.tried[lang] ?? []) rmSync(p, { force: true });
     this.tried[lang] = r.plots ?? [];
     // The last table can be sorted and filtered, so it comes whole and apart from the rest.

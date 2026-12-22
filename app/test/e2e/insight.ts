@@ -65,7 +65,7 @@ ok("scatter previews all countries", await w.locator(".chart-preview circle").co
 ok("correlation agrees with the growth data", (await w.innerText(".chart-summary")).includes("r = −0.17 (95% interval"));
 const plot = w.locator(".chart-preview svg");
 await plot.focus(); await plot.press("ArrowRight");
-const country = (await w.locator(".chart-detail").innerText()).split(" · ")[0];
+const country = (await w.locator(".chart-card b").innerText());
 ok("inspect a country by keyboard", country === (await w.evaluate(() => (window as any).lathe.sample("growth"))).rows[1][0]);
 await plot.press("End"); ok("last point is reachable", (await plot.getAttribute("aria-valuetext"))!.includes("row 152"));
 await shot("chart");
