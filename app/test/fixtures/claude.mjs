@@ -1,8 +1,9 @@
 // Stands in for Claude Code in tests: speaks its line-by-line protocol, so the whole path from a question to an
 // answer runs with no plan and no network. What the "AI" does is written in the question itself, as JSON lines:
+// (or, to keep the question readable, in LATHE_CLAUDE_SCRIPT: a file with {"question": [orders]}, looked up by the question).
 // {"run_python": {"title": "…", "code": "…"}} calls one of Lathe's tools, {"say": "…"} answers.
 // Each tool's reply is appended to the file in LATHE_CLAUDE_LOG.
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const send = (m) => process.stdout.write(JSON.stringify(m) + "\n");
 const session_id = "11111111-1111-4111-8111-111111111111";
@@ -13,13 +14,24 @@ const rpc = (method, params) => new Promise((done) => {
   waiting.set(request_id, done);
   send({ type: "control_request", request_id, request: { subtype: "mcp_message", server_name: "lathe", message: { jsonrpc: "2.0", id: n, method, params } } });
 });
+const pace = Number(process.env.LATHE_CLAUDE_PACE ?? 0), live = process.argv.includes("--include-partial-messages");
+/** Writes something piece by piece, as the real one does. */
+async function write(block, pieces) {
+  if (!live) return;
+  const event = (e) => send({ type: "stream_event", session_id, uuid: crypto.randomUUID(), parent_tool_use_id: null, event: e });
+  event({ type: "content_block_start", index: 0, content_block: block });
+  for (const delta of pieces) { event({ type: "content_block_delta", index: 0, delta }); if (pace) await new Promise((r) => setTimeout(r, pace)); }
+  event({ type: "content_block_stop", index: 0 });
+}
 let begun = false;
 async function turn(text) {
   send({ type: "system", subtype: "init", session_id, apiKeySource: "none", tools: [], mcp_servers: [], model: "test", cwd: process.cwd(), permissionMode: "default", slash_commands: [], output_style: "default", uuid: crypto.randomUUID() });
   if (!begun) { begun = true; await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } }); }
-  for (const line of text.split("\n").filter((l) => l.startsWith("{"))) {
-    const [[what, args]] = Object.entries(JSON.parse(line));
-    if (what === "say") { send({ type: "assistant", session_id, uuid: crypto.randomUUID(), parent_tool_use_id: null, message: { id: "m", type: "message", role: "assistant", model: "test", content: [{ type: "text", text: args }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } } }); continue; }
+  const script = process.env.LATHE_CLAUDE_SCRIPT ? JSON.parse(readFileSync(process.env.LATHE_CLAUDE_SCRIPT, "utf8"))[text.trim()] : undefined;
+  for (const order of script ?? text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l))) {
+    const [[what, args]] = Object.entries(order);
+    if (what === "say") { await write({ type: "text", text: "" }, args.match(/\S+\s*/g).map((t) => ({ type: "text_delta", text: t }))); send({ type: "assistant", session_id, uuid: crypto.randomUUID(), parent_tool_use_id: null, message: { id: "m", type: "message", role: "assistant", model: "test", content: [{ type: "text", text: args }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } } }); continue; }
+    await write({ type: "tool_use", id: "t", name: "mcp__lathe__" + what, input: {} }, JSON.stringify(args).match(/[\s\S]{1,24}/g).map((t) => ({ type: "input_json_delta", partial_json: t })));
     const r = await rpc("tools/call", { name: what, arguments: args });
     if (process.env.LATHE_CLAUDE_LOG) appendFileSync(process.env.LATHE_CLAUDE_LOG, JSON.stringify(r) + "\n");
   }

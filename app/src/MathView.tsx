@@ -3,6 +3,7 @@ import { trace, type Num, type Source } from "./trace";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { prose } from "./paint";
+import { settle } from "./settle";
 import type { Names } from "./links";
 import { toast } from "./ui";
 import { Icon } from "./icons";
@@ -15,7 +16,7 @@ function render(tex: string, displayMode: boolean, output: "htmlAndMathml" | "ma
 
 /** from: what numbers can be traced to; null leaves numbers alone and writes formulas any browser can draw, for documents that leave Lathe. */
 // Keep code literals and prose separate from the trusted renderer's HTML.
-export function response(text: string, from: Source[] | null, names?: Names) {
+export function response(text: string, from: Source[] | null, names?: Names, output: "htmlAndMathml" | "mathml" = from ? "htmlAndMathml" : "mathml") {
   const nums: Num[] = [];
   const fragments: string[] = [];
   const marked = text.replaceAll("\uE000", "").replace(
@@ -24,7 +25,7 @@ export function response(text: string, from: Source[] | null, names?: Names) {
       if (original.startsWith("`")) return original;
       const tex = (display ?? inline ?? block ?? dollar).trim();
       const wide = !!(display || block);
-      const html = render(tex, wide, from ? "htmlAndMathml" : "mathml");
+      const html = render(tex, wide, output);
       if (!html) return original;
       const index = fragments.length;
       fragments.push(`<span class="formula-link${wide ? " wide" : ""}">${html}</span>`);
@@ -45,6 +46,12 @@ export function response(text: string, from: Source[] | null, names?: Names) {
 
 export const told = (n: Num) => !n.source ? "No step above printed this"
   : n.also.length ? `Fits ${[n.source, ...n.also].slice(0, 4).map((s) => `${s.raw} (${s.where})`).join(" and ")}` : `${n.source.raw === n.text ? "" : `${n.source.raw}, `}from ${n.source.where}`;
+
+/** An answer as it is being written: no buttons, and its numbers are checked once it's whole. */
+export function Writing({ text, names }: { text: string; names: Names }) {
+  const { html } = useMemo(() => response(settle(text), null, names, "htmlAndMathml"), [text, names]);
+  return <article className="answer brief" aria-busy="true"><div className="say" dangerouslySetInnerHTML={{ __html: html }} /></article>;
+}
 
 /** `brief`: said on the way, with more to come, so it has no buttons of its own. */
 export function Answer({ text, from, suggest, show, names, go, last, brief }: { last: boolean; brief?: boolean; names: Names; go: (link: string) => void; suggest: (text: string) => void; text: string; from: Source[]; show: (step: string, raws: string[], model: boolean) => void }) {

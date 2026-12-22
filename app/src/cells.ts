@@ -3,8 +3,9 @@ import type { Block, Step } from "./types";
 // How a table's cells are written: numbers in a column share their decimals, so the digits line up.
 export function cells(header: string[], rows: string[][]) {
   const numeric = header.map((_, j) => rows.length > 0 && rows.every((r) => r[j] === "" || r[j] === "NA" || /^-?[\d.]+(e[+-]?\d+)?$/i.test(r[j] ?? "")));
-  // As many decimals as any value in the column needs, at most 4.
-  const decimals = header.map((_, j) => numeric[j] ? Math.min(4, Math.max(0, ...rows.map((r) => /e-/i.test(r[j]) ? 4 : /\.(\d+)$/.exec(r[j] ?? "")?.[1].length ?? 0))) : 0);
+  // As many decimals as any value in the column needs, at most 4. 29.700000000000003 needs one: the rest is how computers store it.
+  const needs = (c: string) => { const n = Number(c), to4 = n.toFixed(4); return !c || !Number.isFinite(n) ? 0 : n !== 0 && Number(to4) === 0 ? 4 : to4.replace(/0+$/, "").split(".")[1].length; };
+  const decimals = header.map((_, j) => numeric[j] ? Math.min(4, Math.max(0, ...rows.map((r) => needs(r[j])))) : 0);
   /** null when the value is missing. */
   const text = (c: string, j: number): string | null => {
     if (c === "" || c === "NA" || c == null) return null;

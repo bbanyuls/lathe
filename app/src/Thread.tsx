@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Item, State, Step, StepLang } from "./types";
-import { Answer } from "./MathView";
+import type { Item, Live, Queued, State, Step, StepLang } from "./types";
+import { Answer, Writing } from "./MathView";
 import { paint } from "./paint";
 import { diffLines } from "./diff";
 import { Editor } from "./Editor";
@@ -39,7 +39,16 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   useEffect(() => {
     if (following.current || s.items.at(-1)?.kind === "you") latest();
   }, [s.items.length - s.items.filter((i) => i.kind === "note").length, s.agent.status, statuses, s.paper.status]);
-  if (s.items.length === 0) return <Welcome s={s} a={a} />;
+  // The room for the thread changes when the message box or the queue grows: stay at the end if you were there.
+  const room = useRef(0), empty = s.items.length === 0;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const seen = new ResizeObserver(() => { room.current = el.clientHeight; if (following.current) latest(); });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [empty]);
+  if (empty) return <Welcome s={s} a={a} />;
   const saved = s.restored && new Date(s.restored.saved).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const lastSteps = new Set(s.items.filter((i) => i.kind === "step").slice(-3).map((i) => (i as { id: string }).id));
   const waiting = s.items.some((i) => i.kind === "step" && s.steps[i.id].status === "proposed");
@@ -75,6 +84,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
     <>
     <div className="scroll" ref={scroller} onScroll={e => {
       const area = e.currentTarget;
+      if (area.clientHeight !== room.current) return; // it was resized, you didn't scroll
       const distance = area.scrollHeight - area.clientHeight - area.scrollTop;
       following.current = distance < 64;
       setAway(distance > 140);
@@ -90,9 +100,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
           <div className="ins"><button tabIndex={-1} onClick={() => lathe.addNote(at)}><Icon.plus />Note</button></div>
           {folded.length ? <Work steps={folded.map((n) => s.steps[(s.items[n] as { id: string }).id])} spot={spot?.step}>{folded.map((n) => <Fragment key={keyOf(n)}>{item(s.items[n], n)}</Fragment>)}</Work> : item(s.items[at], at)}
         </Fragment>)}
-        {working && !waiting && lastStep?.status !== "running" && !order.some(fixing) && (
-          <div className="working"><span className="pulse" /><span className="shimmer">Working</span><button className="ghost-b" onClick={() => lathe.stop()}>Stop <kbd>esc</kbd></button></div>
-        )}
+        {working && !waiting && <Now s={s} quiet={lastStep?.status === "running" || order.some(fixing)} names={a.names} grew={() => { if (following.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight; }} />}
         {s.paper.status !== "idle" && <button className="thread-paper" onClick={a.paper}>
           {s.paper.status === "building" ? <span className="spin" /> : <Icon.doc />}
           <span className="ell">{s.paper.status === "building" ? "Preparing your paper…" :
@@ -125,6 +133,18 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
     {away && <div className="latest-wrap"><button onClick={latest}><Icon.down />Latest</button></div>}
     </>
   );
+}
+
+/** What the AI is doing now: its answer as it writes it, or a line that names the step it is preparing. */
+function Now({ s, quiet, names, grew }: { s: State; quiet: boolean; names: Names; grew: () => void }) {
+  const [live, setLive] = useState<Live | null>(null);
+  useEffect(() => lathe.onLive(setLive), []);
+  useLayoutEffect(grew, [live?.text]);
+  // Once it's in the thread, the thread is longer than it was when this was written, and this copy is over.
+  const now = live && live.thread === s.workspace.active && live.at === s.items.length ? live : null;
+  if (now?.text) return <Writing text={now.text} names={names} />;
+  if (quiet) return null;
+  return <div className="working"><span className="pulse" /><span className="shimmer ell">{s.agent.loading ? "Bringing back the tables from last time" : now?.doing || "Thinking"}</span></div>;
 }
 
 function Welcome({ s, a }: { s: State; a: ThreadActions }) {
@@ -186,7 +206,7 @@ function InlinePlot({ src, label, open, ask }: { src: string; label: string; ope
   if (missing) return <div className="result">Figure unavailable. Rerun this step to recreate it.</div>;
   return <div className="inline-plot">
     <button className="figure-image" onClick={open} title="Open the figure">
-    <img loading="lazy" src={fileUrl(src)} alt={label} onError={() => setMissing(true)} />
+    <img loading="lazy" src={fileUrl(src)} alt={label} onLoad={(e) => { const el = e.currentTarget; el.style.maxWidth = `${Math.round(el.naturalWidth / 1.4)}px`; }} onError={() => setMissing(true)} />
     </button>
     <span>{label}<button onClick={ask}>Ask about this</button><button onClick={open}>Open</button></span>
   </div>;
@@ -249,6 +269,7 @@ function Card({ step, open, a, stale, spot, fixing, busy }: { fixing: boolean; b
           <button className="link-b" onClick={() => lathe.rerun(step.id)}>Rerun</button>
         </div>
       )}
+      {step.cut?.length ? <p className="cut" role="note">This used only part of the data: {step.cut.map((c) => `${num(c.rows)} of ${num(c.of)} rows in ${c.name}`).join(", ")}.</p> : null}
       {(step.typed || !talk) && <>{!talk && head}{code}</>}
       {fixing ? <div className="working"><span className="pulse" />Correcting the code</div> : <>
       <StepOutput key={spot?.k} step={step} raws={spot?.raws} open={a.showTable} />
@@ -289,14 +310,14 @@ function Code({ code, lang, whole }: { code: string; lang: StepLang; whole: bool
 }
 
 function TableResult({ table, show }: { table: Step["made"][number]; show: ThreadActions["showTable"] }) {
-  const { name, rows, cols, diff: d } = table;
+  const { name, rows, cols, diff: d, of } = table;
   const before = d && (d.cols_before ?? cols - d.added_columns.length + d.removed_columns.length);
   const names = d ? [...d.added_columns.map(c => "+" + c), ...d.removed_columns.map(c => "−" + c)] : [];
   const delta = (n: number) => n ? (n > 0 ? "+" : "−") + num(Math.abs(n)) : "—";
   return (
     <div className="table-result">
       <button className="made" title="Open current table" onClick={() => show(name)}>
-        <Icon.table /><code>{name}</code><span>{num(rows)} × {num(cols)}</span>
+        <Icon.table /><code>{name}</code><span>{num(rows)} × {num(cols)}</span>{of && <span className="cut">only {num(rows)} of {num(of)} rows</span>}
       </button>
       {d && before !== null && (
         <details className="comparison" onToggle={(e) => { if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: "nearest" }); }}>
@@ -331,6 +352,10 @@ function Proposal({ step, ask }: { step: Step; ask: State["settings"]["ask"] }) 
   const [editing, setEditing] = useState(false);
   const failed = step.tries?.at(-1); // this corrects code that failed
   const run = () => lathe.decide(step.id, "run", code);
+  // Words first when all it does is analyse. Code that reaches further, or that replaces yours, is always in view.
+  const plain = !risks.length && !failed;
+  const [peek, setPeek] = useState(() => localStorage.getItem("lathe.showCode") === "1");
+  const look = () => { localStorage.setItem("lathe.showCode", peek ? "0" : "1"); setPeek(!peek); };
   const card = useRef<HTMLDivElement>(null), since = useRef(Date.now());
   // After a question the message box still has the focus, so the keys on the buttons would type into it. Take it, unless something is being written.
   useEffect(() => { const at = document.activeElement; if (at === document.body || (at instanceof HTMLTextAreaElement && at.closest(".composer") && !at.value)) card.current?.focus({ preventScroll: true }); }, []);
@@ -346,18 +371,20 @@ function Proposal({ step, ask }: { step: Step; ask: State["settings"]["ask"] }) 
       if (e.key === "e") { e.preventDefault(); setEditing(true); }
       if (e.key === "s") { e.preventDefault(); void lathe.decide(step.id, "skip"); }
       if (e.key === "c") { e.preventDefault(); change(); }
+      if (e.key === "v" && plain) { e.preventDefault(); look(); }
     };
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   });
   return (
     <div className="next" id={`step-${step.id}`} ref={card} tabIndex={-1}>
-      <div className="next-t"><b title={step.title}>{step.title}</b><span className="grow" /><span className="dim">{failed ? "Corrected" : LANG[step.lang]}</span></div>
+      <div className="next-t"><b title={step.title}>{step.title}</b><span className="grow" />{plain && !editing && <button className="link-b" aria-expanded={peek} onClick={look}>{peek ? "Hide code" : "View code"} <kbd>V</kbd></button>}<span className="dim">{failed ? "Corrected" : LANG[step.lang]}</span></div>
       {risks.length > 0 && <p className="risk"><Icon.shield />{risks.map((r) => RISKS[r]).join(". ")}.</p>}
+      {plain && <p className="risk none">Only analyses data in this thread.</p>}
       {editing
         ? <div onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setEditing(false); card.current?.focus(); } }}><Editor lang={step.lang} code={code} edit={setCode} run={run} label="Code to run" focus /></div>
         : failed ? <Diff before={failed.code} after={code} lang={step.lang} />
-        : <Peek code={code} lang={step.lang} />}
+        : (!plain || peek) && <Peek code={code} lang={step.lang} />}
       <div className="btns">
         <button className="btn pri" onClick={run}>Run <kbd>{editing ? keys("⌘↵") : "↵"}</kbd></button>
         {!editing && <button className="btn" onClick={() => setEditing(true)}>Edit code <kbd>E</kbd></button>}
@@ -407,15 +434,25 @@ export function Composer({ s, privacy, openNotebook, report, paper, mode, setMod
         return;
       }
     }
-    if (mode === "ai") { if (waiting?.kind === "step") void lathe.decide(waiting.id, "change", t); else if (working) return; else void lathe.ask(t); } else { void lathe.runCode(mode, t); setMode("ai"); }
+    if (mode === "ai") { if (waiting?.kind === "step") void lathe.decide(waiting.id, "change", t); else void lathe.ask(t); } else { void lathe.runCode(mode, t); setMode("ai"); }
     setDraft("");
   };
+  const back = (q: Queued) => { void lathe.unqueue(q.id); const t = draft.trim() ? `${q.text}\n${draft}` : q.text; caret.current = t.length; setDraft(t); };
   useEffect(() => { const el = inputRef.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(260, el.scrollHeight) + "px"; } }, [draft, mode]);
   const placeholder = mode === "ai"
-    ? working ? (waiting ? "Say what to do instead, or run the step above" : "Working… press Esc to stop") : s.items.length ? "Ask a follow-up. @ points at a table, step or file" : "Ask about your data. @ points at a table or file"
+    ? working ? (waiting ? "Say what to do instead, or run the step above" : "Write what to do next. Esc stops the AI") : s.items.length ? "Ask a follow-up. @ points at a table, step or file" : "Ask about your data. @ points at a table or file"
     : `Write ${LANG[mode]} · ${keys("⌘↵")} runs it in this thread`;
   return (
     <div className="composer-wrap">
+      {s.queue.length > 0 && <div className="queue" role="group" aria-label={working ? "Sent next" : "Not sent"}>
+        {!working && <p>Not sent, because the AI stopped before it got here.</p>}
+        {s.queue.map((q) => <div className="queued" key={q.id}>
+          <span className="ell" title={q.text}>{q.text}</span>
+          <button className="link-b" title={working ? "Stop what it’s doing and send this" : undefined} onClick={() => lathe.sendNow(q.id)}>Send now</button>
+          <button className="icon-btn" title="Edit" aria-label="Edit this message" onClick={() => back(q)}><Icon.pencil /></button>
+          <button className="icon-btn" title="Remove" aria-label="Remove this message" onClick={() => lathe.unqueue(q.id)}><Icon.x /></button>
+        </div>)}
+      </div>}
       <div className={`composer ${mode !== "ai" ? "code-mode" : ""}`}>
         {mode === "ai" && draft.startsWith("/") && "/paper".startsWith(draft) &&
           <button className="slash-paper" onClick={() => { setDraft("/paper"); inputRef.current?.focus(); }}>
@@ -432,6 +469,8 @@ export function Composer({ s, privacy, openNotebook, report, paper, mode, setMod
               if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMention(null); return; }
             }
             // As in a shell: up, in an empty box, brings back the last question to change and ask again.
+            const last = s.queue.at(-1);
+            if (e.key === "ArrowUp" && !draft && mode === "ai" && last) { e.preventDefault(); back(last); return; }
             const asked = s.items.findLast((i) => i.kind === "you");
             if (e.key === "ArrowUp" && !draft && mode === "ai" && asked?.kind === "you") { e.preventDefault(); caret.current = asked.text.length; setDraft(asked.text); return; }
             if (!e.nativeEvent.isComposing && e.key === "Enter" && (mode === "ai" ? !e.shiftKey : modKey(e))) { e.preventDefault(); send(); }
@@ -460,9 +499,9 @@ export function Composer({ s, privacy, openNotebook, report, paper, mode, setMod
               <Icon.down />
             </label>
           )}
-          {mode === "ai" && working && !(waiting && draft.trim())
+          {mode === "ai" && working && !draft.trim()
             ? <button className="send stop" onClick={() => lathe.stop()} title="Stop  Esc"><Icon.stop /></button>
-            : <button className="send" onClick={send} disabled={!draft.trim()} title={mode === "ai" ? "Send  ↵" : keys("Run  ⌘↵")}><Icon.send /></button>}
+            : <button className="send" onClick={send} disabled={!draft.trim()} title={mode === "ai" ? (working && !waiting ? "Send when it’s done  ↵" : "Send  ↵") : keys("Run  ⌘↵")}><Icon.send /></button>}
         </div>
       </div>
     </div>

@@ -59,7 +59,7 @@ def collect(*_, **__):
     """Save the open figures and close them, as a notebook does, so what is drawn next starts on a clean figure."""
     for num in plt.get_fignums():
         path = os.path.join(PLOTS, f"{RUN}-{len(FIGURE_FILES)}.{FIGURES}")
-        plt.figure(num).savefig(path, dpi=144, bbox_inches="tight")
+        plt.figure(num).savefig(path, dpi=216, bbox_inches="tight")
         FIGURE_FILES.append(path)
     plt.close("all")
 
@@ -119,11 +119,18 @@ def profile(df, bins=24, most=200):
     return out
 
 
+CUT: dict = {}  # table -> how many rows there were before the query's LIMIT cut it, for tables made by this step
+LOOPS: set = set()  # names this step's loops leave behind: `for g, part in d.groupby(...)`
+
+
 def changed_tables(step):
     out = []
     for name, df in frames().items():
         old = seen.get(name)
         if old is not None and old.shape == df.shape and old.equals(df):
+            continue
+        if old is None and name in LOOPS:
+            seen[name] = df.copy()
             continue
         diff = None
         if old is not None:
@@ -131,7 +138,7 @@ def changed_tables(step):
                     "added_columns": [str(c) for c in df.columns if c not in old.columns],
                     "removed_columns": [str(c) for c in old.columns if c not in df.columns]}
         seen[name] = df.copy()
-        out.append({**describe(name, df), "diff": diff})
+        out.append({**describe(name, df), "diff": diff, **({"of": CUT[name]} if name in CUT else {})})
     return out
 
 
@@ -385,6 +392,9 @@ def show(value, fit, buf, blocks, most, printed=False):
     else:
         text = str(value) if printed or stats else repr(value)
     print(text, file=buf)
+    if type(value).__name__ == "SimpleTable" and len(value.data) > 1 and not str(value.data[0][0]).strip():  # fit.summary().tables[1]
+        head, *rows = [[str(c).strip() for c in row] for row in value.data]
+        table, value = True, pd.DataFrame(rows, columns=head)
     if table:
         blocks.append((start, buf.tell(), {"kind": "table", "table": shown(value, most)}))
     elif stats:
@@ -394,6 +404,7 @@ def show(value, fit, buf, blocks, most, printed=False):
 def run_python(code, buf, space, blocks, most):
     """Run the code in a namespace, and show its last line and what it prints."""
     tree, waiting = ast.parse(code), []
+    LOOPS.update(n.id for loop in ast.walk(tree) if isinstance(loop, ast.For) for n in ast.walk(loop.target) if isinstance(n, ast.Name))
 
     def flush():
         if waiting:
@@ -450,6 +461,16 @@ def quiet(value):
     return type(first).__module__.startswith("matplotlib")
 
 
+def rows_before_limit(code, rows):
+    """How many rows a query had before its last LIMIT cut it, or None if it cut nothing. A top ten (ORDER BY … LIMIT 10) is whole as it is."""
+    end = re.search(r"\blimit\s+(\d+)\s*;?\s*$", re.sub(r"--[^\n]*", "", code), re.I)
+    if not end or rows != int(end[1]) or re.search(r"\border\s+by\b[^()]*$", end.string[:end.start()], re.I):
+        return None
+    with contextlib.suppress(duckdb.Error):  # a query that can't stand inside another
+        total = CON.sql(f"select count(*) from ({end.string[:end.start()]})").fetchall()[0][0]
+        return int(total) if total > rows else None
+
+
 def run_sql(code, save_as, buf, blocks, most):
     sync_frames()
     rel = CON.sql(code)
@@ -459,6 +480,7 @@ def run_sql(code, save_as, buf, blocks, most):
     result = rel.df()
     if save_as:
         ns[save_as] = result
+        CUT.update({save_as: total} if (total := rows_before_limit(code, len(result))) else {})
     show(result, None, buf, blocks, most)
 
 
@@ -595,7 +617,7 @@ def handle(msg):
         buf, t = io.StringIO(), time.time()
         error, blocks, most = None, [], 200 if msg.get("trial") else 10
         RUN = sid
-        MODELS.clear(); FIGURE_FILES.clear()
+        MODELS.clear(); FIGURE_FILES.clear(); CUT.clear(); LOOPS.clear()
         ns.pop("__warningregistry__", None)  # a step run again warns again
         STEP = msg.get("step", "")
         FITS.pop(STEP, None)

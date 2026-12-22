@@ -11,6 +11,7 @@ export type Table = {
   owner: "r" | "python";
   version: number;
   madeBy?: string; // step id
+  of?: number; // it holds only the first rows of this many: a LIMIT cut it
 };
 
 export type Step = {
@@ -25,8 +26,9 @@ export type Step = {
   stdout: string;
   error: string | null;
   plots: string[];
-  made: { name: string; rows: number; cols: number; diff: Diff | null }[];
+  made: { name: string; rows: number; cols: number; diff: Diff | null; of?: number }[];
   uses: string[];
+  cut?: { name: string; rows: number; of: number }[]; // tables it used that hold only part of their data
   ms: number;
   kept: boolean;
   edited?: boolean; // you changed its code after it first ran
@@ -75,6 +77,11 @@ export type Diff = { cols_before?: number; rows_before: number; rows_after: numb
 
 /** A note's `made` is what Lathe itself wrote in it, such as a check's result: numbers from there count as traced. */
 export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "error"; text: string };
+
+/** A message written while the AI was working. It goes next, in order. */
+export type Queued = { id: string; text: string };
+/** What the AI is writing right now: the answer so far, or the title of the step it is preparing. `at` is where in the thread it will go. */
+export type Live = { thread: string; at: number; text: string; doing: string };
 
 export type Appearance = "system" | "light" | "dark";
 export type Settings = {
@@ -169,10 +176,11 @@ export type State = {
   project: { name: string; dir: string; files: { name: string; size: number }[] };
   items: Item[];
   steps: Record<string, Step>;
+  queue: Queued[];
   looks?: Look[];
   tables: Record<string, Table>;
   kernels: Record<"r" | "python", { status: string; version: string; packages: string[]; parquet?: boolean; missing?: string[]; problem?: string | null }>;
-  agent: { status: "idle" | "working"; account: string; error: string | null; turns: number; fixing?: string }; // fixing: the step you asked it to correct
+  agent: { status: "idle" | "working"; account: string; error: string | null; turns: number; fixing?: string; loading?: boolean }; // fixing: the step you asked it to correct. loading: running the kept steps again first, after reopening
   settings: Settings;
   check: { status: "idle" | "running" | "same" | "different" | "failed"; detail: string };
   paper: Paper;
@@ -201,7 +209,10 @@ export type Trial = { ok: boolean; stdout: string; error: string | null; plots: 
 export type Api = {
   state(): Promise<State>;
   onState(cb: (s: State) => void): () => void;
-  ask(text: string): Promise<void>;
+  onLive(cb: (l: Live) => void): () => void;
+  ask(text: string): Promise<void>; // while the AI works, the message waits its turn
+  unqueue(id: string): Promise<void>;
+  sendNow(id: string): Promise<void>; // stops what the AI is doing and sends this one
   stop(): Promise<void>;
   decide(id: string, choice: "run" | "allow" | "skip" | "change", text?: string): Promise<void>;
   runCode(lang: StepLang, code: string, saveAs?: string, title?: string): Promise<void>;
