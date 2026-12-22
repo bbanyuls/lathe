@@ -1,0 +1,219 @@
+// Turns a thread into a LaTeX paper draft: the questions and the AI's notes become the text,
+// small result tables become booktabs tables, plots become figures, logged models become one
+// comparison table, and the code of every kept step goes to an appendix so the paper can be checked.
+import { spawn, execFileSync } from "node:child_process";
+import type { Grid, Item, Model, State, Step } from "../src/types.js";
+
+export type PaperInput = {
+  title: string;
+  state: Omit<State, "workspace">;
+  kept: Step[];
+  samples: Record<string, Grid>; // first rows of the small tables the kept steps made
+  figures: Record<string, string>; // plot file -> path relative to the .tex file
+  date: string;
+};
+
+/** Tables up to this many rows are results worth printing; bigger ones are working data and only get mentioned. */
+export const SMALL = 40;
+const ROWS = 12, COLS = 7;
+
+const esc = (s: string) => s
+  .replace(/\\/g, "\u0000").replace(/([&%$#_{}])/g, "\\$1")
+  .replace(/~/g, "\\textasciitilde{}").replace(/\^/g, "\\textasciicircum{}").replace(/\u0000/g, "\\textbackslash{}");
+
+/** The little markdown the AI writes: paragraphs, bullet lists, **bold**, *italic*, `code`, # headings. */
+export function mdToTex(md: string): string {
+  const out: string[] = [];
+  let list = false;
+  const inline = (s: string) => esc(s)
+    .replace(/`([^`]+)`/g, "\\texttt{$1}")
+    .replace(/\*\*([^*]+)\*\*/g, "\\textbf{$1}")
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1\\emph{$2}");
+  for (const raw of md.split("\n")) {
+    const line = raw.trimEnd();
+    const item = /^\s*(?:[-*]|\d+\.)\s+(.*)$/.exec(line);
+    if (item) { if (!list) { out.push("\\begin{itemize}"); list = true; } out.push(`  \\item ${inline(item[1])}`); continue; }
+    if (list) { out.push("\\end{itemize}"); list = false; }
+    const head = /^#{1,6}\s+(.*)$/.exec(line);
+    if (head) { out.push(`\\paragraph{${inline(head[1])}}`); continue; }
+    out.push(inline(line));
+  }
+  if (list) out.push("\\end{itemize}");
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+const isNum = (v: string) => v !== "" && v !== "NA" && !Number.isNaN(Number(v));
+const fmtNum = (v: string) => {
+  const n = Number(v);
+  if (Number.isInteger(n)) return Math.abs(n) >= 10000 ? n.toLocaleString("en-US") : String(n);
+  return Math.abs(n) >= 1000 ? n.toFixed(1) : Number(n.toPrecision(4)).toString();
+};
+
+/** caption is LaTeX already. */
+function table(name: string, g: Grid, rows: number, caption: string): string {
+  if ("error" in g) return "";
+  const cols = g.header.slice(0, COLS);
+  const body = g.rows.slice(0, ROWS);
+  const numeric = cols.map((_, j) => body.length > 0 && body.every((r) => r[j] === undefined || r[j] === "" || isNum(r[j])));
+  // One number of decimals per column, so the digits line up: what 4 significant digits need, at most 3.
+  const need = (v: string | undefined) => {
+    if (!isNum(v ?? "")) return 0;
+    const n = Math.abs(Number(v));
+    return Number.isInteger(n) || n >= 1000 ? 0 : Math.max(0, 3 - Math.floor(Math.log10(n || 1)));
+  };
+  const dec = cols.map((_, j) => (numeric[j] ? Math.min(3, Math.max(0, ...body.map((r) => need(r[j])))) : 0));
+  const cell = (v: string | undefined, j: number) => (v === undefined || v === "" || v === "NA" ? "--" : numeric[j] ? (dec[j] ? Number(v).toFixed(dec[j]) : fmtNum(v)) : esc(v));
+  const more = [rows > body.length ? `${rows - body.length} more rows` : "", g.header.length > COLS ? `${g.header.length - COLS} more columns` : ""].filter(Boolean).join(", ");
+  return [
+    "\\begin{table}[htbp]", "\\centering\\small",
+    `\\caption{${caption}}`, `\\label{tab:${name.replace(/[^A-Za-z0-9]/g, "")}}`,
+    `\\begin{tabular}{${numeric.map((n) => (n ? "r" : "l")).join("")}}`, "\\toprule",
+    cols.map((c) => `\\texttt{${esc(c)}}`).join(" & ") + " \\\\", "\\midrule",
+    ...body.map((r) => cols.map((_, j) => cell(r[j], j)).join(" & ") + " \\\\"),
+    "\\bottomrule", "\\end{tabular}",
+    more ? `\\par\\smallskip\\footnotesize\\textit{Showing the first rows; ${more}.}` : "",
+    "\\end{table}", "",
+  ].filter((l) => l !== "").join("\n");
+}
+
+const LOWER = new Set(["rmse", "mae", "mse", "aic", "bic", "loss", "logloss", "deviance", "mape"]);
+const ORDER = ["r2", "adj_r2", "accuracy", "f1", "auc", "rmse", "mae", "aic", "bic"];
+const LABEL: Record<string, string> = { r2: "$R^2$", adj_r2: "Adj. $R^2$", accuracy: "Accuracy", f1: "F1", auc: "AUC", rmse: "RMSE", mae: "MAE", aic: "AIC", bic: "BIC" };
+
+function modelsTable(models: Model[]): string {
+  const keys = [...new Set(models.flatMap((m) => Object.keys(m.metrics)))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99)).slice(0, 5);
+  const best = Object.fromEntries(keys.map((k) => {
+    const v = models.map((m) => m.metrics[k]).filter((x) => x != null);
+    return [k, LOWER.has(k) ? Math.min(...v) : Math.max(...v)];
+  }));
+  const f = (k: string, v: number | undefined) => {
+    if (v == null) return "--";
+    const s = ["r2", "adj_r2", "accuracy", "f1", "auc"].includes(k) ? v.toFixed(3) : Number(v.toPrecision(3)).toString();
+    return models.length > 1 && v === best[k] ? `\\textbf{${s}}` : s;
+  };
+  const target = models[0].target ? ` predicting \\texttt{${esc(models[0].target)}}` : "";
+  return [
+    "\\begin{table}[htbp]", "\\centering\\small",
+    `\\caption{Models compared${target}. The best value in each column is in bold.}`, "\\label{tab:models}",
+    `\\begin{tabular}{ll${"r".repeat(keys.length)}r}`, "\\toprule",
+    ["Model", "Method", ...keys.map((k) => LABEL[k] ?? esc(k)), "$n$"].join(" & ") + " \\\\", "\\midrule",
+    ...models.map((m) => [esc(m.name), esc(String(m.params.model ?? m.task ?? "")), ...keys.map((k) => f(k, m.metrics[k])), m.n != null ? m.n.toLocaleString("en-US") : "--"].join(" & ") + " \\\\"),
+    "\\bottomrule", "\\end{tabular}", "\\end{table}", "",
+  ].join("\n");
+}
+
+const LANG = { r: "R", python: "Python", sql: "SQL" } as const;
+
+export function toLatex(p: PaperInput): string {
+  const { state, kept, samples, figures } = p;
+  const keep = new Set(kept.map((s) => s.id));
+  const langs = [...new Set(kept.map((s) => LANG[s.lang]))];
+  const questions = state.items.filter((i): i is Extract<Item, { kind: "you" }> => i.kind === "you").map((i) => i.text.trim());
+  const used = new Set(kept.flatMap((s) => s.code.match(/[\w.-]+\.(csv|parquet|xlsx?|json|tsv)/gi) ?? []));
+  const files = state.project.files.filter((f) => used.has(f.name.split("/").pop() ?? f.name));
+  const models = kept.flatMap((s) => s.models ?? []);
+  const out: string[] = [];
+
+  out.push(
+    "\\documentclass[11pt]{article}",
+    "\\usepackage[margin=1in]{geometry}",
+    "\\usepackage{booktabs}",
+    "\\usepackage{graphicx}",
+    "\\usepackage{float}",
+    "\\usepackage{fvextra}",
+    "\\usepackage[hidelinks]{hyperref}",
+    "\\fvset{breaklines=true, fontsize=\\footnotesize, frame=leftline, framesep=8pt, rulecolor=\\color{black!25}}",
+    "\\usepackage{xcolor}",
+    "\\setlength{\\parskip}{0.5em}\\setlength{\\parindent}{0pt}",
+    "",
+    `\\title{${esc(p.title)}}`,
+    "\\author{}",
+    `\\date{${esc(p.date)}}`,
+    "",
+    "\\begin{document}",
+    "\\maketitle",
+    "",
+    "\\begin{abstract}",
+    `${questions[0] ? `This report asks: \\emph{${esc(questions[0])}} ` : ""}The analysis was done in ${kept.length} step${kept.length === 1 ? "" : "s"} in ${langs.join(", ").replace(/, ([^,]*)$/, " and $1")}${files.length ? `, using ${files.map((f) => `\\texttt{${esc(f.name)}}`).join(", ")}` : ""}.${models.length ? ` ${models.length} model${models.length === 1 ? " was" : "s were"} fitted and compared.` : ""} Every step's code is in Appendix~\\ref{app:code}, so each number here can be traced and rerun.`,
+    "\\end{abstract}",
+    "",
+  );
+
+  if (files.length) {
+    out.push("\\section{Data}", "", "\\begin{itemize}");
+    for (const f of files) out.push(`  \\item \\texttt{${esc(f.name)}} (${f.size >= 1e6 ? (f.size / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(f.size / 1e3)) + " kB"})`);
+    out.push("\\end{itemize}", "");
+  }
+
+  out.push("\\section{Analysis}", "");
+  let notes: string[] = [];
+  let figN = 0;
+  for (const item of state.items) {
+    if (item.kind === "say") { notes.push(mdToTex(item.text)); continue; }
+    if (item.kind === "you" && item.text.trim() !== questions[0]) { notes.push(`\\emph{Question:} ${esc(item.text.trim())}`); continue; }
+    if (item.kind !== "step" || !keep.has(item.id)) continue;
+    const s = state.steps[item.id];
+    out.push(`\\subsection{${esc(s.title)}}`, `\\label{step:${s.n}}`, "");
+    if (notes.length) { out.push(notes.join("\n\n"), ""); notes = []; }
+    const big = s.made.filter((t) => t.rows > SMALL);
+    const small = s.made.filter((t) => t.rows <= SMALL && samples[t.name]);
+    const say = [
+      `Step ${s.n} (${LANG[s.lang]}, code in Appendix~\\ref{app:code})`,
+      big.length ? ` made ${big.map((t) => `\\texttt{${esc(t.name)}} (${t.rows.toLocaleString("en-US")} rows $\\times$ ${t.cols} columns)`).join(", ")}` : "",
+      ".",
+    ].join("");
+    out.push(say, "");
+    for (const t of small) out.push(table(t.name, samples[t.name], t.rows, `${esc(s.title)} (\\texttt{${esc(t.name)}})`), "");
+    const plain = s.stdout.trim();
+    if (!s.made.length && !s.plots.length && plain && plain.split("\n").length <= 25) out.push("\\begin{Verbatim}", plain, "\\end{Verbatim}", "");
+    for (const plot of s.plots) {
+      const f = figures[plot];
+      if (!f) continue;
+      figN++;
+      out.push("\\begin{figure}[htbp]", "\\centering", `\\includegraphics[width=0.85\\linewidth]{${f}}`, `\\caption{${esc(s.title)}${s.plots.length > 1 ? ` (${s.plots.indexOf(plot) + 1} of ${s.plots.length})` : ""}}`, `\\label{fig:${figN}}`, "\\end{figure}", "");
+    }
+  }
+  if (notes.length) out.push("\\section{Discussion}", "", notes.join("\n\n"), "");
+
+  if (models.length) out.push("\\section{Models}", "", "Table~\\ref{tab:models} compares every model logged in this analysis. Metrics come from each model's test set where one was given, and from the fit otherwise.", "", modelsTable(models));
+
+  const r = state.kernels.r.version, py = state.kernels.python.version;
+  const check = state.check.status === "same" ? ` The kept steps were rerun from scratch in fresh R and Python sessions and gave the same tables.` : "";
+  out.push(
+    "\\section*{Reproducibility}", "",
+    `Made with Lathe${kept.some((s) => s.lang === "r") && r ? `, R ${esc(r)}` : ""}${kept.some((s) => s.lang !== "r") && py ? `, Python ${esc(py)}` : ""}.${check}`, "",
+    "\\appendix", "\\section{Code}", "\\label{app:code}", "",
+  );
+  for (const s of kept) out.push(`\\paragraph{Step ${s.n}: ${esc(s.title)}} ${LANG[s.lang]}`, "\\begin{Verbatim}", s.code.trim().replace(/\\end\{Verbatim\}/g, "\\end {Verbatim}"), "\\end{Verbatim}", "");
+  out.push("\\end{document}", "");
+  return out.join("\n");
+}
+
+/** The first LaTeX engine found on PATH. Tectonic fetches the packages it needs on first use; the others need a TeX distribution. */
+export function latexEngine(): { cmd: string; args: (file: string) => string[]; runs: number } | null {
+  const has = (c: string) => { try { execFileSync(process.platform === "win32" ? "where" : "which", [c], { stdio: "ignore" }); return true; } catch { return false; } };
+  if (has("tectonic")) return { cmd: "tectonic", args: (f) => ["--keep-logs", f], runs: 1 };
+  if (has("latexmk")) return { cmd: "latexmk", args: (f) => ["-pdf", "-interaction=nonstopmode", "-halt-on-error", f], runs: 1 };
+  if (has("pdflatex")) return { cmd: "pdflatex", args: (f) => ["-interaction=nonstopmode", "-halt-on-error", f], runs: 2 };
+  return null;
+}
+
+export async function compile(dir: string, file: string, log: (line: string) => void): Promise<{ ok: boolean; error?: string }> {
+  const engine = latexEngine();
+  if (!engine) return { ok: false, error: "No LaTeX engine found. Install Tectonic (brew install tectonic) or a TeX distribution, then build again." };
+  for (let i = 0; i < engine.runs; i++) {
+    const tail: string[] = [];
+    const code = await new Promise<number>((resolve) => {
+      const p = spawn(engine.cmd, engine.args(file), { cwd: dir });
+      const take = (b: Buffer) => { for (const l of b.toString().split("\n")) if (l.trim()) { tail.push(l); if (tail.length > 40) tail.shift(); log(l); } };
+      p.stdout.on("data", take); p.stderr.on("data", take);
+      p.on("error", () => resolve(-1));
+      p.on("close", (c) => resolve(c ?? -1));
+    });
+    if (code !== 0) {
+      const err = tail.filter((l) => /^!|error/i.test(l)).slice(-3).join("\n") || tail.slice(-4).join("\n");
+      return { ok: false, error: `${engine.cmd} stopped: ${err}` };
+    }
+  }
+  return { ok: true };
+}

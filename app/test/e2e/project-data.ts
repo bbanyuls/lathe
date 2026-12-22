@@ -1,4 +1,4 @@
-import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron } from "../lib.ts";
+import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron, MOD } from "../lib.ts";
 // Project data: files go to data/, a thread saves a table to the project, another thread uses it. Plus the nanoparquet button.
 import { rmSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 const P = S + "/p4/survey", U = S + "/p4-userdata", L = S + "/p4-rlib";
@@ -35,7 +35,7 @@ try {
   await shot(w, "0-saved");
 
   // Thread 2 reads it.
-  await w.keyboard.press("Meta+n");
+  await w.keyboard.press(`${MOD}+n`);
   await w.waitForSelector(".welcome", { timeout: 10000 });
   const q = await run("sql", "-- Fastest five, from the saved table\nselect country, round(g * 100, 2) as pct from 'data/derived/growth.parquet' order by g desc limit 5");
   ok("second thread reads the saved table: " + q.split("\n").slice(-6).join(" ").replace(/\s+/g, " ").slice(0, 120), /China|Korea|Botswana|Taiwan/.test(q));
@@ -46,14 +46,14 @@ try {
   ok("clicking the saved table opens the thread that made it", true);
 
   // The speed-up hint, and the install it offers (into a scratch R library).
-  await w.waitForSelector(".speed", { timeout: 10000 });
+  await w.waitForSelector(".item.hint >> text=Make R tables faster", { timeout: 10000 });
   ok("hint shown: R has no nanoparquet", true);
   await shot(w, "2-hint");
-  await w.locator(".speed .btn").click();
+  await w.locator(".item.hint >> text=Make R tables faster").click();
   // The hint hides while R is busy installing; wait for the install step itself.
   await w.waitForSelector(".card.done >> text=Install nanoparquet", { timeout: 240000 });
   await w.waitForTimeout(300);
-  ok("hint gone after install", !(await w.locator(".speed").count()));
+  ok("hint gone after install", !(await w.locator(".item.hint >> text=Make R tables faster").count()));
   ok("installed; hint gone: " + readdirSync(L).join(","), readdirSync(L).includes("nanoparquet"));
   const t0 = Date.now();
   await run("r", "# Add a column in R\ngrowth$pct <- growth$g * 100");

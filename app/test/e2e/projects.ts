@@ -1,4 +1,4 @@
-import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron } from "../lib.ts";
+import { APP, DBS, ELECTRON, FIX, PACKAGED, S, SHOTS, _electron, MOD } from "../lib.ts";
 // Projects in the sidebar, and the new database dialog.
 import { cpSync, rmSync, mkdirSync, copyFileSync } from "node:fs";
 const D = S + "/p3", U = S + "/p3-userdata", A = D + "/growth-panel", B = D + "/housing-2026";
@@ -30,7 +30,7 @@ try {
   await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 15000 });
   await w.waitForTimeout(300);
   ok(`opened "${target}" in growth-panel`, (await w.locator(".tb-thread").innerText()).trim() === target);
-  ok("data section names the project", (await w.locator(".side").innerText()).toLowerCase().includes("growth-panel data"));
+  ok("title bar names the project", (await w.locator(".titlebar").innerText()).toLowerCase().includes("growth-panel"));
   await shot(w, "1-switched");
 
   // + on the other project starts a new thread there.
@@ -44,12 +44,17 @@ try {
   // The database dialog: a file, checked as soon as it's chosen.
   await w.evaluate((a: string) => (window as any).lathe.openProject(a), A);
   await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 15000 });
-  await w.keyboard.press("Meta+Shift+d");
+  await w.keyboard.press(`${MOD}+Shift+d`);
   await w.waitForSelector(".add-db");
   await shot(w, "2-db-empty");
   await app.evaluate(({ dialog }, p) => { (dialog as any).showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); }, DBS + "/growth.duckdb");
   await w.click("text=Choose file…");
-  await w.waitForSelector(".db-test.ok", { timeout: 15000 });
+  await w.waitForSelector(".db-test.ok", { timeout: 15000 }).catch(async (e) => {
+    // Say what the dialog showed, and whether it settles later, before failing.
+    await w.waitForSelector(".db-test.ok, .db-test.failed", { timeout: 30000 }).catch(() => {});
+    console.log("     db test still says:", (await w.locator(".add-db").innerText()).replace(/\n/g, " | ").slice(0, 400));
+    throw e;
+  });
   const t = await w.locator(".db-test").innerText();
   ok("test lists tables: " + t.replace(/\n/g, " · "), t.includes("countries") && t.includes("gdp"));
   ok("suggested name avoids the one already connected: " + await w.locator("#db-name").getAttribute("placeholder"), (await w.locator("#db-name").getAttribute("placeholder")) !== "growth");

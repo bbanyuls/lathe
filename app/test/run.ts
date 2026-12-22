@@ -5,7 +5,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 const extra = process.argv.slice(2);
-const order = ["workspace", "manual", "restore", "projects", "project-data", "environment", "show", "toast", ...extra];
+const order = ["workspace", "manual", "restore", "projects", "project-data", "environment", "show", "toast", "paper", ...extra];
 let failed: string[] = [];
 for (const name of order) {
   const t = Date.now();
@@ -13,7 +13,12 @@ for (const name of order) {
   const out = (r.stdout + r.stderr).split("\n").filter((l) => !l.includes("ExperimentalWarning") && l.trim());
   const bad = r.status !== 0 || out.some((l) => l.startsWith("FAIL") || /\d+ FAILED/.test(l));
   console.log(`${bad ? "FAIL" : "ok  "} ${name.padEnd(14)} ${((Date.now() - t) / 1000).toFixed(0)} s`);
-  if (bad) { failed.push(name); console.log(out.filter((l) => l.startsWith("FAIL")).map((l) => "     " + l).join("\n")); }
+  if (bad) {
+    failed.push(name);
+    const fails = out.filter((l) => l.startsWith("FAIL"));
+    // A suite that crashed before its first check has no FAIL lines: show how it ended instead.
+    console.log((fails.length ? fails : out.slice(-12)).map((l) => "     " + l).join("\n"));
+  }
 }
 console.log(failed.length ? `\n${failed.length} failed: ${failed.join(", ")}` : "\nall passed");
 process.exit(failed.length ? 1 : 0);

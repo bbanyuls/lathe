@@ -315,6 +315,17 @@ export class Project {
     return r;
   }
 
+  /**
+   * Windows won't let a program replace files another program has loaded, so an install that upgrades numpy
+   * fails, or kills the running Python, if Python is open. There, stop Python for the install and start it after.
+   * macOS and Linux let a running process keep its old files, so Python keeps its tables while you install.
+   */
+  private async whileUnlocked<T>(lang: "r" | "python", work: () => Promise<T>): Promise<T> {
+    if (lang !== "python" || process.platform !== "win32") return work();
+    for (const s of this.sessions.values()) s.stopKernel("python");
+    try { return await work(); } finally { this.restartAll("python"); }
+  }
+
   /** Restart one language everywhere it's running in this project, so it picks up the new environment. */
   private restartAll(lang: "r" | "python") { for (const s of this.sessions.values()) s.restart(lang); }
 
@@ -343,14 +354,14 @@ export class Project {
   async install(lang: "r" | "python", names: string[]) {
     const clean = names.map((n) => n.trim()).filter((n) => /^[A-Za-z0-9_.\-\[\]=<>!~,]+$/.test(n));
     if (!clean.length) return { ok: false, error: "That doesn't look like a package name." };
-    const r = await this.runJob(lang, `Installing ${clean.join(", ")}`, (log) => env.install(lang, this.dir, this.envConfig, clean, log));
+    const r = await this.whileUnlocked(lang, () => this.runJob(lang, `Installing ${clean.join(", ")}`, (log) => env.install(lang, this.dir, this.envConfig, clean, log)));
     // A kernel that couldn't start for want of these packages can start now.
     if (r.ok) { for (const s of this.sessions.values()) if (s.state.kernels[lang].status === "stopped") s.restart(lang); void this.active.findPackages(); }
     return r;
   }
 
   async uninstall(lang: "r" | "python", name: string) {
-    const r = await this.runJob(lang, `Removing ${name}`, (log) => env.uninstall(lang, this.dir, this.envConfig, name, log));
+    const r = await this.whileUnlocked(lang, () => this.runJob(lang, `Removing ${name}`, (log) => env.uninstall(lang, this.dir, this.envConfig, name, log)));
     if (r.ok) void this.active.findPackages();
     return r;
   }
@@ -371,7 +382,7 @@ function clipTitle(t: string) { const one = t.replace(/\s+/g, " ").trim(); retur
 /** Database errors in words an analyst can act on. The original stays at the end for searching. */
 function friendly(e: string, kind: DbKind) {
   const server = kind === "postgres" ? "PostgreSQL" : kind === "mysql" ? "MySQL" : "";
-  if (/connection refused|could not connect|can't connect|Connection refused/i.test(e)) return `Nothing answered at that host and port. Is the ${server} server running, and reachable from this Mac?`;
+  if (/connection refused|could not connect|can't connect|Connection refused/i.test(e)) return `Nothing answered at that host and port. Is the ${server} server running, and reachable from this computer?`;
   if (/password authentication failed|Access denied/i.test(e)) return "The server turned down that user name or password.";
   if (/database ".*" does not exist|Unknown database/i.test(e)) return "The server is there, but it has no database with that name.";
   if (/could not translate host name|nodename nor servname|Unknown MySQL server host/i.test(e)) return "That host name couldn't be found. Check for a typo, or a VPN you need to be on.";

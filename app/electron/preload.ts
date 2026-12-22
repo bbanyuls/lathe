@@ -2,10 +2,14 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 const call = (name: string) => (...args: unknown[]) => ipcRenderer.invoke(name, ...args);
 const names = [
-  "state", "ask", "stop", "decide", "runCode", "rerun", "settings", "sample", "script", "saveScript", "check", "keep", "restart", "reveal", "rebuild", "copyPlot", "plotTheme",
+  "state", "ask", "stop", "decide", "runCode", "rerun", "settings", "sample", "script", "saveScript", "paper", "buildPaper", "readPdf", "check", "keep", "restart", "reveal", "rebuild", "copyPlot", "plotTheme",
   "newThread", "openThread", "renameThread", "deleteThread", "openProject", "newProject", "addFiles", "saveTable", "interpreters", "setEnv", "packages", "install", "uninstall",
-  "addDb", "testDb", "dbName", "projectThreads", "forgetProject", "removeDb", "refreshDb", "peekDb", "pickDbFile",
+  "addDb", "testDb", "dbName", "projectThreads", "forgetProject", "removeDb", "refreshDb", "peekDb", "pickDbFile", "titleBar",
 ];
+
+// The window's CSS needs to know the platform: the Mac title bar leaves room for the traffic lights on the left,
+// Windows and Linux for their window buttons on the right.
+window.addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.os = process.platform; });
 
 contextBridge.exposeInMainWorld("lathe", {
   ...Object.fromEntries(names.map((n) => [n, call(n)])),

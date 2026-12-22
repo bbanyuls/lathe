@@ -9,13 +9,15 @@
     "check": "tsc",
     "start": "npm run build && electron .",
     "test": "node test/run.ts",
-    "package": "npm run build && electron-packager . Lathe --platform=darwin --arch=arm64 --out=release --overwrite --icon=build/icon.icns --app-bundle-id=dev.lathe.app --no-asar --ignore='^/(src|electron|build|release|test|tsconfig\\.json|vite\\.config\\.ts|index\\.html)($|/)' --ignore='claude-agent-sdk-darwin'"
+    "package": "npm run build && electron-packager . Lathe --platform=darwin --arch=arm64 --out=release --overwrite --icon=build/icon.icns --app-bundle-id=dev.lathe.app --no-asar --ignore='^/(src|electron|build|release|test|tsconfig\\.json|vite\\.config\\.ts|index\\.html)($|/)' --ignore='claude-agent-sdk-darwin'",
+    "package:win": "npm run build && electron-packager . Lathe --platform=win32 --arch=x64 --out=release --overwrite --icon=build/icon.ico --no-asar --ignore=\"^/(src|electron|build|release|test|tsconfig\\.json|vite\\.config\\.ts|index\\.html)($|/)\" --ignore=claude-agent-sdk-darwin"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.353",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"

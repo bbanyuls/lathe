@@ -52,7 +52,7 @@ function Side({ s, lang }: { s: State; lang: Lang }) {
         <Dot status={k.status} />
         <div className="env-now-t">
           <b>{name} {k.version || "…"}</b>
-          <small className="mono" title={lang === "r" ? e.r.path : e.python.path}>{home(lang === "r" ? e.r.path : e.python.path)}</small>
+          <small className="mono" title={lang === "r" ? e.r.path : e.python.path}>{middle(home(lang === "r" ? e.r.path : e.python.path), 56)}</small>
         </div>
         <span className="grow" />
         <button className="btn sm ghost" onClick={() => { void lathe.restart(lang); toast(`Restarted ${name}`); }}><Icon.rerun />Restart</button>
@@ -99,7 +99,7 @@ function Side({ s, lang }: { s: State; lang: Lang }) {
   );
 }
 
-/** Where the packages come from: this project's own environment, or one shared with the rest of the Mac. */
+/** Where the packages come from: this project's own environment, or one shared with the rest of the computer. */
 function Source({ s, lang, busy }: { s: State; lang: Lang; busy: boolean }) {
   const c = s.workspace.env.config;
   const [found, setFound] = useState<Interpreter[] | null>(null);
@@ -124,8 +124,8 @@ function Source({ s, lang, busy }: { s: State; lang: Lang; busy: boolean }) {
     const sysPath = c.python.mode === "system" ? c.python.path : "";
     return (
       <section className="src">
-        <Opt on={mode === "uv"} title="This project's own environment" tag="uv"
-          text={<>Packages live in <code>.venv</code>. <code>pyproject.toml</code> and <code>uv.lock</code> record them, so anyone can rebuild it with <code>uv sync</code>.</>}>
+        <Opt on={mode === "uv"} title="This project's own environment"
+          text={<>Made with uv. Packages live in <code>.venv</code>. <code>pyproject.toml</code> and <code>uv.lock</code> record them, so anyone can rebuild it with <code>uv sync</code>.</>}>
           <select value={pick || uvVersion} disabled={disabled} onChange={(ev) => setPick(ev.target.value)}>
             {(versions.length ? versions : ["3.13"]).map((v) => {
               const has = (found ?? []).some((i) => i.installed && minor(i.version) === v);
@@ -134,7 +134,7 @@ function Source({ s, lang, busy }: { s: State; lang: Lang; busy: boolean }) {
           </select>
           {(mode !== "uv" || (pick && pick !== uvVersion)) && <button className="btn sm pri" disabled={disabled} onClick={() => apply({ mode: "uv", version: pick || uvVersion })}>{changing ? <><span className="spin" />Setting up</> : mode === "uv" ? "Switch" : "Use it"}</button>}
         </Opt>
-        <Opt on={mode === "system"} title="A Python on this Mac" text="Shared with everything else that uses it. Quick to start with, harder for someone else to repeat.">
+        <Opt on={mode === "system"} title="A Python on this computer" text="Shared with everything else that uses it. Quick to start with, harder for someone else to repeat.">
           <select value={sysPath} disabled={disabled} onChange={(ev) => ev.target.value && apply({ mode: "system", path: ev.target.value })}>
             {c.python.mode !== "system" && <option value="">Choose a Python…</option>}
             {sysPath && !installed.some((i) => i.path === sysPath) && <option value={sysPath}>{home(sysPath)}</option>}
@@ -151,7 +151,7 @@ function Source({ s, lang, busy }: { s: State; lang: Lang; busy: boolean }) {
         text={<>Packages go into <code>.lathe/r-library</code>, and <code>r-packages.json</code> records their versions. Other projects aren't affected.</>}>
         {mode !== "project" && <button className="btn sm pri" disabled={disabled} onClick={() => apply({ mode: "project", path: c.r.path })}>Use it</button>}
       </Opt>
-      <Opt on={mode === "shared"} title="The shared R library" text="Packages you install are there for every project on this Mac.">
+      <Opt on={mode === "shared"} title="The shared R library" text="Packages you install are there for every project on this computer.">
         {mode !== "shared" && <button className="btn sm" disabled={disabled} onClick={() => apply({ mode: "shared", path: c.r.path })}>Use it</button>}
       </Opt>
       <div className="src-r">
@@ -160,7 +160,7 @@ function Source({ s, lang, busy }: { s: State; lang: Lang; busy: boolean }) {
           {!rs.some((i) => i.path === c.r.path) && <option value={c.r.path}>{home(c.r.path)}</option>}
           {rs.map((i) => <option key={i.path!} value={i.path!}>R {i.version} · {i.source}</option>)}
         </select>
-        {rs.length === 1 && <small className="dim">Only one R on this Mac. <a href="https://github.com/r-lib/rig" target="_blank" rel="noreferrer">rig</a> installs more side by side.</small>}
+        {rs.length === 1 && <small className="dim">Only one R on this computer. <a href="https://github.com/r-lib/rig" target="_blank" rel="noreferrer">rig</a> installs more side by side.</small>}
       </div>
     </section>
   );
@@ -206,3 +206,6 @@ export function missingPackage(error: string | null): { lang: Lang; name: string
   if (r) return { lang: "r", name: r[1] };
   return null;
 }
+
+/** Shorten a path in the middle, so both the root and the file name stay visible. */
+function middle(p: string, n: number) { return p.length <= n ? p : p.slice(0, Math.ceil(n / 2) - 1) + "…" + p.slice(p.length - Math.floor(n / 2)); }

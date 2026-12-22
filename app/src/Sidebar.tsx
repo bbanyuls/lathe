@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Connection, State, ThreadMeta } from "./types";
 import { Icon } from "./icons";
-import { Dot, ago, bytes, home, lathe, modelName, num, toast, useLocal } from "./ui";
+import { Dot, ago, bytes, home, keys, lathe, num, toast, useLocal } from "./ui";
 
 export type SideActions = {
   openTable: (name: string) => void;
@@ -17,7 +17,7 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
   const sec = (key: string, label: string, extra?: React.ReactNode, count?: number) => (
     <div className="sec">
       <button className="sec-t" onClick={() => setFold({ ...fold, [key]: !fold[key] })} aria-expanded={!fold[key]}>
-        <Icon.chev className={`fold ${fold[key] ? "" : "open"}`} />{label}{count != null && count > 0 && <i>{count}</i>}
+        {label}{count != null && count > 0 && <i>{count}</i>}<Icon.chev className={`fold ${fold[key] ? "" : "open"}`} />
       </button>
       {extra}
     </div>
@@ -28,12 +28,12 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
     <aside className="side">
       <div className="side-scroll">
         {sec("projects", "Projects", <span className="sec-b">
-          <button className="icon-b" title="Open a folder as a project  ⌘O" onClick={() => lathe.openProject()}><Icon.folder /></button>
-          <button className="icon-b" title="New project  ⌘⇧N" onClick={a.newProject}><Icon.plus /></button>
+          <button className="icon-b" title={keys("Open a folder as a project  ⌘O")} onClick={() => lathe.openProject()}><Icon.folder /></button>
+          <button className="icon-b" title={keys("New project  ⌘⇧N")} onClick={a.newProject}><Icon.plus /></button>
         </span>)}
         {!fold.projects && <Projects s={s} />}
 
-        {sec("data", `${s.project.name} data`, <button className="icon-b" title="Add data files or a database file" onClick={async () => {
+        {sec("data", "Data", <button className="icon-b" title="Add data files or a database file" onClick={async () => {
           const r = await lathe.addFiles();
           if (r.added.length || r.databases.length) toast(`Added ${[...r.added, ...r.databases].join(", ")}`);
         }}><Icon.upload /></button>)}
@@ -52,12 +52,12 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
         {sec("tables", "In this thread", null, tables.length)}
         {!fold.tables && (
           <>
-            {tables.length === 0 && <div className="item hint">Tables that steps make appear here</div>}
+            {tables.length === 0 && <div className="item hint">No tables yet</div>}
             {tables.map((t) => {
               const kept = ws.saved.find((x) => x.name === t.name && x.thread === ws.active);
               return (
                 <div className="item tbl-i" key={t.name} onClick={() => a.openTable(t.name)} role="button">
-                  <Icon.table /><span className="ell mono">{t.name}</span>
+                  <span className="ell mono">{t.name}</span>
                   {kept && <span className="kept" title={`Saved to the project as ${kept.file}`}><Icon.keep /></span>}
                   <span className="meta">{num(t.rows)} × {t.cols}</span>
                   <button className="row-x" title={kept ? "Save again to the project" : "Save to the project, so every thread can use it"} onClick={(e) => { e.stopPropagation(); void saveTable(t.name); }}><Icon.keep /></button>
@@ -80,17 +80,9 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
         })}
         {ws.env.job?.status === "running" && <button className="item job-i" onClick={() => a.env(ws.env.job!.lang)}><span className="spin" /><span className="ell">{ws.env.job.title}</span></button>}
         {!fold.sessions && s.kernels.python.parquet && s.kernels.r.status === "idle" && s.kernels.r.parquet === false && (
-          <div className="speed">
-            <Icon.bolt /><span>Tables reach R as CSV, which is slow for big data. The <code>nanoparquet</code> package makes it 5 to 15× faster.</span>
-            <button className="btn sm" onClick={() => { void lathe.runCode("r", 'install.packages("nanoparquet", repos = "https://cloud.r-project.org")', undefined, "Install nanoparquet, so tables move to R faster"); toast("Installing nanoparquet in R"); }}>Install</button>
-          </div>
+          <button className="item hint" title="Tables reach R as CSV, which is slow for big data. nanoparquet makes it 5 to 15× faster." onClick={() => { void lathe.runCode("r", 'install.packages("nanoparquet", repos = "https://cloud.r-project.org")', undefined, "Install nanoparquet, so tables move to R faster"); toast("Installing nanoparquet in R"); }}><span className="ell">Make R tables faster</span><span className="meta">Install</span></button>
         )}
       </div>
-      <button className="who" onClick={() => a.settings("ai")}>
-        <span className="who-i"><Icon.sparkle /></span>
-        <span className="who-t"><b>Claude {modelName(s.settings.model)}</b><small>{s.agent.account || "Through Claude Code on this Mac"}</small></span>
-        <Icon.gear className="dim" />
-      </button>
     </aside>
   );
 }
@@ -144,7 +136,7 @@ function Projects({ s }: { s: State }) {
         return (
           <div key={p.dir} className={`proj ${here ? "here" : ""}`}>
             <div className="item proj-i" onClick={() => toggle(p.dir)} title={home(p.dir)}>
-              <Icon.chev className={`fold ${isOpen(p.dir) ? "open" : ""}`} />
+              {isOpen(p.dir) ? <Icon.folderOpen /> : <Icon.folder />}
               <span className="ell">{p.name}</span>
               <span className="meta">{count > 0 ? count : ""}</span>
               <button className="row-x" title={`New thread in ${p.name}`} onClick={(e) => { e.stopPropagation(); setOpen({ ...open, [p.dir]: true }); void (here ? lathe.newThread() : lathe.openProject(p.dir, "new")); }}><Icon.plus /></button>
@@ -205,7 +197,7 @@ function Database({ c, a }: { c: Connection; a: SideActions }) {
   return (
     <>
       <div className={`item db ${c.status}`} title={c.error ?? c.label}>
-        <button className="db-h" onClick={() => setOpen(!open)}><Icon.chev className={`fold ${open ? "open" : ""}`} /><Icon.db /><span className="ell mono">{c.name}</span></button>
+        <button className="db-h" onClick={() => setOpen(!open)} aria-expanded={open}><Icon.db /><span className="ell mono">{c.name}</span><Icon.chev className={`fold ${open ? "open" : ""}`} /></button>
         <span className="meta">{c.status === "error" ? "error" : c.status === "connecting" ? "…" : c.kind}</span>
         <button className="row-x" title="Reconnect" onClick={() => lathe.refreshDb(c.id)}><Icon.refresh /></button>
         <button className="row-x" title="Remove" onClick={() => { void lathe.removeDb(c.id); toast(`Removed ${c.name}`); }}><Icon.x /></button>
@@ -217,7 +209,7 @@ function Database({ c, a }: { c: Connection; a: SideActions }) {
           <span className="meta">{t.rows != null ? num(t.rows) : `${t.columns.length} col`}</span>
         </button>
       ))}
-      {open && c.tables.length > 60 && <div className="item sub hint">{c.tables.length - 60} more tables: ask the AI or press ⌘K</div>}
+      {open && c.tables.length > 60 && <div className="item sub hint">{c.tables.length - 60} more tables: ask the AI or press {keys("⌘K")}</div>}
     </>
   );
 }

@@ -1,10 +1,12 @@
 // Where a project's R and Python come from, and the packages in them.
-// Python: a uv project (pyproject.toml + uv.lock + .venv, so `uv sync` rebuilds it anywhere) or a Python on this Mac.
+// Python: a uv project (pyproject.toml + uv.lock + .venv, so `uv sync` rebuilds it anywhere) or a Python on this computer.
 // R: a library inside the project (.lathe/r-library, versions noted in r-packages.json) or the shared one.
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { EnvConfig, Interpreter, Pkg } from "../src/types.js";
+import { PYTHON, RSCRIPT, findOnPath, rCandidates, sourceOf as source, venvPython } from "./platform.js";
+export { venvPython };
 
 /** What Lathe's own Python kernel imports. A project environment always has these. */
 export const KERNEL_PY = ["pandas", "duckdb", "matplotlib", "pyarrow"];
@@ -13,14 +15,13 @@ const CRAN = "https://cloud.r-project.org";
 export type Runtime = { python: string; r: string; env: Record<string, string> };
 export type Lang = "r" | "python";
 
-const which = (cmd: string) => spawnSync("/usr/bin/which", [cmd], { encoding: "utf8" }).stdout?.trim() || cmd;
+const which = (cmd: string) => findOnPath(cmd) ?? cmd;
 const real = (p: string) => { try { return realpathSync(p); } catch { return p; } };
 
 export function defaultEnv(): EnvConfig {
-  return { python: { mode: "system", path: which("python3") }, r: { mode: "shared", path: which("Rscript") } };
+  return { python: { mode: "system", path: which(PYTHON) }, r: { mode: "shared", path: which(RSCRIPT) } };
 }
 
-export const venvPython = (dir: string) => path.join(dir, ".venv", "bin", "python");
 export const rLibrary = (dir: string) => path.join(dir, ".lathe", "r-library");
 
 /** The commands and environment a project's kernels start with. */
@@ -29,7 +30,7 @@ export function runtime(dir: string, c: EnvConfig): Runtime {
   if (c.python.mode === "uv") env.VIRTUAL_ENV = path.join(dir, ".venv");
   if (c.r.mode === "project") {
     mkdirSync(rLibrary(dir), { recursive: true });
-    env.R_LIBS = [rLibrary(dir), process.env.R_LIBS].filter(Boolean).join(":");
+    env.R_LIBS = [rLibrary(dir), process.env.R_LIBS].filter(Boolean).join(path.delimiter);
   }
   return { python: c.python.mode === "uv" ? venvPython(dir) : c.python.path, r: c.r.path, env };
 }
@@ -50,16 +51,8 @@ export function run(cmd: string, args: string[], opts: { cwd?: string; env?: Rec
   });
 }
 
-/* ---------------- what's on this Mac ---------------- */
+/* ---------------- what's on this computer ---------------- */
 
-function source(p: string) {
-  if (p.includes("/.local/share/uv/")) return "uv";
-  if (/conda/.test(p)) return "conda";
-  if (p.startsWith("/opt/homebrew") || p.startsWith("/usr/local/Cellar")) return "Homebrew";
-  if (p.includes("Python.framework")) return "python.org";
-  if (p.startsWith("/usr/bin")) return "macOS";
-  return "other";
-}
 
 /** Pythons uv knows about: the ones installed, and the newest of each recent version it can download. */
 export async function pythons(): Promise<Interpreter[]> {
@@ -83,18 +76,15 @@ export async function pythons(): Promise<Interpreter[]> {
   return out;
 }
 
-/** R installations: Homebrew, CRAN's R.framework, rig, and whatever is on the PATH. */
+/** R installations: the usual install locations for this platform, and whatever is on the PATH. */
 export async function rs(): Promise<Interpreter[]> {
-  const found = new Set<string>([which("Rscript")]);
-  const glob = (dir: string, tail: string) => { try { for (const v of readdirSync(dir)) found.add(path.join(dir, v, tail)); } catch { /* not there */ } };
-  glob("/opt/homebrew/Cellar/r", "bin/Rscript");
-  glob("/Library/Frameworks/R.framework/Versions", "Resources/bin/Rscript");
+  const found = new Set<string>([which(RSCRIPT), ...rCandidates()]);
   const seen = new Set<string>(), out: Interpreter[] = [];
   for (const p of found) {
     if (!existsSync(p) || seen.has(real(p))) continue;
     seen.add(real(p));
     const v = await run(p, ["-e", 'cat(paste(R.version$major, R.version$minor, sep = "."))'], {});
-    if (v.code === 0) out.push({ version: v.out.trim(), path: p, installed: true, source: p.includes("R.framework") ? "CRAN" : source(real(p)) });
+    if (v.code === 0) out.push({ version: v.out.trim(), path: p, installed: true, source: source(p) !== "other" ? source(p) : source(real(p)) });
   }
   return out;
 }

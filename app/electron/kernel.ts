@@ -37,11 +37,15 @@ export class Kernel {
     const rt = this.runtime();
     const [cmd, file] = this.lang === "r" ? [rt.r, "kernel.R"] : [rt.python, "kernel.py"];
     this.status = "starting"; this.missing = []; this.problem = null;
-    this.proc = spawn(cmd, [path.join(this.kernelsDir, file), this.work], { cwd: this.cwd, env: { ...process.env, ...rt.env, PYTHONUNBUFFERED: "1" } });
-    this.proc.on("error", () => { this.problem = `${cmd} wasn't found.`; });
+    const proc = spawn(cmd, [path.join(this.kernelsDir, file), this.work], { cwd: this.cwd, env: { ...process.env, ...rt.env, PYTHONUNBUFFERED: "1" } });
+    this.proc = proc;
+    // After a restart the old process still exits, maybe after the new one is ready: it must not touch the new one.
+    const current = () => this.proc === proc;
+    proc.on("error", () => { if (current()) this.problem = `${cmd} wasn't found.`; });
     this.ready = new Promise((resolve) => {
       this.started = resolve; // also called if it exits first, so nobody waits forever
-      createInterface({ input: this.proc.stdout }).on("line", (line) => {
+      createInterface({ input: proc.stdout }).on("line", (line) => {
+        if (!current()) return;
         let msg: any;
         try { msg = JSON.parse(line); } catch { return; }
         if (msg.ready === false) { this.version = msg.version ?? ""; this.missing = msg.missing ?? []; this.problem = `Needs ${this.missing.join(", ")}`; return; }
@@ -50,8 +54,9 @@ export class Kernel {
         if (done) { this.waiting.delete(msg.id); done(msg); }
       });
     });
-    this.proc.stderr.on("data", () => {}); // library noise; errors come back in replies
-    this.proc.on("exit", () => {
+    proc.stderr.on("data", () => {}); // library noise; errors come back in replies
+    proc.on("exit", () => {
+      if (!current()) return;
       this.status = "stopped";
       this.started();
       for (const done of this.waiting.values()) done({ ok: false, error: this.why() });
@@ -67,7 +72,7 @@ export class Kernel {
   }
 
   async send<T = any>(msg: Record<string, unknown>): Promise<T> {
-    await this.ready;
+    for (let r = this.ready; ; r = this.ready) { await r; if (r === this.ready) break; }
     if (this.status === "stopped") return { ok: false, error: this.why() } as T;
     const id = (msg.id as string) ?? `${this.lang}-${++this.count}`;
     return new Promise((resolve) => {
@@ -86,6 +91,14 @@ export class Kernel {
     finally { if (this.status === "busy") this.status = "idle"; this.onChange(); }
   }
 
-  restart() { this.proc.kill(); this.start(); }
+  restart() {
+    const old = this.proc, release = this.started;
+    this.start();
+    release(); // anyone still waiting for the old process to start waits for the new one instead (see send)
+    old.kill();
+    // Nothing the old process was asked will be answered now.
+    for (const done of this.waiting.values()) done({ ok: false, error: `${this.lang === "r" ? "R" : "Python"} restarted before it finished.` });
+    this.waiting.clear();
+  }
   stop() { this.proc.kill(); }
 }

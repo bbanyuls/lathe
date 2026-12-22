@@ -1,3 +1,4 @@
+import { IS_MAC, IS_WIN, findOnPath } from "./platform.js";
 import { app, BrowserWindow, ipcMain, dialog, shell, nativeTheme, clipboard, ClipboardItem } from "electron";
 import { existsSync, mkdirSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -15,9 +16,10 @@ const DEFAULTS: Settings = {
 const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?|txt)$/i;
 const DB_FILE = /\.(duckdb|db|sqlite3?|ddb)$/i;
 
-/** Apps opened from the Finder don't get the terminal's PATH, so Rscript and python3 would be missing. Ask the login shell. */
+/** Apps opened from the Finder don't get the terminal's PATH, so Rscript and python3 would be missing. Ask the login shell.
+ *  Windows apps get the user's PATH already. */
 function usePathFromShell() {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || IS_WIN) return;
   const sh = process.env.SHELL || "/bin/zsh";
   const out = spawnSync(sh, ["-ilc", 'printf "__PATH__%s" "$PATH"'], { encoding: "utf8", timeout: 5000 });
   const found = out.stdout?.split("__PATH__")[1]?.trim();
@@ -26,11 +28,13 @@ function usePathFromShell() {
 
 /** Use the Claude Code the user already installed and signed in to, like T3 Code does. */
 function findClaude() {
-  const found = spawnSync("/usr/bin/which", ["claude"], { encoding: "utf8" }).stdout?.trim();
+  const found = IS_WIN ? findOnPath("claude.exe") ?? findOnPath("claude") : findOnPath("claude");
   if (found) process.env.LATHE_CLAUDE = found;
 }
 
 let win: BrowserWindow | null = null;
+/** Windows and Linux draw their own window buttons over the right end of the title bar, in the app's colours. */
+const overlay = () => ({ color: nativeTheme.shouldUseDarkColors ? "#15161a" : "#ebebe6", symbolColor: nativeTheme.shouldUseDarkColors ? "#c9cbd0" : "#3a3c40", height: 44 });
 let project: Project | null = null;
 let settings: Settings = DEFAULTS;
 let recent: Workspace["recent"] = [];
@@ -64,6 +68,7 @@ function open(dir: string, startAt?: string) {
 const need = () => { if (!project) throw new Error("No project open"); return project; };
 const thread = () => need().active;
 const handle = (name: string, fn: (...args: any[]) => unknown) => ipcMain.handle(name, (_e, ...args) => fn(...args));
+handle("titleBar", (o: { color: string; symbolColor: string }) => { if (!IS_MAC) win?.setTitleBarOverlay({ ...o, height: 44 }); });
 
 handle("state", () => ({ ...thread().state, workspace: need().workspace() }));
 handle("ask", (text: string) => thread().ask(text));
@@ -80,6 +85,14 @@ handle("settings", (patch: Partial<Settings>) => {
 handle("sample", (name: string) => thread().sample(name));
 handle("script", () => thread().script());
 handle("saveScript", () => thread().saveScript());
+const threadTitle = () => { const w = need().workspace(); return w.threads.find((t) => t.id === w.active)?.title || need().workspace().active; };
+handle("paper", () => thread().paperTex(threadTitle()));
+handle("readPdf", (file: string) => {
+  const dir = path.join(need().dir, "paper");
+  if (!file.endsWith(".pdf") || path.relative(dir, file).startsWith("..")) throw new Error("Only the project's own papers can be read");
+  return readFileSync(file);
+});
+handle("buildPaper", (print?: PlotTheme) => thread().buildPaper(threadTitle(), print));
 handle("check", () => thread().check());
 handle("keep", (id: string, kept: boolean) => thread().keep(id, kept));
 handle("restart", (lang: "r" | "python") => thread().restart(lang));
@@ -174,9 +187,11 @@ app.whenReady().then(() => {
   nativeTheme.themeSource = settings.appearance;
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 980, minHeight: 640,
-    titleBarStyle: "hiddenInset", trafficLightPosition: { x: 14, y: 13 },
+    ...(IS_MAC
+      ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 14, y: 13 } }
+      : { titleBarStyle: "hidden" as const, titleBarOverlay: overlay() }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0f11" : "#f3f3ef",
-    webPreferences: { preload: path.join(root, "dist-electron", "preload.cjs") },
+    webPreferences: { preload: path.join(root, "dist-electron", "preload.cjs"), plugins: true }, // plugins: the built-in PDF viewer, for the paper preview
   });
   open(process.env.LATHE_PROJECT ? demoProject() : recent[0]?.dir ?? demoProject());
   win.loadFile(path.join(root, "dist", "index.html"));

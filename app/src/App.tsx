@@ -2,14 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { State, StepLang } from "./types";
 import { applyTheme, plotTheme } from "./theme";
 import { Icon } from "./icons";
-import { Dot, Kbd, Menu, Toasts, ago, fileUrl, home, lathe, toast, useLocal } from "./ui";
+import { Dot, IS_MAC, Kbd, Menu, Toasts, ago, fileUrl, home, keys, lathe, modKey, toast, useLocal } from "./ui";
 import { Sidebar } from "./Sidebar";
 import { EnvDialog } from "./Environment";
 import { Composer, Thread, type Mode } from "./Thread";
-import { DataView, Plots, ScriptView, TableView, type PlotItem, type Tab, type View } from "./Results";
+import { DataView, ModelsView, Plots, ScriptView, TableView, type PlotItem, type Tab, type View } from "./Results";
 import { AddDatabase, Lightbox, NewProject, Palette, SettingsDialog, type SettingsSection } from "./dialogs";
 
-const TABS: [Tab, string, React.ReactNode][] = [["plot", "Plots", <Icon.plot />], ["table", "Table", <Icon.grid />], ["data", "Data", <Icon.layers />], ["script", "Script", <Icon.doc />]];
+const TABS: [Tab, string][] = [["plot", "Plots"], ["table", "Table"], ["data", "Data"], ["models", "Models"], ["script", "Export"]];
 
 function useSystemDark() {
   const [dark, setDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
@@ -24,7 +24,7 @@ function useSystemDark() {
 
 export function App() {
   const [s, setS] = useState<State | null>(null);
-  const [tab, setTab] = useState<Tab>("plot");
+  const [tab, setTab] = useState<Tab>("data");
   const [plot, setPlot] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [dialog, setDialog] = useState<null | "settings" | "db" | "project" | "palette" | "env">(null);
@@ -46,7 +46,11 @@ export function App() {
     lathe.state().then((first) => { if (!updated) setS(first); });
     return off;
   }, []);
-  useLayoutEffect(() => { if (s) applyTheme(s.settings, systemDark); }, [s?.settings, systemDark]);
+  useLayoutEffect(() => {
+    if (!s) return;
+    applyTheme(s.settings, systemDark);
+    if (!IS_MAC) { const css = getComputedStyle(document.documentElement); void lathe.titleBar({ color: css.getPropertyValue("--side").trim(), symbolColor: css.getPropertyValue("--text2").trim() }); }
+  }, [s?.settings, systemDark]);
   // Plots are drawn in R and Python, so tell them the theme's colours whenever they change.
   const plotKey = s ? JSON.stringify(plotTheme(s.settings, systemDark)) : "";
   useEffect(() => { if (plotKey) void lathe.plotTheme(JSON.parse(plotKey)); }, [plotKey, s?.project.dir]);
@@ -64,7 +68,7 @@ export function App() {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      const m = e.metaKey;
+      const m = modKey(e);
       const k = e.key.toLowerCase();
       if (m && k === "k") { e.preventDefault(); setDialog((d) => (d === "palette" ? null : "palette")); }
       else if (m && e.shiftKey && k === "n") { e.preventDefault(); setDialog("project"); }
@@ -76,7 +80,7 @@ export function App() {
       else if (m && k === "b") { e.preventDefault(); setSide((x) => ({ ...x, show: !x.show })); }
       else if (m && k === "j") { e.preventDefault(); setRes((x) => ({ ...x, show: !x.show })); }
       else if (m && k === "l") { e.preventDefault(); setMode("ai"); composer.current?.focus(); }
-      else if (m && ["1", "2", "3", "4"].includes(k)) { e.preventDefault(); setTab(TABS[+k - 1][0]); setRes((x) => ({ ...x, show: true })); }
+      else if (m && ["1", "2", "3", "4", "5"].includes(k)) { e.preventDefault(); setTab(TABS[+k - 1][0]); setRes((x) => ({ ...x, show: true })); }
       else if (e.key === "Escape") {
         if (zoom) setZoom(null);
         else if (dialog) setDialog(null);
@@ -90,12 +94,19 @@ export function App() {
   // The newest plot opens on its own, unless you are looking at something else on purpose.
   const plots = useMemo<PlotItem[]>(() => (s ? s.items.flatMap((i) => (i.kind === "step" ? s.steps[i.id].plots.map((p) => ({ p, step: s.steps[i.id] })) : [])) : []), [s]);
   const lastPlot = plots.at(-1)?.p ?? null;
-  const seenPlot = useRef<string | null>(null);
-  useEffect(() => { if (lastPlot && lastPlot !== seenPlot.current) { const first = seenPlot.current === null; seenPlot.current = lastPlot; setPlot(lastPlot); if (!first) setTab("plot"); } }, [lastPlot]);
+  // Plots a thread already had when it opened don't pull you to the Plots tab; new ones do.
+  const seenPlot = useRef<{ thread: string; plot: string | null } | null>(null);
+  const activeThread = s?.workspace.active;
+  useEffect(() => {
+    if (!activeThread) return;
+    if (seenPlot.current?.thread !== activeThread) { seenPlot.current = { thread: activeThread, plot: lastPlot }; if (lastPlot) setPlot(lastPlot); return; }
+    if (lastPlot && lastPlot !== seenPlot.current.plot) { seenPlot.current.plot = lastPlot; setPlot(lastPlot); setTab("plot"); }
+  }, [lastPlot, activeThread]);
 
   if (!s) return <div className="app" />;
   const thread = s.workspace.threads.find((t) => t.id === s.workspace.active);
   const tables = Object.values(s.tables);
+  const modelCount = Object.values(s.steps).reduce((n, st) => n + (st.models?.length ?? 0), 0);
   const okDbs = s.workspace.connections.filter((c) => c.status === "ok").length;
 
   const drag = (which: "side" | "res") => (e: React.PointerEvent) => {
@@ -123,7 +134,7 @@ export function App() {
         toast(all.length ? `Added ${all.join(", ")}` : "Lathe reads CSV, TSV, Parquet, JSON, Excel and DuckDB or SQLite files");
       }}>
       <header className="titlebar">
-        <button className={`icon-b tb-toggle ${side.show ? "on" : ""}`} title="Sidebar  ⌘B" onClick={() => setSide({ ...side, show: !side.show })}><Icon.sidebar /></button>
+        <button className={`icon-b tb-toggle ${side.show ? "on" : ""}`} title={keys("Sidebar  ⌘B")} onClick={() => setSide({ ...side, show: !side.show })}><Icon.sidebar /></button>
         <Menu className="proj-menu" button={(open, isOpen) => (
           <button className={`crumb ${isOpen ? "on" : ""}`} onClick={open}><Icon.folder /><b>{s.project.name}</b><Icon.down /></button>
         )}>{(close) => (
@@ -138,16 +149,16 @@ export function App() {
             <div className="m-sep" />
             <button className="m-i" onClick={() => { close(); setDialog("project"); }}><span className="m-check"><Icon.plus /></span>New project…<span className="grow" /><Kbd k="⌘ ⇧ N" /></button>
             <button className="m-i" onClick={() => { close(); void lathe.openProject(); }}><span className="m-check"><Icon.folder /></span>Open a folder…<span className="grow" /><Kbd k="⌘ O" /></button>
-            <button className="m-i" onClick={() => { close(); void lathe.reveal(s.project.dir); }}><span className="m-check" />Show in Finder</button>
+            <button className="m-i" onClick={() => { close(); void lathe.reveal(s.project.dir); }}><span className="m-check" />{IS_MAC ? "Show in Finder" : "Show in folder"}</button>
           </>
         )}</Menu>
         <span className="sep">/</span>
         <ThreadTitle id={s.workspace.active} title={thread?.title ?? "New thread"} />
         <span className="grow" />
         <button className="search-pill" onClick={() => setDialog("palette")}><Icon.search /><span>Search or run a command</span><Kbd k="⌘ K" /></button>
-        <button className="icon-b" title="Switch light and dark  ⌘⇧L" onClick={flipMode}>{document.documentElement.dataset.mode === "dark" ? <Icon.sun /> : <Icon.moon />}</button>
-        <button className="icon-b" title="Settings  ⌘," onClick={() => openSettings()}><Icon.gear /></button>
-        <button className={`icon-b tb-toggle ${res.show ? "on" : ""}`} title="Results  ⌘J" onClick={() => setRes({ ...res, show: !res.show })}><Icon.panel /></button>
+        <button className="icon-b" title={keys("Switch light and dark  ⌘⇧L")} onClick={flipMode}>{document.documentElement.dataset.mode === "dark" ? <Icon.sun /> : <Icon.moon />}</button>
+        <button className="icon-b" title={keys("Settings  ⌘,")} onClick={() => openSettings()}><Icon.gear /></button>
+        <button className={`icon-b tb-toggle ${res.show ? "on" : ""}`} title={keys("Results  ⌘J")} onClick={() => setRes({ ...res, show: !res.show })}><Icon.panel /></button>
       </header>
 
       <div className="body" style={{ gridTemplateColumns: cols }}>
@@ -165,11 +176,12 @@ export function App() {
           <section className="results pane-wrap">
             <div className="handle l" onPointerDown={drag("res")} onDoubleClick={() => setRes({ ...res, w: 540 })} />
             <div className="tabs">
-              {TABS.map(([t, label, icon], i) => (
-                <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)} title={`${label}  ⌘${i + 1}`}>
-                  {icon}{label}
+              {TABS.map(([t, label], i) => (
+                <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)} title={keys(`${label}  ⌘${i + 1}`)}>
+                  {label}
                   {t === "data" && tables.length + okDbs > 0 && <i>{tables.length + okDbs}</i>}
                   {t === "plot" && plots.length > 0 && <i>{plots.length}</i>}
+                  {t === "models" && modelCount > 0 && <i>{modelCount}</i>}
                 </button>
               ))}
             </div>
@@ -178,23 +190,24 @@ export function App() {
               {tab === "table" && <TableView s={s} view={view} pick={setView}
                 onSql={(sql) => { setMode("sql"); setDraft(sql); setTimeout(() => composer.current?.focus()); }}
                 onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`Loading ${name} into this thread`); }} />}
-              {tab === "data" && <DataView s={s} open={openTable} openDb={openDb} />}
+              {tab === "data" && <DataView s={s} open={openTable} openDb={openDb} onSql={(code) => edit("sql", code)} />}
+              {tab === "models" && <ModelsView s={s} />}
               {tab === "script" && <ScriptView s={s} />}
             </div>
           </section>
         )}
       </div>
 
-      <footer className="status">
-        <span><Dot status={s.kernels.r.status} />R {s.kernels.r.version}</span>
-        <span><Dot status={s.kernels.python.status} />Python {s.kernels.python.version}</span>
+      <footer className="status" data-r={s.kernels.r.status} data-python={s.kernels.python.status}>
+        {(["r", "python"] as const).filter((l) => s.kernels[l].status === "stopped" || s.kernels[l].problem).map((l) => (
+          <button key={l} className="link-b" onClick={() => openEnv(l)}><Dot status="error" />{l === "r" ? "R" : "Python"} needs attention</button>
+        ))}
         {s.workspace.connections.length > 0 && <span><Icon.db />{okDbs} of {s.workspace.connections.length} databases</span>}
-        <span className="dim ell">{home(s.project.dir)}</span>
         <span className="grow" />
         <button className="link-b" onClick={() => lathe.settings({ ask: s.settings.ask === "always" ? "never" : "always" })}>
           <Icon.eye />{s.settings.ask === "always" ? "Asks before running code" : "Runs code without asking"}
         </button>
-        <button className="link-b" onClick={() => openSettings("privacy")}><Icon.shield />{s.settings.shareRows ? "Names + 20 rows" : "Column names only"}</button>
+        <button className="link-b" onClick={() => openSettings("privacy")}><Icon.shield />{s.settings.shareRows ? "AI sees column names + 20 rows" : "AI sees column names only"}</button>
       </footer>
 
       {drop && <div className="drop"><div><Icon.upload /><b>Drop to add to {s.project.name}</b><small>Data files are copied in. DuckDB and SQLite files are connected where they are.</small></div></div>}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { DbKind, DbTable, NewConnection, Settings, State } from "./types";
 import { ACCENTS, CODE_FONTS, THEMES, type Theme } from "./theme";
 import { Icon } from "./icons";
+import { printTheme } from "./Results";
 import { Kbd, MODELS, Seg, Toggle, home, lathe, num, sqlName, toast } from "./ui";
 
 function Modal({ title, close, className = "", children }: { title: string; close: () => void; className?: string; children: React.ReactNode }) {
@@ -71,7 +72,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
         {section === "ai" && (
           <>
             <h2>AI</h2>
-            <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this Mac, signed in to your own plan or key.</p>
+            <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this computer, signed in to your own plan or key.</p>
             <div className="prov on">
               <span className="mono-b">C</span>
               <div className="rt"><b>Claude</b><small>{s.agent.account ? `Connected through Claude Code · ${s.agent.account}` : "Through Claude Code · connects on your first question"}</small></div>
@@ -90,10 +91,10 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
         {section === "privacy" && (
           <>
             <h2>What the AI can see</h2>
-            <p className="lead">Your code runs on this Mac. The AI reads what you allow here, plus printed output and plots.</p>
+            <p className="lead">Your code runs on this computer. The AI reads what you allow here, plus printed output and plots.</p>
             <div className="s-row"><div className="rt"><b>Column names and types</b><small>Always, so it writes code that runs</small></div><Toggle on set={() => {}} label="Column names" /></div>
             <div className="s-row"><div className="rt"><b>A sample of 20 rows</b><small>When it asks to look at a table</small></div><Toggle on={st.shareRows} set={(v) => set({ shareRows: v })} label="Sample rows" /></div>
-            <div className="s-row"><div className="rt"><b>Whole tables</b><small>Never. Only printed output and plots leave this Mac</small></div><Toggle on={false} set={() => {}} label="Whole tables" /></div>
+            <div className="s-row"><div className="rt"><b>Whole tables</b><small>Never. Only printed output and plots leave this computer</small></div><Toggle on={false} set={() => {}} label="Whole tables" /></div>
             <div className="s-row"><div className="rt"><b>Databases</b><small>Attached read-only. Passwords are encrypted with the macOS Keychain</small></div><Icon.shield className="dim" /></div>
           </>
         )}
@@ -110,7 +111,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
 
 export const SHORTCUTS: [string, string][] = [
   ["⌘ K", "Commands and search"], ["⌘ N", "New thread"], ["⌘ ⇧ N", "New project"], ["⌘ O", "Open a project folder"],
-  ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide results"], ["⌘ 1", "Plots"], ["⌘ 2", "Table"], ["⌘ 3", "Data"], ["⌘ 4", "Script"],
+  ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide results"], ["⌘ 1", "Plots"], ["⌘ 2", "Table"], ["⌘ 3", "Data"], ["⌘ 4", "Models"], ["⌘ 5", "Export a script or paper"],
   ["⌘ L", "Focus the composer"], ["⌘ ,", "Settings"], ["⌘ ⇧ D", "Connect a database"], ["⌘ ⇧ L", "Switch light and dark"],
   ["↵", "Run the proposed step"], ["E", "Edit the proposed step"], ["S", "Skip the proposed step"], ["Esc", "Stop the AI or close"],
 ];
@@ -337,8 +338,9 @@ export function Palette({ s, close, a }: { s: State; close: () => void; a: Palet
     ...ws.connections.flatMap((c) => c.tables.map((t) => ({ group: "Databases", text: `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`, sub: t.rows != null ? `${num(t.rows)} rows` : `${t.columns.length} columns`, run: () => a.openDb(c.id, t.schema, t.name) }))),
     { group: "Data", text: "Add data files…", run: async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); } },
     { group: "Data", text: "Connect a database…", key: "⌘ ⇧ D", run: a.addDb },
-    { group: "Script", text: "Make a script from this thread", key: "⌘ 4", run: () => a.tab("script") },
-    { group: "Script", text: "Rerun everything from scratch", sub: "fresh R and Python", run: () => { a.tab("script"); void lathe.check(); } },
+    { group: "Export", text: "Make a script from this thread", key: "⌘ 5", run: () => { localStorage.setItem("lathe.export", "script"); a.tab("script"); } },
+    { group: "Export", text: "Write this thread up as a paper", sub: "LaTeX and PDF", run: () => { localStorage.setItem("lathe.export", "paper"); a.tab("script"); void lathe.buildPaper(printTheme(s)); } },
+    { group: "Export", text: "Rerun everything from scratch", sub: "fresh R and Python", run: () => { a.tab("script"); void lathe.check(); } },
     { group: "Projects", text: "New project…", key: "⌘ ⇧ N", run: a.newProject },
     { group: "Projects", text: "Open a folder…", key: "⌘ O", run: () => lathe.openProject() },
     ...ws.recent.filter((r) => r.dir !== s.project.dir).map((r) => ({ group: "Projects", text: r.name, sub: home(r.dir), run: () => lathe.openProject(r.dir) })),
