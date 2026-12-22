@@ -3,7 +3,7 @@ import type { DbKind, DbTable, NewConnection, Settings, State } from "./types";
 import { ACCENTS, CODE_FONTS, THEMES, type Theme } from "./theme";
 import { Icon } from "./icons";
 import { printTheme } from "./Results";
-import { Kbd, MODELS, Seg, Toggle, home, lathe, num, sqlName, toast } from "./ui";
+import { IS_MAC, Kbd, MODELS, Seg, Toggle, home, lathe, num, sqlName, toast } from "./ui";
 
 function Modal({ title, close, className = "", children }: { title: string; close: () => void; className?: string; children: React.ReactNode }) {
   return (
@@ -111,7 +111,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
 
 export const SHORTCUTS: [string, string][] = [
   ["⌘ K", "Commands and search"], ["⌘ N", "New thread"], ["⌘ ⇧ N", "New project"], ["⌘ O", "Open a project folder"],
-  ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide results"], ["⌘ 1", "Plots"], ["⌘ 2", "Table"], ["⌘ 3", "Data"], ["⌘ 4", "Models"], ["⌘ 5", "Export a script or paper"],
+  ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide results"], ["⌘ 1", "Plots"], ["⌘ 2", "Table"], ["⌘ 3", "Data"], ["⌘ 4", "Models"], ["⌘ 5", "Quarto script"], ["⌘ 6", "LaTeX paper"],
   ["⌘ L", "Focus the composer"], ["⌘ ,", "Settings"], ["⌘ ⇧ D", "Connect a database"], ["⌘ ⇧ L", "Switch light and dark"],
   ["↵", "Run the proposed step"], ["E", "Edit the proposed step"], ["S", "Skip the proposed step"], ["Esc", "Stop the AI or close"],
 ];
@@ -317,17 +317,32 @@ export function Lightbox({ src, close }: { src: string; close: () => void }) {
 /* ---------------- palette ---------------- */
 
 export type PaletteActions = {
-  mode: (m: "ai" | "sql" | "r" | "python") => void; tab: (t: "plot" | "table" | "data" | "script") => void;
+  switchProject: () => void;
+  mode: (m: "ai" | "sql" | "r" | "python") => void; tab: (t: "plot" | "table" | "data" | "script" | "paper") => void;
   settings: (x?: SettingsSection) => void; addDb: () => void; newProject: () => void; openDb: (conn: string, schema: string, table: string) => void; openTable: (n: string) => void;
   toggleSide: () => void; toggleResults: () => void; flipMode: () => void; env: (l: "python" | "r") => void; home: () => void;
 };
 
-export function Palette({ s, close, a }: { s: State; close: () => void; a: PaletteActions }) {
+export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; s: State; close: () => void; a: PaletteActions }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
-  type Cmd = { group: string; text: string; sub?: string; key?: string; run: () => void };
+  type Cmd = { detail?: string; group: string; text: string; sub?: string; key?: string; run: () => void };
   const ws = s.workspace;
-  const all: Cmd[] = [
+  const recent = ws.recent.filter(r => r.dir !== s.project.dir);
+  const projects: Cmd[] = [
+    ...recent.map((r, i) => ({
+      group: "Recent projects", text: r.name, sub: home(r.dir),
+      detail: [i === 0 && "Previous", `${r.threads ?? 0} thread${r.threads === 1 ? "" : "s"}`].filter(Boolean).join(" · "),
+      run: () => lathe.openProject(r.dir),
+    })),
+    { group: "Projects", text: "New project…", key: "⌘ ⇧ N", run: a.newProject },
+    { group: "Projects", text: "Open a folder…", key: "⌘ O", run: () => lathe.openProject() },
+  ];
+  const all: Cmd[] = projectsOnly ? [
+    ...projects,
+    { group: "Current project", text: s.project.name, sub: home(s.project.dir), detail: "Open", run: () => {} },
+    { group: "Current project", text: IS_MAC ? "Show in Finder" : "Show in folder", run: () => lathe.reveal(s.project.dir) },
+  ] : [
     { group: "Write", text: "Ask the AI", key: "⌘ L", run: () => a.mode("ai") },
     { group: "Write", text: "Run SQL yourself", run: () => a.mode("sql") },
     { group: "Write", text: "Run R yourself", run: () => a.mode("r") },
@@ -339,12 +354,12 @@ export function Palette({ s, close, a }: { s: State; close: () => void; a: Palet
     ...ws.connections.flatMap((c) => c.tables.map((t) => ({ group: "Databases", text: `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`, sub: t.rows != null ? `${num(t.rows)} rows` : `${t.columns.length} columns`, run: () => a.openDb(c.id, t.schema, t.name) }))),
     { group: "Data", text: "Add data files…", run: async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); } },
     { group: "Data", text: "Connect a database…", key: "⌘ ⇧ D", run: a.addDb },
-    { group: "Export", text: "Make a script from this thread", key: "⌘ 5", run: () => { localStorage.setItem("lathe.export", "script"); a.tab("script"); } },
-    { group: "Export", text: "Write this thread up as a paper", sub: "LaTeX and PDF", run: () => { localStorage.setItem("lathe.export", "paper"); a.tab("script"); void lathe.buildPaper(printTheme(s)); } },
+    { group: "View", text: "View LaTeX paper", key: "⌘ 6", run: () => a.tab("paper") },
+    { group: "Export", text: "Make a script from this thread", key: "⌘ 5", run: () => a.tab("script") },
+    { group: "Export", text: "Write this thread up as a paper", sub: "LaTeX and PDF", run: () => { a.tab("paper"); void lathe.buildPaper(printTheme(s)); } },
     { group: "Export", text: "Rerun everything from scratch", sub: "fresh R and Python", run: () => { a.tab("script"); void lathe.check(); } },
-    { group: "Projects", text: "New project…", key: "⌘ ⇧ N", run: a.newProject },
-    { group: "Projects", text: "Open a folder…", key: "⌘ O", run: () => lathe.openProject() },
-    ...ws.recent.filter((r) => r.dir !== s.project.dir).map((r) => ({ group: "Projects", text: r.name, sub: home(r.dir), run: () => lathe.openProject(r.dir) })),
+    { group: "Projects", text: "Switch project…", key: "⌘ ⇧ P", run: a.switchProject },
+    ...projects,
     { group: "View", text: "Switch light and dark", key: "⌘ ⇧ L", run: a.flipMode },
     ...Object.entries(THEMES).map(([k, t]) => ({ group: "View", text: `Theme: ${t.name}`, sub: t.mode, run: () => lathe.settings(t.mode === "dark" ? { darkTheme: k, appearance: "dark" } : { lightTheme: k, appearance: "light" }) })),
     { group: "View", text: "Show or hide the sidebar", key: "⌘ B", run: a.toggleSide },
@@ -366,8 +381,8 @@ export function Palette({ s, close, a }: { s: State; close: () => void; a: Palet
   return (
     <>
       <div className="shade clear" onClick={close} />
-      <div className="palette" role="dialog" aria-label="Commands">
-        <div className="p-in"><Icon.search /><input autoFocus value={q} placeholder="Search commands, threads, tables, databases" onChange={(e) => { setQ(e.target.value); setSel(0); }}
+      <div className={projectsOnly ? "palette switcher" : "palette"} role="dialog" aria-label={projectsOnly ? "Switch project" : "Commands"}>
+        <div className="p-in"><Icon.search /><input autoFocus value={q} placeholder={projectsOnly ? "Switch project by name or folder…" : "Search commands, threads, tables, databases"} onChange={(e) => { setQ(e.target.value); setSel(0); }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") { e.preventDefault(); setSel((x) => Math.min(shown.length - 1, x + 1)); }
             if (e.key === "ArrowUp") { e.preventDefault(); setSel((x) => Math.max(0, x - 1)); }
@@ -378,10 +393,13 @@ export function Palette({ s, close, a }: { s: State; close: () => void; a: Palet
             const head = c.group !== last ? <div className="pg">{c.group}</div> : null;
             last = c.group;
             return <div key={c.group + c.text + i}>{head}<button className={`prow ${i === sel ? "on" : ""}`} ref={i === sel ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined} onMouseMove={() => setSel(i)} onClick={() => go(c)}>
-              <span className="pt">{c.text}</span>{c.sub && <span className="ps">{c.sub}</span>}<span className="grow" />{c.key && <Kbd k={c.key} />}
+              {projectsOnly && c.sub ? <>
+                <Icon.folder /><span className="switch-path" title={c.sub}><b>{c.text}</b><small>{c.sub}</small></span>
+                <span className="ps">{c.detail}</span>
+              </> : <><span className="pt">{c.text}</span>{c.sub && <span className="ps">{c.sub}</span>}</>}<span className="grow" />{c.key && <Kbd k={c.key} />}
             </button></div>;
           })}
-          {shown.length === 0 && <div className="pg">Nothing matches</div>}
+          {shown.length === 0 && <div className="pg">{projectsOnly ? "No matching projects" : "Nothing matches"}</div>}
         </div>
       </div>
     </>

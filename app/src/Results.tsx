@@ -4,14 +4,15 @@ import { paint } from "./paint";
 import { plotTheme } from "./theme";
 const PdfPages = lazy(() => import("./PdfPages").then((m) => ({ default: m.PdfPages })));
 import { paperKey } from "./paperKey";
+import { ChartPreview } from "./ChartPreview";
 import { ColumnsView } from "./Columns";
 import { ModelDetail } from "./ModelDetail";
 import { checks } from "./modelChecks";
 import { Icon } from "./icons";
 import { saveTable } from "./Sidebar";
-import { Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
+import { revealInThread, Empty, IS_MAC, LANG, Tag, ago, fileUrl, home, lathe, num, toast } from "./ui";
 
-export type Tab = "plot" | "table" | "data" | "models" | "script";
+export type Tab = "plot" | "table" | "data" | "models" | "script" | "paper";
 export type View = { kind: "table"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
 export type PlotItem = { p: string; step: Step };
 
@@ -20,8 +21,11 @@ export function Plots({ plots, current, pick, zoom }: { plots: PlotItem[]; curre
   const cur = plots.find((x) => x.p === current) ?? plots.at(-1)!;
   return (
     <>
+      <button className="origin" onClick={() => revealInThread(`step-${cur.step.id}`)}>
+        <Icon.plot /><span className="ell">Step {cur.step.n} · {cur.step.title}</span><b>View in chat ↖</b>
+      </button>
       <div className="p-head">
-        <div><h3>{cur.step.title}</h3><p className="sub">Step {cur.step.n} · {LANG[cur.step.lang]}</p></div>
+        <h3>{LANG[cur.step.lang]} figure</h3>
         <span className="grow" />
         <button className="icon-btn" title="Copy image" onClick={async () => { await lathe.copyPlot(cur.p); toast("Copied the plot"); }}><Icon.copy /></button>
         <button className="icon-btn" title={IS_MAC ? "Show in Finder" : "Show in folder"} onClick={() => lathe.reveal(cur.p)}><Icon.folder /></button>
@@ -37,8 +41,8 @@ export function Plots({ plots, current, pick, zoom }: { plots: PlotItem[]; curre
 }
 
 export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; view: View | null; pick: (v: View) => void; onSql: (sql: string) => void; onLoad: (sql: string, name: string, title: string) => void; onAsk: (text: string) => void }) {
-  const [show, setShow] = useState<"rows" | "columns">(() => (localStorage.getItem("lathe.tableShow") === "columns" ? "columns" : "rows"));
-  const pickShow = (x: "rows" | "columns") => { localStorage.setItem("lathe.tableShow", x); setShow(x); };
+  const [show, setShow] = useState<"rows" | "columns" | "chart">(() => (localStorage.getItem("lathe.tableShow") === "chart" ? "chart" : localStorage.getItem("lathe.tableShow") === "columns" ? "columns" : "rows"));
+  const pickShow = (x: "rows" | "columns" | "chart") => { localStorage.setItem("lathe.tableShow", x); setShow(x); };
   const tables = Object.values(s.tables);
   const v: View | null = view ?? (tables.at(-1) ? { kind: "table", name: tables.at(-1)!.name } : null);
   const t = v?.kind === "table" ? s.tables[v.name] : undefined;
@@ -80,6 +84,7 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
           <div className="seg mini">
             <button className={show === "rows" ? "on" : ""} onClick={() => pickShow("rows")}>Rows</button>
             <button className={show === "columns" ? "on" : ""} onClick={() => pickShow("columns")}>Columns</button>
+            <button className={show === "chart" ? "on" : ""} onClick={() => pickShow("chart")}>Chart</button>
           </div>
         )}
         <span className="grow" />
@@ -94,7 +99,9 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
       {t && show === "columns" ? <ColumnsView name={t.name} version={t.version} onAsk={onAsk} /> : <>
         {!data && <div className="loading"><span className="spin" />Loading</div>}
         {data && "error" in data && <p className="say err">{data.error}</p>}
-        {data && "rows" in data && <DataGrid grid={data} total={data.total ?? t?.rows ?? null} />}
+        {data && "rows" in data && (t && show === "chart"
+          ? <ChartPreview key={key} grid={data} name={t.name} onAsk={onAsk} />
+          : <DataGrid grid={data} total={data.total ?? t?.rows ?? null} />)}
       </>}
     </div>
   );
@@ -211,41 +218,51 @@ export function DataView({ s, open, openDb, onSql }: { s: State; open: (n: strin
 }
 
 export function ScriptView({ s }: { s: State }) {
-  const [kind, setKind] = useLocalKind();
-  const keptCount = Object.values(s.steps).filter((x) => x.kept && x.status === "done").length;
-  return (
-    <>
-      <div className="exp-h">
-        <div className="seg">
-          <button className={kind === "script" ? "on" : ""} onClick={() => setKind("script")}>Script</button>
-          <button className={kind === "paper" ? "on" : ""} onClick={() => setKind("paper")}>Paper</button>
-        </div>
-      </div>
-      {!keptCount
-        ? <Empty icon={<Icon.doc />} title="Nothing to export yet" text="The steps you keep become one Quarto script that anyone can rerun, or a LaTeX paper with your tables, figures and models." />
-        : kind === "script" ? <QuartoView s={s} keptCount={keptCount} /> : <PaperView s={s} keptCount={keptCount} />}
-    </>
-  );
-}
-
-function useLocalKind(): ["script" | "paper", (k: "script" | "paper") => void] {
-  const [k, set] = useState<"script" | "paper">(() => (localStorage.getItem("lathe.export") === "paper" ? "paper" : "script"));
-  return [k, (v) => { localStorage.setItem("lathe.export", v); set(v); }];
+  const keptCount = Object.values(s.steps).filter(x => x.kept && x.status === "done").length;
+  return keptCount ? <QuartoView s={s} keptCount={keptCount} /> :
+    <Empty icon={<Icon.file />} title="No script yet" text="The steps you keep become a Quarto script you can rerun." />;
 }
 
 /** The kept steps written up as a paper: LaTeX source in the project's paper/ folder, compiled to PDF and shown here. */
-function PaperView({ s, keptCount }: { s: State; keptCount: number }) {
+export function PaperView({ s }: { s: State }) {
+  const keptCount = Object.values(s.steps).filter(x => x.kept && x.status === "done").length;
   const p = s.paper;
   const [tex, setTex] = useState("");
   const [source, setSource] = useState(false);
-  useEffect(() => { if (source || !p.pdf) void lathe.paper().then(setTex); }, [source, p.pdf, s.items.length, keptCount]);
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const file = await lathe.saveLatex();
+      toast("Saved main.tex and figures in paper/" + file.split(/[\\/]/).at(-2), { label: "Show file", run: () => void lathe.reveal(file) });
+    } catch (error) { toast(String(error)); }
+    finally { setSaving(false); }
+  };
+  useEffect(() => {
+    let current = true;
+    if (source) void lathe.paper().then(text => { if (current) setTex(text); });
+    return () => { current = false; };
+  }, [source, p.pdf, s.project.dir, s.workspace.active, s.items.length, keptCount, s.restored?.saved]);
   const building = p.status === "building";
-  const stale = !!p.pdf && p.key !== paperKey(s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : [])).filter((x) => x.kept && x.status === "done"));
+  useEffect(() => { if (building) setSource(false); }, [building]);
+  const stale = !!p.pdf && p.key !== paperKey(s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : [])).filter((x) => x.kept && x.status === "done"), s.items);
+  if (!keptCount && !p.pdf) return <Empty icon={<Icon.doc />} title="Your paper will appear here"
+    text="Ask Lathe to analyse your data. Once a step runs, you can build a paper from the results, figures and code." />;
   return (
     <div className="paper">
-      <p className="models-lead">The {keptCount} kept steps as a LaTeX paper, with tables, figures, models and a code appendix.</p>
-      {p.pdf && !source && p.status !== "building"
+      <div className="paper-intro">
+        <div className="seg mini">
+          <button className={source ? "" : "on"} onClick={() => setSource(false)}>PDF</button>
+          <button className={source ? "on" : ""} onClick={() => setSource(true)}>Source</button>
+        </div>
+        <span className="grow"/>
+        <button className="btn sm" title="Save main.tex and figures in a new folder under paper/" disabled={saving || building || !keptCount} onClick={save}>{saving ? "Saving…" : "Save LaTeX"}</button>
+        {p.pdf && <button className="icon-btn" title={IS_MAC ? "Show PDF in Finder" : "Show PDF in folder"} onClick={() => lathe.reveal(p.pdf!)}><Icon.folder /></button>}
+      </div>
+      {!source ? p.pdf && !building
         ? <Suspense fallback={<div className="pdf-pages" />}><PdfPages file={p.pdf} version={p.built} /></Suspense>
+        : <div className="paper-start"><Empty icon={<Icon.doc />} title={building ? "Typesetting…" : "Preview your paper"}
+          text={building ? p.detail : p.status === "failed" ? p.detail : `Build a PDF from ${keptCount} kept ${keptCount === 1 ? "step" : "steps"}, including figures, tables and a code appendix. You can also view the LaTeX source without compiling.`} /></div>
         : <>
             <div className="file-h"><Icon.file /><span>{p.tex ? p.tex.split("/").pop() : "paper.tex"}</span><span className="grow" /><span className="dim">{tex.split("\n").length} lines</span>
               <button className="icon-btn" title="Copy" onClick={() => { void navigator.clipboard.writeText(tex); toast("Copied the LaTeX"); }}><Icon.copy /></button>
@@ -255,12 +272,10 @@ function PaperView({ s, keptCount }: { s: State; keptCount: number }) {
       <div className="foot">
         <span className={`verified ${p.status === "failed" ? "failed" : ""}`} title={p.detail}>
           {building && <span className="spin" />}
-          <span className="ell">{building ? p.detail || "Typesetting…" : p.status === "failed" ? p.detail : p.pdf ? (stale ? "Steps changed since this was built" : ago(p.built ?? 0) === "now" ? "Built just now" : `Built ${ago(p.built ?? 0)} ago`) : "Builds with Tectonic or pdflatex, if installed."}</span>
+          <span className="ell">{building ? p.detail || "Typesetting…" : p.status === "failed" ? p.detail : p.pdf ? (stale ? "Thread changed since this was built" : ago(p.built ?? 0) === "now" ? "Built just now" : `Built ${ago(p.built ?? 0)} ago`) : "Builds with Tectonic or pdflatex, if installed."}</span>
         </span>
         <span className="grow" />
-        {p.pdf && <button className="btn ghost" onClick={() => setSource(!source)}>{source ? "Show PDF" : "Show LaTeX"}</button>}
-        {p.pdf && <button className="btn ghost" onClick={() => lathe.reveal(p.pdf!)}>{IS_MAC ? "Show in Finder" : "Show in folder"}</button>}
-        <button className={`btn ${!p.pdf || stale ? "pri" : ""}`} disabled={building} onClick={() => { setSource(false); void lathe.buildPaper(printTheme(s)); }}>{p.pdf ? "Rebuild PDF" : "Build PDF"}</button>
+        <button className={`btn ${!p.pdf || stale ? "pri" : ""}`} disabled={building || !keptCount} onClick={() => { setSource(false); void lathe.buildPaper(printTheme(s)); }}>{p.pdf ? "Rebuild PDF" : "Build PDF"}</button>
       </div>
     </div>
   );

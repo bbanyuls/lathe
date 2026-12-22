@@ -41,7 +41,7 @@ export type Model = {
   coefs?: Coef[] | null; resid?: Residuals | null; k?: number | null; // k: parameters estimated
 };
 
-export type Diff = { rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
+export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
 export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "step"; id: string } | { kind: "error"; text: string };
 
@@ -99,6 +99,7 @@ export type ThreadSummary = {
   outline: { title: string; lang: StepLang; status: Step["status"] }[]; // the first few steps
   question?: string; answer?: string; // the first question asked, and the AI's last answer
   plot?: string; // the newest plot
+  output?: Pick<Table, "name" | "rows" | "cols">;
   models: { name: string; target: string; lang: "r" | "python"; metric?: [string, number]; problems: number; checked: boolean }[];
   paper?: { pdf: string; built: number };
 };
@@ -171,6 +172,7 @@ export type Api = {
   sample(name: string): Promise<Grid>;
   script(): Promise<string>;
   paper(): Promise<string>;
+  saveLatex(): Promise<string>;
   rerunStale(): Promise<void>;
   profile(name: string): Promise<Profile>;
   buildPaper(print?: PlotTheme): Promise<void>;

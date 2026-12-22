@@ -1,5 +1,5 @@
 // One thread of work in a project: its R and Python kernels, the tables they share, the steps, and the AI.
-import { readdirSync, statSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync, copyFileSync } from "node:fs";
+import { readdirSync, statSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync, copyFileSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { z } from "zod";
@@ -13,7 +13,7 @@ import { paperKey } from "../src/paperKey.js";
 import { staleSteps } from "../src/stale.js";
 import { checks, checkText } from "../src/modelChecks.js";
 
-const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table"].map((t) => `mcp__lathe__${t}`);
+const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table", "prepare_paper"].map((t) => `mcp__lathe__${t}`);
 const kernelFor = (lang: StepLang): Lang => (lang === "r" ? "r" : "python");
 const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?)$/i;
 const NOT_DATA = new Set(["r-packages.json", "package.json", "package-lock.json", "tsconfig.json"]); // project files, not data
@@ -118,7 +118,9 @@ export class Session {
     return { header: lines[0] ?? [], types: s.table.columns.map((c: any) => c.type), rows: lines.slice(1) };
   }
 
+  private disposed = false;
   private changed() {
+    if (this.disposed) return;
     this.opts.onChange(this);
     if (this.scratch) return;
     if (this.saveTimer) clearTimeout(this.saveTimer);
@@ -128,6 +130,7 @@ export class Session {
   private get threadFile() { return path.join(this.work, "thread.json"); }
 
   private save() {
+    this.saveTimer = null;
     const { items, steps } = this.state;
     writeFileSync(this.threadFile, JSON.stringify({ version: 1, saved: new Date().toISOString(), sessionId: this.sessionId, items, steps, paper: this.state.paper.status === "done" ? this.state.paper : undefined }));
   }
@@ -153,7 +156,7 @@ export class Session {
     for (const st of this.kept()) await this.runStep(st);
   }
 
-  get busy() { return this.state.agent.status === "working" || Object.values(this.state.steps).some((s) => s.status === "running" || s.status === "proposed"); }
+  get busy() { return this.state.paper.status === "building" || this.state.agent.status === "working" || Object.values(this.state.steps).some((s) => s.status === "running" || s.status === "proposed"); }
 
   refreshFiles() { this.state.project.files = this.files(); this.changed(); }
 
@@ -304,7 +307,7 @@ export class Session {
     return { content, isError: !reply.ok };
   }
 
-  private server() {
+  private server(queuePaper: () => void) {
     const runner = (lang: StepLang) => async (args: { title: string; code?: string; query?: string; save_as?: string }) => {
       const step = this.newStep(lang, args.title, args.code ?? args.query ?? "", "ai", args.save_as);
       const decision = await this.approve(step);
@@ -326,6 +329,13 @@ export class Session {
           { title, code: z.string() }, runner("r")),
         tool("run_python", "Run Python code in the session's Python process. State persists; pandas is imported as pd; matplotlib figures are captured. DataFrames are shared with R and SQL by name.",
           { title, code: z.string() }, runner("python")),
+        tool("prepare_paper", "Queue a PDF from the kept results after the final answer. Only use when the user requests a paper or PDF. This will not rerun code.", {}, async () => {
+          if (!this.kept().length || this.state.paper.status === "building") {
+            return { content: [{ type: "text" as const, text: this.kept().length ? "A paper is already building." : "You need a completed, kept analysis step first." }], isError: true };
+          }
+          queuePaper();
+          return { content: [{ type: "text" as const, text: "Queued. Finish with the findings and caveats for the paper. The viewer will display compilation progress after your reply." }] };
+        }),
         tool("look_at_table", "See a table's columns and types and, if the user allows it, a few rows and a summary of every column (missing, distinct, quartiles, top values). Look before you model.", { name: z.string() }, async ({ name }) => {
           const t = this.state.tables[name];
           if (!t) return { content: [{ type: "text" as const, text: `No table called ${name}. Tables: ${Object.keys(this.state.tables).join(", ") || "none yet"}.` }], isError: true };
@@ -348,12 +358,14 @@ export class Session {
 
 How to work:
 - Do the analysis in small steps. Each tool call is one step that does one thing, with a short plain title.
-- Pick the language that fits: SQL (DuckDB) to load, filter, join and summarise files; R for statistics and econometrics; Python for everything else and for plots. Tables move between languages by name on their own.
+- Choose the language for each step yourself. Never ask the user to pick a language. Respect an explicit choice. Use SQL (DuckDB) to load, filter, join and summarise files; R for statistics and econometrics; Python for everything else and for plots. Tables move between languages by name on their own.
 - Only use packages that are installed. R: ${r.packages.join(", ") || "base R only"}. Python: ${python.packages.join(", ") || "standard library"}. ${this.opts.envNote()} If you need a package that isn't there, say which one in a sentence; the user can install it from the step's error with one click. Never install packages from code.
 - Machine learning: hold out a test set, start from a simple baseline, and after fitting each model call log_model() so the user can compare models in the Models tab. Python: log_model("name", fitted_model, X_test=X_test, y_test=y_test) for scikit-learn (metrics are worked out for you), or log_model("name", statsmodels_result). R: log_model("name", fit) for lm/glm, or log_model("name", fit, test = list(y = y_test, pred = predictions)). Compare models on the same test set.
 - Statistics: call look_at_table before modelling a table, and mention missing values, skew or odd values that matter. Report estimates with their uncertainty (standard errors or 95% intervals) and the size of an effect, not only whether it is significant. Check a model's assumptions with a residual plot when it matters, and say plainly when the data can't answer the question (too few observations, confounding, selection).
 - Read a file before assuming its columns. Never print whole large tables; print heads or summaries.
 - If a step fails, read the error and fix it in the next step. Don't repeat a step the user skipped.
+- When the user explicitly requests a paper or PDF, complete the requested analysis first, then call prepare_paper. Do not use it just to plan a paper. Your final answer is included in the paper, so write findings, not build instructions. Never claim the PDF has finished compiling.
+- When an equation helps, use LaTeX between double dollar signs for display or single dollar signs for inline math. Explain the variables briefly. Figures appear in the conversation with the step that created them.
 - When you're done, answer in 2–4 plain sentences: what you found, with the key numbers, and any caveat. Don't claim more than the output shows. No markdown headings.
 
 Files in the project folder:
@@ -369,8 +381,14 @@ Tables in the session:
 ${tables || "(none yet)"}`;
   }
 
-  async ask(text: string) {
+  async ask(text: string, title: () => string) {
     if (this.state.agent.status === "working") return;
+    if (text.trim() === "/paper") {
+      await this.buildPaper(title(), undefined, true);
+      return;
+    }
+    let requested = false;
+    let completed = false;
     this.state.restored = null;
     this.state.items.push({ kind: "you", text });
     this.state.agent = { ...this.state.agent, status: "working", error: null };
@@ -383,7 +401,7 @@ ${tables || "(none yet)"}`;
           model: this.state.settings.model,
           cwd: this.dir,
           tools: [],
-          mcpServers: { lathe: this.server() },
+          mcpServers: { lathe: this.server(() => { requested = true; }) },
           allowedTools: TOOLS,
           systemPrompt: this.systemPrompt(),
           settingSources: [],
@@ -401,7 +419,8 @@ ${tables || "(none yet)"}`;
           this.changed();
         } else if (m.type === "result") {
           this.state.agent.turns++;
-          if (m.subtype !== "success") this.state.agent.error = "The AI stopped before finishing.";
+          completed = m.subtype === "success";
+          if (!completed) this.state.agent.error = "The AI stopped before finishing.";
         }
       }
     } catch (e: any) {
@@ -413,10 +432,12 @@ ${tables || "(none yet)"}`;
         this.state.items.push({ kind: "error", text: this.state.agent.error });
       }
     } finally {
+      const build = requested && completed && !this.abort?.signal.aborted && !this.disposed && !this.state.agent.error;
       for (const [id] of this.decisions) this.decide(id, "skip");
       this.state.agent.status = "idle";
       this.abort = null;
       this.changed();
+      if (build) await this.buildPaper(title(), undefined, true);
     }
   }
 
@@ -450,21 +471,46 @@ ${tables || "(none yet)"}`;
     return toLatex({ title, state: this.state, kept, samples, figures, date });
   }
 
+  // Create an independent copy so later PDF builds cannot overwrite manual edits.
+  async saveLatex(title: string) {
+    const parent = path.join(this.dir, "paper");
+    mkdirSync(parent, { recursive: true });
+    const dir = mkdtempSync(path.join(parent, "latex-"));
+    try {
+      const tex = await this.paperTex(title, (src, i, step) => {
+        const name = `figure-${step.n}-${i}.png`;
+        if (!existsSync(src)) throw new Error(`Missing figure from step ${step.n}. Rerun it before exporting.`);
+        copyFileSync(src, path.join(dir, name));
+        return name;
+      });
+      const file = path.join(dir, "main.tex");
+      writeFileSync(file, tex);
+      return file;
+    } catch (error) {
+      rmSync(dir, { recursive: true, force: true });
+      throw error;
+    }
+  }
+
   /** Write paper/<title>.tex with its figures into the project, then compile it to PDF.
    *  Plots on screen follow the app's theme; for print they're redrawn on white by rerunning the kept steps in fresh sessions. */
-  async buildPaper(title: string, print?: PlotTheme) {
+  async buildPaper(title: string, print?: PlotTheme, fromChat = false) {
     if (this.state.paper.status === "building") return;
     if (!this.kept().length) { this.state.paper = { status: "failed", detail: "Keep at least one step that ran, then build the paper." }; this.changed(); return; }
-    const dir = path.join(this.dir, "paper");
+    const parent = path.join(this.dir, "paper");
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "paper";
-    const figDir = path.join(dir, `${slug}-figures`);
     this.state.paper = { ...this.state.paper, status: "building", detail: "Writing the paper…" };
     this.changed();
     const kept = this.kept();
+    const key = paperKey(kept, this.state.items);
     const redraw = !!print && kept.some((s) => s.plots.length) && this.plotTheme?.bg.toLowerCase() !== print.bg.toLowerCase();
     const fresh = redraw ? new Session({ ...this.opts, settings: this.state.settings, onChange: () => {}, scratch: true, db: { ...this.opts.db, report: () => {} } }) : null;
     const redrawn: Record<string, string[]> = {};
     try {
+      // Chat builds are independent snapshots. Never replace an edited paper or replay its code.
+      mkdirSync(parent, { recursive: true });
+      const dir = fromChat ? mkdtempSync(path.join(parent, "draft-")) : parent;
+      const figDir = path.join(dir, `${slug}-figures`);
       if (fresh && print) {
         this.state.paper = { ...this.state.paper, detail: "Redrawing the figures on white…" };
         this.changed();
@@ -476,7 +522,7 @@ ${tables || "(none yet)"}`;
           redrawn[s.id] = copy.plots;
         }
       }
-      rmSync(figDir, { recursive: true, force: true });
+      if (!fromChat) rmSync(figDir, { recursive: true, force: true });
       mkdirSync(figDir, { recursive: true });
       const tex = await this.paperTex(title, (p, i, s) => {
         const name = `step${s.n}-${i}.png`;
@@ -497,13 +543,14 @@ ${tables || "(none yet)"}`;
       });
       const pdf = path.join(dir, `${slug}.pdf`);
       this.state.paper = r.ok && existsSync(pdf)
-        ? { status: "done", detail: "", tex: file, pdf, built: Date.now(), key: paperKey(kept) }
+        ? { status: "done", detail: "", tex: file, pdf, built: Date.now(), key }
         : { status: "failed", detail: r.error ?? "The PDF wasn't made.", tex: file };
     } catch (e) {
       this.state.paper = { status: "failed", detail: String((e as Error).message ?? e) };
     } finally {
       fresh?.dispose();
     }
+    if (this.disposed) return;
     this.state.project.files = this.files();
     this.save();
     this.changed();
@@ -556,7 +603,16 @@ ${tables || "(none yet)"}`;
     this.changed();
   }
 
-  dispose() { this.abort?.abort(); this.kernels.r.stop(); this.kernels.python.stop(); }
+  dispose() {
+    this.disposed = true;
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.save();
+    }
+    this.abort?.abort();
+    this.kernels.r.stop();
+    this.kernels.python.stop();
+  }
 }
 
 function parseCsv(text: string): string[][] {

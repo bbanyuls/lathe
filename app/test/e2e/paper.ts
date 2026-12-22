@@ -15,27 +15,34 @@ await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][d
 const run = async (mode: string, code: string) => {
   // Count before sending: on a fast machine the new card exists by the time the key press returns.
   const n = (await w.locator(".card").count()) + 1;
-  await w.click(`.composer .seg >> text="${mode}"`);
+  await w.click(".compose-tools");
+  await w.click(`.compose-menu >> text="${mode}"`);
   await w.fill(".composer textarea", code);
   await w.keyboard.press(`${MOD}+Enter`);
   await w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 60000 });
 };
 
-await run("Python", "panel = __import__('pandas').read_csv('gdp.csv')\npanel.shape");
-await run("Python", "growth = panel.sort_values('year').groupby('country').gdp.agg(['first', 'last']).reset_index()\ngrowth['growth_pct'] = 100 * (growth['last'] / growth['first']) ** (1 / 33) - 100\ngrowth = growth.nlargest(8, 'growth_pct')");
-await run("Python", "import matplotlib.pyplot as plt\nplt.figure(figsize=(6, 3.5))\nplt.barh(growth.country, growth.growth_pct, color='#6160ad')\nplt.xlabel('Average growth, % a year')\nplt.tight_layout()\nplt.show()");
-await run("R", "fit <- lm(growth_pct ~ log(first), data = growth)\nlog_model(\"catch-up\", fit)\nfit2 <- lm(growth_pct ~ 1, data = growth)\nlog_model(\"mean only\", fit2)");
+await run("Python", "# GDP per capita growth, 1970 to 2003\npanel = __import__('pandas').read_csv('gdp.csv')\npanel.shape");
+await run("Python", "# Eight fastest growing economies\ngrowth = panel.sort_values('year').groupby('country').gdp.agg(['first', 'last']).reset_index()\ngrowth['growth_pct'] = 100 * (growth['last'] / growth['first']) ** (1 / 33) - 100\ngrowth = growth.nlargest(8, 'growth_pct')");
+await run("Python", "# Annual growth by country\nimport matplotlib.pyplot as plt\nplt.figure(figsize=(6, 3.5))\nplt.barh(growth.country, growth.growth_pct, color='#6160ad')\nplt.xlabel('Average growth, % a year')\nplt.tight_layout()\nplt.show()");
+await run("R", "# Compare two models for the selected economies\nfit <- lm(growth_pct ~ log(first), data = growth)\nlog_model(\"catch-up\", fit)\nfit2 <- lm(growth_pct ~ 1, data = growth)\nlog_model(\"mean only\", fit2)");
 ok("four steps ran", await w.locator(".card .stat.done").count() === 4);
 ok("two models logged", (await w.locator('.tabs >> text="Models"').innerText()).includes("2"));
 
-await w.click('.tabs >> text="Export"');
-await w.click('.exp-h >> text="Paper"');
+await w.click(".paper-link");
+ok("paper opens in PDF mode", await w.locator(".paper-start").isVisible());
+await w.click('.paper-intro >> text="Source"');
 await w.waitForFunction(() => (document.querySelector(".code.tex")?.textContent ?? "").includes("\\end{document}"), null, { timeout: 20000 });
 const preview = await w.locator(".code.tex").innerText();
 ok("each model's estimates get a table with 95% intervals", preview.includes("caption{Estimates for catch-up, with 95\\% confidence intervals.}") && /log\(first\)\}? & -?[\d.]+ & \[/.test(preview));
 ok("each model's residual checks are reported", preview.includes("paragraph{Checks of catch-up.}"));
 ok("LaTeX preview shows the document", preview.includes("\\begin{document}") && preview.includes("\\section{Analysis}"));
 await shot("paper-1-source");
+await w.click('.paper >> text="Save LaTeX"');
+await w.waitForSelector('text=Saved main.tex', { timeout: 5000 });
+const folder = M + "/paper/" + readdirSync(M + "/paper").find(f => f.startsWith("latex-"));
+const source = readFileSync(folder + "/main.tex", "utf8");
+ok("standalone source and figure", source.includes("{figure-3-1.png}") && existsSync(folder + "/figure-3-1.png"));
 
 const t0 = Date.now();
 await w.click('.paper >> text="Build PDF"');
@@ -59,6 +66,35 @@ if (pdf) {
   } catch { /* Spotlight may not have indexed it yet */ }
 }
 await w.waitForTimeout(1500);
+await w.waitForSelector("text=Saved main.tex", { state: "hidden" });
 await shot("paper-2-pdf");
+await w.click('[title="Next page"]');
+ok("turns the page", (await w.locator(".pdf-controls").innerText()).includes("2 /"));
+await w.click('[title="Zoom in"]');
+ok("zooms the document", (await w.locator(".pdf-controls").innerText()).includes("125%"));
+await w.click('[title="Fit width"]');
+await w.click('.paper-intro >> text="Source"');
+await w.waitForSelector(".code.tex");
+await w.click('.paper-intro >> text="PDF"');
+await w.waitForSelector(".pdf-pages canvas");
+ok("returns from source to the typeset paper", true);
+await w.click('.tabs button:has-text("Models")');
+await w.waitForTimeout(350);
+await shot("paper-3-models");
+// The local shortcut builds a separate snapshot without asking a model or replaying code.
+const before = await w.evaluate(() => (window as any).lathe.state());
+await w.fill(".composer textarea", "/pa");
+await w.click(".slash-paper", { timeout: 5000 });
+await w.keyboard.press("Enter");
+await w.waitForSelector(".pdf-pages canvas", { timeout: 30000 });
+const after = await w.evaluate(() => (window as any).lathe.state());
+ok("chat opens a new PDF and preserves the earlier build", after.paper.pdf !== before.paper.pdf &&
+  existsSync(after.paper.pdf) && readFileSync(before.paper.tex, "utf8") === tex);
+ok("shortcut skips AI and step execution", after.agent.turns === before.agent.turns &&
+  JSON.stringify(after.steps) === JSON.stringify(before.steps) && after.items.length === before.items.length);
+await w.click('.tabs >> text="Data"');
+await w.click(".thread-paper");
+await w.waitForSelector(".pdf-pages canvas", { timeout: 10000 });
+ok("thread links back to the built paper", true);
 await app.close();
 if (bad) { console.log(`${bad} failed`); process.exit(1); }

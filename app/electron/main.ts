@@ -71,7 +71,11 @@ const handle = (name: string, fn: (...args: any[]) => unknown) => ipcMain.handle
 handle("titleBar", (o: { color: string; symbolColor: string }) => { if (!IS_MAC) win?.setTitleBarOverlay({ ...o, height: 44 }); });
 
 handle("state", () => ({ ...thread().state, workspace: need().workspace() }));
-handle("ask", (text: string) => thread().ask(text));
+handle("ask", (text: string) => {
+  const owner = need();
+  const id = owner.workspace().active;
+  return owner.active.ask(text, () => owner.workspace().threads.find(t => t.id === id)?.title || "Analysis");
+});
 handle("stop", () => thread().stop());
 handle("decide", (id: string, choice: "run" | "skip", code?: string) => thread().decide(id, choice, code));
 handle("runCode", (lang, code: string, saveAs?: string, title?: string) => thread().runCode(lang, code, saveAs, title));
@@ -86,6 +90,7 @@ handle("sample", (name: string) => thread().sample(name));
 handle("script", () => thread().script());
 handle("saveScript", () => thread().saveScript());
 const threadTitle = () => { const w = need().workspace(); return w.threads.find((t) => t.id === w.active)?.title || need().workspace().active; };
+handle("saveLatex", () => thread().saveLatex(threadTitle()));
 handle("paper", () => thread().paperTex(threadTitle()));
 handle("readPdf", (file: string) => {
   const dir = path.join(need().dir, "paper");
@@ -116,6 +121,15 @@ handle("deleteThread", async (id: string) => {
   if (response === 0) await need().remove(id);
 });
 
+function canLeaveProject() {
+  if (!project?.busy) return true;
+  return dialog.showMessageBoxSync(win!, {
+    type: "warning", buttons: ["Stay here", "Stop and switch"], defaultId: 0, cancelId: 0,
+    message: `Work is still in progress in ${path.basename(project.dir)}.`,
+    detail: "Switching projects stops running steps and ends any pending AI requests.",
+  }) === 1;
+}
+
 handle("openProject", async (dir?: string, startAt?: string) => {
   if (!dir) {
     const pick = await dialog.showOpenDialog(win!, { properties: ["openDirectory", "createDirectory"], message: "Choose a folder with your data" });
@@ -124,7 +138,7 @@ handle("openProject", async (dir?: string, startAt?: string) => {
   }
   if (!existsSync(dir)) return;
   if (dir === project?.dir) { if (startAt === "new") need().newThread(); else if (startAt) need().open(startAt); return; }
-  open(dir, startAt || undefined);
+  if (canLeaveProject()) open(dir, startAt || undefined);
 });
 handle("projectThreads", (dir: string) => Project.threadsIn(dir));
 handle("forgetProject", (dir: string) => { recent = recent.filter((r) => r.dir !== dir); saveRecent(); need().push(); });
@@ -133,6 +147,7 @@ handle("newProject", (name: string) => {
   if (!clean) return { error: "Give the project a name." };
   const dir = path.join(app.getPath("documents"), "Lathe", clean);
   if (existsSync(dir)) return { error: `There is already a project called ${clean}.` };
+  if (!canLeaveProject()) return { error: "Project creation canceled." };
   mkdirSync(dir, { recursive: true });
   open(dir);
   return {};
@@ -182,6 +197,10 @@ handle("pickDbFile", async () => {
 
 if (process.env.LATHE_USER_DATA) app.setPath("userData", process.env.LATHE_USER_DATA); // tests keep their settings apart
 
+// Keep automated windows out of the user's workspace, including the macOS Dock.
+const hiddenTest = !!process.env.LATHE_USER_DATA && process.env.LATHE_HIDDEN === "1";
+if (hiddenTest && IS_MAC) app.setActivationPolicy("prohibited");
+
 app.whenReady().then(() => {
   usePathFromShell();
   findClaude();
@@ -189,12 +208,13 @@ app.whenReady().then(() => {
   recent = readJson(userFile("recent.json"), [] as Workspace["recent"]).filter((r) => existsSync(r.dir));
   nativeTheme.themeSource = settings.appearance;
   win = new BrowserWindow({
+    show: !hiddenTest,
     width: 1440, height: 900, minWidth: 980, minHeight: 640,
     ...(IS_MAC
       ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 14, y: 13 } }
       : { titleBarStyle: "hidden" as const, titleBarOverlay: overlay() }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#0e0f11" : "#f3f3ef",
-    webPreferences: { preload: path.join(root, "dist-electron", "preload.cjs"), plugins: true }, // plugins: the built-in PDF viewer, for the paper preview
+    webPreferences: { backgroundThrottling: !hiddenTest, preload: path.join(root, "dist-electron", "preload.cjs"), plugins: true }, // plugins: the built-in PDF viewer, for the paper preview
   });
   open(process.env.LATHE_PROJECT ? demoProject() : recent[0]?.dir ?? demoProject());
   win.loadFile(path.join(root, "dist", "index.html"));

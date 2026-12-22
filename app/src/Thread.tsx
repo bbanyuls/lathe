@@ -1,18 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import type { State, Step, StepLang } from "./types";
-import { paint, prose } from "./paint";
+import { Answer } from "./MathView";
+import { paint } from "./paint";
 import { Icon } from "./icons";
 import { missingPackage } from "./Environment";
-import { LANG, MODELS, Tag, keys, lathe, modKey, num, toast } from "./ui";
+import { LANG, MODELS, Tag, Menu, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
 import { staleSteps } from "./stale";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
+export type ThreadActions = { paper: () => void; suggest: (text: string) => void; showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
-  const end = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const [away, setAway] = useState(false);
+  const latest = () => {
+    following.current = true;
+    setAway(false);
+    if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
+  };
   const statuses = s.items.map((i) => (i.kind === "step" ? s.steps[i.id].status : "")).join();
-  useEffect(() => { end.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [s.items.length, s.agent.status, statuses]);
+  useEffect(() => {
+    if (following.current || s.items.at(-1)?.kind === "you") latest();
+  }, [s.items.length, s.agent.status, statuses, s.paper.status]);
   if (s.items.length === 0) return <Welcome s={s} a={a} />;
   const saved = s.restored && new Date(s.restored.saved).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const lastSteps = new Set(s.items.filter((i) => i.kind === "step").slice(-3).map((i) => (i as { id: string }).id));
@@ -21,7 +31,13 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const stale = staleSteps(order, s.tables, s.steps);
   const busy = s.agent.status === "working" || order.some((x) => x.status === "running");
   return (
-    <div className="scroll">
+    <>
+    <div className="scroll" ref={scroller} onScroll={e => {
+      const area = e.currentTarget;
+      const distance = area.scrollHeight - area.clientHeight - area.scrollTop;
+      following.current = distance < 64;
+      setAway(distance > 140);
+    }}>
       <div className="col">
         {saved && (
           <div className="restored">
@@ -31,7 +47,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
         )}
         {s.items.map((it, n) => {
           if (it.kind === "you") return <div className="you" key={n}>{it.text}</div>;
-          if (it.kind === "say") return <div className="say" key={n} dangerouslySetInnerHTML={{ __html: prose(it.text) }} />;
+          if (it.kind === "say") return <Answer key={n} suggest={a.suggest} text={it.text} />;
           if (it.kind === "error") return <p className="say err" key={n}>{it.text}</p>;
           const step = s.steps[it.id];
           return step.status === "proposed"
@@ -41,6 +57,12 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
         {s.agent.status === "working" && !waiting && (
           <div className="working"><span className="pulse" /><span className="shimmer">Working</span><button className="ghost-b" onClick={() => lathe.stop()}>Stop <kbd>esc</kbd></button></div>
         )}
+        {s.paper.status !== "idle" && <button className="thread-paper" onClick={a.paper}>
+          {s.paper.status === "building" ? <span className="spin" /> : <Icon.doc />}
+          <span className="ell">{s.paper.status === "building" ? "Preparing your paper…" :
+            s.paper.status === "failed" ? "Paper build failed" : s.paper.pdf?.split(/[\\/]/).pop()}</span>
+          <b>{s.paper.status === "failed" ? "View details" : "View paper"} ↗</b>
+        </button>}
         {stale.size > 0 && !busy && (
           <div className="stale-bar" role="status">
             <span><b>{stale.size} {stale.size === 1 ? "step is" : "steps are"} out of date.</b> Something above {stale.size === 1 ? "it" : "them"} changed after {stale.size === 1 ? "it" : "they"} ran.</span>
@@ -48,36 +70,52 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
             <button className="btn sm pri" onClick={() => lathe.rerunStale()}>Rerun in order</button>
           </div>
         )}
-        <div ref={end} />
+
       </div>
     </div>
+    {away && <div className="latest-wrap"><button onClick={latest}><Icon.down />Latest</button></div>}
+    </>
   );
 }
 
 function Welcome({ s, a }: { s: State; a: ThreadActions }) {
   const files = s.project.files;
   const dbs = s.workspace.connections.filter((c) => c.status === "ok");
-  const file = files.find((f) => /\.(csv|parquet|tsv)$/i.test(f.name))?.name ?? files[0]?.name;
-  const dbTable = dbs[0]?.tables[0];
+  const sources = [
+    ...files.map(f => ({ id: "file:" + f.name, name: f.name, database: false })),
+    ...dbs.map(c => ({ id: "db:" + c.id, name: c.name, database: true })),
+  ];
+  const [picked, pick] = useState("");
+  const source = sources.find(x => x.id === picked) ?? sources.find(x => !x.database && /\.(csv|parquet|tsv)$/i.test(x.name)) ?? sources[0];
+  const target = source?.database ? `the ${source.name} database` : source?.name;
   const ideas = [
-    file && `What's in ${file}? Summarise it.`,
-    file === "gdp.csv" ? "Do poorer countries catch up with richer ones? Check for convergence clubs too." : file && `Find anything surprising in ${file}.`,
-    dbTable && `Explore the ${dbs[0].name} database: what tables are there and how do they join?`,
-    file && `Plot the main variables in ${file} over time.`,
-  ].filter(Boolean).slice(0, 3) as string[];
-  const hasData = files.length > 0 || dbs.length > 0;
+    [source?.database ? "Find related tables" : "Explore the data", source?.database
+      ? `Explore ${target}. Which tables can I join, and which keys should I check first?`
+      : `Summarise ${target}. Check for missing values, duplicates and unusual ranges.`],
+    ["Make a chart", `Suggest a chart for ${target}. Check the units and explain what the chart shows.`],
+    ["Test a hypothesis", target === "gdp.csv" ? "Using gdp.csv, do poorer countries catch up with richer ones? Show the assumptions and check residuals."
+      : `Suggest a testable hypothesis for ${target}. Explain the assumptions before fitting a model.`],
+    ["Plan a LaTeX paper", `Prepare a short research paper using ${target}. Start by proposing a question, then check data quality and plan a figure and a results table for LaTeX export. Ask me before fitting a model.`],
+  ];
+  const hasData = !!source;
   return (
     <div className="scroll">
       <div className="welcome">
         <h1>What do you want to find out?</h1>
-        <p>The AI works in small steps in R, SQL and Python. You see every step, and you can run, edit or skip it.</p>
+        <p>Ask in plain language. Lathe chooses the tools and shows its work. You can review each step before it runs.</p>
         {hasData ? (
           <>
             <div className="sources">
-              {files.length > 0 && <span className="src-lead">Using</span>}{files.slice(0, 4).map((f) => <span className="src-chip" key={f.name}><Icon.file />{f.name}</span>)}
-              {dbs.map((c) => <span className="src-chip" key={c.id}><Icon.db />{c.name}<i>{c.tables.length} tables</i></span>)}
+              <label>Draft about <select value={source.id} onChange={e => pick(e.target.value)}>
+                {sources.map(x => <option key={x.id} value={x.id}>{x.name}{x.database ? " · Database" : ""}</option>)}
+              </select></label>
             </div>
-            <div className="ideas">{ideas.map((i) => <button key={i} onClick={() => lathe.ask(i)}><Icon.sparkle /><span>{i}</span><span className="go">↵</span></button>)}</div>
+            <div className="ideas">
+              <small>Choose a draft to edit before sending</small>
+              {ideas.map(([label, prompt]) => <button key={label} title={prompt} onClick={() => a.suggest(prompt)}>
+                <Icon.sparkle /><span>{label}</span><Icon.pencil />
+              </button>)}
+            </div>
           </>
         ) : (
           <div className="starts">
@@ -92,9 +130,20 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
   );
 }
 
+function InlinePlot({ src, label, open, ask }: { src: string; label: string; open: () => void; ask: () => void }) {
+  const [missing, setMissing] = useState(false);
+  if (missing) return <div className="result">Figure unavailable. Rerun this step to recreate it.</div>;
+  return <div className="inline-plot">
+    <button className="figure-image" onClick={open} title="Open in Plots">
+    <img loading="lazy" src={fileUrl(src)} alt={label} onError={() => setMissing(true)} />
+    </button>
+    <span>{label}<button onClick={ask}>Ask about this</button><button onClick={open}>Open in Plots ↗</button></span>
+  </div>;
+}
+
 function Card({ step, open, a, stale }: { step: Step; open: boolean; a: ThreadActions; stale?: { table: string; n: number } }) {
   const [shown, setShown] = useState<boolean | null>(null);
-  const isOpen = shown ?? (open || step.status === "error");
+  const isOpen = shown ?? (step.status === "error" || (open && !(step.by === "ai" && step.plots.length)));
   const out = step.stdout.trim();
   const act = (e: React.MouseEvent, f: () => void) => { e.stopPropagation(); f(); };
   return (
@@ -125,15 +174,11 @@ function Card({ step, open, a, stale }: { step: Step; open: boolean; a: ThreadAc
       {isOpen && out && <pre className="out">{out.length > 2400 ? out.slice(0, 2400) + "\n…" : out}</pre>}
       {step.error && <pre className="out error">{step.error}</pre>}
       {step.status === "error" && <InstallMissing step={step} />}
-      {(step.made.length > 0 || step.plots.length > 0) && (
+      {step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Step ${step.n} · Figure ${i+1}`} open={() => a.showPlot(p)}
+        ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}
+      {step.made.length > 0 && (
         <div className="result">
-          {step.made.map((t) => (
-            <button key={t.name} className="made" onClick={() => a.showTable(t.name)}>
-              <Icon.table /><code>{t.name}</code><span>{t.diff ? diffText(t) : `${num(t.rows)} × ${t.cols}`}</span>
-            </button>
-          ))}
-          <span className="grow" />
-          {step.plots.map((p, i) => <button key={p} className="made plotb" onClick={() => a.showPlot(p)}><Icon.plot />Plot{step.plots.length > 1 ? ` ${i + 1}` : ""}</button>)}
+          {step.made.map((t) => <TableResult key={t.name} table={t} show={a.showTable} />)}
         </div>
       )}
     </div>
@@ -160,13 +205,35 @@ function InstallMissing({ step }: { step: Step }) {
   );
 }
 
-function diffText(t: Step["made"][number]) {
-  const d = t.diff!;
-  const parts = [];
-  if (d.rows_before !== d.rows_after) parts.push(`${num(d.rows_before)} → ${num(d.rows_after)} rows`);
-  if (d.added_columns.length) parts.push(`+${d.added_columns.join(", +")}`);
-  if (d.removed_columns.length) parts.push(`−${d.removed_columns.join(", −")}`);
-  return parts.join(" · ") || "values changed";
+function TableResult({ table, show }: { table: Step["made"][number]; show: ThreadActions["showTable"] }) {
+  const { name, rows, cols, diff: d } = table;
+  const before = d && (d.cols_before ?? cols - d.added_columns.length + d.removed_columns.length);
+  const names = d ? [...d.added_columns.map(c => "+" + c), ...d.removed_columns.map(c => "−" + c)] : [];
+  const delta = (n: number) => n ? (n > 0 ? "+" : "−") + num(Math.abs(n)) : "—";
+  return (
+    <div className="table-result">
+      <button className="made" title="Open current table" onClick={() => show(name)}>
+        <Icon.table /><code>{name}</code><span>{num(rows)} × {num(cols)}</span>
+      </button>
+      {d && before !== null && (
+        <details className="comparison" onToggle={(e) => { if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: "nearest" }); }}>
+          <summary>Compare{rows !== d.rows_before && ` · ${delta(rows - d.rows_before)} rows`}
+            {names.length > 0 && ` · ${names.slice(0, 2).join(", ")}${names.length > 2 ? " …" : ""}`}
+          </summary>
+          <table aria-label={`Changes to ${name}`}>
+            <thead><tr><th></th><th>Before</th><th>After</th><th>Change</th></tr></thead>
+            <tbody>
+              <tr><th>Rows</th><td>{num(d.rows_before)}</td><td>{num(rows)}</td><td>{delta(rows - d.rows_before)}</td></tr>
+              <tr><th>Columns</th><td>{num(before)}</td><td>{num(cols)}</td><td>{delta(cols - before)}</td></tr>
+            </tbody>
+          </table>
+          {d.added_columns.length > 0 && <div><b>Added</b> <code>{d.added_columns.join(", ")}</code></div>}
+          {d.removed_columns.length > 0 && <div><b>Removed</b> <code>{d.removed_columns.join(", ")}</code></div>}
+          {!d.added_columns.length && !d.removed_columns.length && <div>Same column names</div>}
+        </details>
+      )}
+    </div>
+  );
 }
 
 function Proposal({ step }: { step: Step }) {
@@ -201,15 +268,22 @@ function Proposal({ step }: { step: Step }) {
   );
 }
 
-export function Composer({ s, mode, setMode, draft, setDraft, inputRef }: {
-  s: State; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
+export function Composer({ s, paper, mode, setMode, draft, setDraft, inputRef }: {
+  s: State; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const working = s.agent.status === "working";
   const blocked = s.items.some((i) => i.kind === "step" && s.steps[i.id].status === "proposed");
   const send = () => {
     const t = draft.trim();
     if (!t) return;
-    if (mode === "ai") { if (working) return; void lathe.ask(t); } else void lathe.runCode(mode, t);
+    if (mode === "ai" && t === "/paper") {
+      if (s.paper.status === "building") { paper(); return; }
+      if (!Object.values(s.steps).some(step => step.kept && step.status === "done")) {
+        toast("Run and keep an analysis step before building a paper");
+        return;
+      }
+    }
+    if (mode === "ai") { if (working) return; void lathe.ask(t); } else { void lathe.runCode(mode, t); setMode("ai"); }
     setDraft("");
   };
   useEffect(() => { const el = inputRef.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(260, el.scrollHeight) + "px"; } }, [draft, mode]);
@@ -219,17 +293,27 @@ export function Composer({ s, mode, setMode, draft, setDraft, inputRef }: {
   return (
     <div className="composer-wrap">
       <div className={`composer ${mode !== "ai" ? "code-mode" : ""}`}>
+        {mode === "ai" && draft.startsWith("/") && "/paper".startsWith(draft) &&
+          <button className="slash-paper" onClick={() => { setDraft("/paper"); inputRef.current?.focus(); }}>
+            <Icon.doc /><b>/paper</b> Build a PDF from the current results
+          </button>}
         <textarea ref={inputRef} value={draft} placeholder={placeholder} spellCheck={mode === "ai"} rows={mode === "ai" ? 1 : 3}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (mode === "ai" ? !e.shiftKey : modKey(e))) { e.preventDefault(); send(); }
+            if (!e.nativeEvent.isComposing && e.key === "Enter" && (mode === "ai" ? !e.shiftKey : modKey(e))) { e.preventDefault(); send(); }
           }} />
         <div className="cbar">
-          <div className="seg mini">
-            {(["ai", "sql", "r", "python"] as Mode[]).map((m) => (
-              <button key={m} className={`${mode === m ? "on" : ""} m-${m}`} onClick={() => { setMode(m); inputRef.current?.focus(); }}>{m === "ai" ? "Ask" : LANG[m as StepLang]}</button>
-            ))}
-          </div>
+          <Menu className="compose-menu" button={(open, shown) => (
+            <button className="icon-btn compose-tools" title="Add data or write code" aria-label="Message tools" aria-expanded={shown} onClick={open}><Icon.plus /></button>
+          )}>{close => <>
+            <button className="m-i" onClick={async () => { close(); await lathe.addFiles(); }}><Icon.upload />Add data files…</button>
+            <div className="m-sep" />
+            <div className="m-h">Write code yourself</div>
+            {(["sql", "r", "python"] as const).map(lang =>
+              <button className="m-i" key={lang} onClick={() => { close(); setMode(lang); inputRef.current?.focus(); }}>{LANG[lang]}</button>)}
+          </>}</Menu>
+          {mode === "ai" ? <button className="paper-link" title={keys("View LaTeX paper  ⌘6")} onClick={paper}><Icon.doc />Paper</button> :
+            <button className="paper-link" onClick={() => { setMode("ai"); inputRef.current?.focus(); }} title="Return to chat">{LANG[mode]} <Icon.x /></button>}
           <span className="grow" />
           {mode === "ai" && (
             <label className="model">

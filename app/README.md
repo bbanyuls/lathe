@@ -6,9 +6,9 @@ A desktop app for data analysis in **R, SQL and Python**, where the AI works in 
 
 - **Steps, not a chat.** Each thing the AI does is a card: SQL, R or Python code, its output, the tables it made and any plot. It waits for **Run**, **Edit** or **Skip**, or runs straight away if you turn asking off.
 - **One session, three languages.** A table made in one language can be used by name in the others. Lathe passes it along whenever a step mentions it.
-- **You can write code too.** Switch the composer to SQL, R or Python and press ⌘↵ (Ctrl+Enter on Windows).
+- **You can write code too.** Lathe chooses the language by default. To write your own step, use + in the composer, select SQL, R or Python, then press ⌘↵ (Ctrl+Enter on Windows). The composer returns to chat after running it.
 - **Make a script.** The steps you keep become one Quarto file. **Rerun from scratch** replays them in brand-new R and Python sessions and checks that you get the same tables.
-- **Write it up as a paper.** Export → Paper turns the kept steps into LaTeX in the project's `paper/` folder: your questions and the AI's notes become the text, small result tables become booktabs tables, plots are redrawn on white for print, logged models get one comparison table, and every step's code goes in an appendix. It compiles with [Tectonic](https://tectonic-typesetting.github.io) (or latexmk / pdflatex) and the PDF shows in the panel. It says when steps changed since the last build.
+- **Write it up as a paper.** The LaTeX tab turns the kept steps into LaTeX in the project's `paper/` folder: your questions and the AI's notes become the text, small result tables become booktabs tables, plots are redrawn on white for print, logged models get one comparison table, and every step's code goes in an appendix. It compiles with [Tectonic](https://tectonic-typesetting.github.io) (or latexmk / pdflatex) and the PDF shows in the panel. It says when steps changed since the last build.
 - **Compare models.** Call `log_model()` in R or Python (scikit-learn, statsmodels, `lm`/`glm`, or your own metrics) and the Models tab lines them up, best value per metric marked.
 - **Private by default.** The AI sees column names, and 20 sample rows only if you allow it. Your code runs on your computer; only printed output and plots are sent.
 - **Projects and threads.** A project is a folder of data. Each question you work on gets its own thread, with its own R and Python, so threads don't step on each other's tables. The last three threads you used keep running; reopen an older one and press **Rerun the kept steps**. The sidebar lists every project you've opened, each with its threads, so you can jump to a thread in another project in one click; only the open project runs anything. Everything is saved in `.lathe/` inside the project folder.
@@ -16,7 +16,7 @@ A desktop app for data analysis in **R, SQL and Python**, where the AI works in 
 - **Drop data in.** Drop CSV, Parquet, Excel or JSON files on the window to copy them into the project's `data/` folder; DuckDB and SQLite files are connected where they are. Lathe never writes to them again.
 - **Save a table to the project.** Any table a thread makes can be saved to `data/derived/` as Parquet. The project remembers which thread and step made it, every thread (and the AI) can read it, and clicking it in the sidebar opens the thread that made it.
 - **Fast tables between languages.** A table is only written for the other language when a step there uses it, as Parquet when R has `nanoparquet` (the sidebar offers to install it) and as typed CSV otherwise. For 2 million rows: a Python step that made the table went from 3.0 s to 0.14 s, and moving it to R from 12.2 s to 0.35 s, with dates and time zones kept.
-- **Themes.** Seven themes (four dark, three light), six accents, text size, density and code font. Plots from R and Python are drawn in the theme's colours, or on white paper for documents.
+- **Themes.** Eight themes (five dark, three light), six accents, text size, density and code font. Plots from R and Python are drawn in the theme's colours, or on white paper for documents.
 - **Keyboard first.** ⌘K finds any command, thread, table or database table. ⌘N new thread, ⌘B and ⌘J hide the panels, ↵ / E / S run, edit or skip a proposed step.
 
 ## Needs
@@ -52,3 +52,15 @@ The Windows build is tested and packaged by `.github/workflows/windows.yml` on a
 - `electron/script.ts` writes the Quarto file; `electron/paper.ts` writes the LaTeX paper and compiles it.
 - `electron/platform.ts` holds what differs between macOS, Windows and Linux: finding programs, the virtualenv layout and where R is installed.
 - `src/` is the window (React). Themes are data in `src/theme.ts`.
+
+## Editable LaTeX
+
+In the LaTeX tab, choose **Save LaTeX** to create a fresh folder under `paper/` with `main.tex` and the current plot images. This uses the existing figures without rerunning steps. If you have reopened a saved thread, rerun the kept steps to load its tables before exporting. You can edit the copy independently of subsequent PDF builds.
+
+## Conversation and papers
+
+Figures appear with their analysis steps. **Ask about this** drafts a question about a specific figure. **Quote** adds selected text or an entire answer to your draft.
+
+Choose **Paper** in the composer or press ⌘6 (Ctrl+6 on Windows). Choose **Build PDF** once to compile the kept steps. The viewer opens the full paper with page navigation, zoom and a fit-width control. **Source** shows the generated LaTeX. New chat messages and changed steps can make the PDF stale. Rebuild when you want to include them.
+
+You can also ask “Write up these results as a PDF.” Lathe can queue the paper after the final answer so the findings appear in the document. For a direct local build, send `/paper` in chat. This shortcut uses no AI call. Both chat paths compile the current results and existing figures in a fresh `paper/draft-…/` folder without rerunning analysis steps. After reopening a saved thread, rerun the kept steps first if you need small tables in the report. Select **View paper** in the thread to return to the latest build.

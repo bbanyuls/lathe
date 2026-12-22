@@ -24,7 +24,7 @@ await w.evaluate(() => (window as any).lathe.settings({ appearance: "light" }));
 await w.waitForTimeout(500);
 await w.keyboard.press(`${MOD}+4`); await w.waitForTimeout(300);
 await shot("3-models-light");
-await w.keyboard.press(`${MOD}+5`); await w.click('.exp-h >> text="Paper"');
+await w.keyboard.press(`${MOD}+6`);
 await w.click('.paper .btn.pri'); await w.waitForSelector(".pdf-pages canvas", { timeout: 240000 }); await w.waitForTimeout(1500);
 await shot("3b-paper-light");
 await w.keyboard.press(`${MOD}+3`); await w.waitForTimeout(200);

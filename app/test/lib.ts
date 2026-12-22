@@ -5,6 +5,8 @@ import { existsSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 
+// Set LATHE_HIDDEN=0 for interactive debugging.
+process.env.LATHE_HIDDEN ??= "1";
 export const APP = path.resolve(import.meta.dirname, "..");
 // Electron fetches its binary the first time it's required (it has no install script any more),
 // so ask it for the path rather than assume one: on a fresh checkout that is what downloads it.

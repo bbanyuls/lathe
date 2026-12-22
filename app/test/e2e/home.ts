@@ -15,7 +15,8 @@ const idle = () => w.waitForFunction(() => !!document.querySelector('.status[dat
 await idle();
 const run = async (mode: string, code: string) => {
   const n = (await w.locator(".card").count()) + 1;
-  await w.click(`.composer .seg >> text="${mode}"`);
+  await w.click(".compose-tools");
+  await w.click(`.compose-menu >> text="${mode}"`);
   await w.fill(".composer textarea", code);
   await w.keyboard.press(`${MOD}+Enter`);
   await w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 60000 });
@@ -51,6 +52,12 @@ ok("each model shows its score and checks: " + mrows.map((r) => r.replace(/\s+/g
 const rows = await w.locator(".h-row").allInnerTexts();
 ok("data lists the file and the saved table with its thread: " + rows.map((r) => r.replace(/\s+/g, " ")).join(" / "), rows.some((r) => r.includes("gdp.csv")) && rows.some((r) => r.includes("growth") && r.includes("Growth by country")));
 await shot("1");
+ok("model preview without a plot", /R².*Predicts gdp/s.test(await w.locator(".h-result").innerText()));
+await w.locator(".h-plot img").dispatchEvent("error");
+ok("missing plot falls back to results", await w.locator(".h-result").count() === 2);
+await w.click(".h-toolbar >> text=List");
+ok("list keeps both threads without previews", await w.locator(".h-list .h-card").count() === 2 && !await w.locator(".h-plot").count());
+await shot("list");
 
 await w.locator(".h-card", { hasText: "Growth by country" }).click();
 await w.waitForFunction(() => document.querySelectorAll(".card").length === 3, null, { timeout: 10000 }).catch(() => {});
@@ -58,8 +65,36 @@ ok("opening a card goes to that thread", (await w.locator(".h-card").count()) ==
 const shows = (n: number) => w.waitForFunction((n) => document.querySelectorAll(".home").length === n, n, { timeout: 3000 }).then(() => true, () => false);
 await w.keyboard.press(`${MOD}+Shift+h`);
 ok("⌘⇧H opens the overview", await shows(1));
+ok("list preference persists", await w.locator(".h-list").count() === 1);
+await w.click(".h-toolbar >> text=Cards");
 await w.keyboard.press(`${MOD}+Shift+h`);
 ok("and closes it", await shows(0));
 
+if (process.env.LATHE_HIDDEN === "1") {
+  ok("test window stays hidden", await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().every(win => !win.isVisible())));
+}
+await w.click(".lathe-brand");
+ok("Lathe opens the overview", await shows(1));
+await w.evaluate(() => (window as any).lathe.settings({ appearance: "dark", darkTheme: "classic" }));
+await w.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() === "#000000", null, { timeout: 4000 });
+await shot("classic");
+await w.setViewportSize({ width: 980, height: 640 });
+await w.click(".lathe-brand");
+ok("Lathe returns to the thread", await shows(0));
+ok("title bar fits at minimum width", await w.locator(".titlebar").evaluate(el => el.scrollWidth <= el.clientWidth));
+ok("results fit at minimum width", await w.locator(".results").evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+ok("all tabs fit", await w.locator(".tabs").evaluate(el => el.scrollWidth <= el.clientWidth));
+await shot("compact");
+await w.setViewportSize({ width: 1440, height: 900 });
+ok("preferred results width returns", await w.locator(".results").evaluate(el => el.clientWidth >= 539));
+await w.keyboard.press(`${MOD}+n`);
+await w.waitForFunction(() => document.querySelectorAll(".card").length === 0);
+await idle();
+await run("Python", "# Country sample\nsample = pd.read_csv('gdp.csv').head(12)");
+await w.click(".lathe-brand");
+const sample = w.locator(".h-result", { hasText: "sample" });
+ok("table preview shows dimensions", (await sample.innerText({ timeout: 5000 })).includes("12 rows × 3 columns"));
+await w.mouse.move(0, 0);
+await shot("mixed");
 console.log(bad, "failures"); await app.close();
 process.exit(bad ? 1 : 0);

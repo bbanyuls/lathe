@@ -98,7 +98,7 @@ def changed_tables(step):
             continue
         diff = None
         if old is not None:
-            diff = {"rows_before": int(old.shape[0]), "rows_after": int(df.shape[0]),
+            diff = {"cols_before": int(old.shape[1]), "rows_before": int(old.shape[0]), "rows_after": int(df.shape[0]),
                     "added_columns": [str(c) for c in df.columns if c not in old.columns],
                     "removed_columns": [str(c) for c in old.columns if c not in df.columns]}
         seen[name] = df.copy()

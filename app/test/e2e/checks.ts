@@ -14,7 +14,8 @@ const shot = (n: string) => w.screenshot({ path: `${SHOTS}/checks-${n}.png` });
 await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 const run = async (mode: string, code: string) => {
   const n = (await w.locator(".card").count()) + 1;
-  await w.click(`.composer .seg >> text="${mode}"`);
+  await w.click(".compose-tools");
+  await w.click(`.compose-menu >> text="${mode}"`);
   await w.fill(".composer textarea", code);
   await w.keyboard.press(`${MOD}+Enter`);
   await w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n, n, { timeout: 60000 });

@@ -17,10 +17,21 @@ try {
   await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("housing"), null, { timeout: 15000 });
   await w.evaluate(() => (window as any).lathe.runCode("sql", "-- Median price by year\nselect year, median(gdp) as price from 'prices.csv' group by year order by year", "prices"));
   await w.waitForSelector(".card.done", { timeout: 30000 });
+  // Simulate choosing Stay here without showing a native alert during hidden tests.
+  await app.evaluate(({ dialog }) => {
+    (dialog as any).showMessageBoxSync = () => { (dialog as any).warned = true; return 0; };
+  });
+  const running = w.evaluate(() => (window as any).lathe.runCode("python", "__import__('time').sleep(0.7)"));
+  await w.waitForSelector(".card.running", { timeout: 5000 });
+  await w.evaluate((a: string) => (window as any).lathe.openProject(a), A);
+  ok("switching during work can be canceled", await app.evaluate(({ dialog }) => (dialog as any).warned) &&
+    (await w.locator(".crumb").innerText()).includes("housing"));
+  await running;
+  await w.waitForSelector(".card.running", { state: "detached" });
   const names = await w.locator(".proj-i").allInnerTexts();
   ok("both projects, alphabetical: " + names.map((x) => x.trim()).join(" | "), names.length === 2 && names[0].includes("growth") && names[1].includes("housing"));
   ok("thread in B named from its comment", (await w.locator(".proj.here .thread-i").first().innerText()).includes("Median price by year"));
-  await w.locator(".proj-i", { hasText: "growth-panel" }).click();
+  await w.locator(".proj-i", { hasText: "growth-panel" }).locator(".proj-fold").click();
   await w.waitForSelector(".proj:not(.here) .thread-o", { timeout: 5000 });
   const other = await w.locator(".proj:not(.here) .thread-o").allInnerTexts();
   ok("A's threads listed without opening it: " + other.length, other.length >= 2);
@@ -39,10 +50,24 @@ try {
   await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("housing"), null, { timeout: 15000 });
   await w.waitForSelector(".welcome", { timeout: 10000 });
   ok("new thread in housing-2026", (await w.locator(".tb-thread").innerText()).includes("New thread"));
-  await w.locator(".proj-i", { hasText: "growth-panel" }).click(); // back
+  await w.locator(".composer textarea").fill("Unsent housing question");
+  await w.locator(".proj-open", { hasText: "growth-panel" }).click();
+  await w.waitForSelector(".proj.here >> text=growth-panel");
+  ok("draft stays in housing", await w.locator(".composer textarea").inputValue() === "");
+  await w.keyboard.press(`${MOD}+Shift+p`);
+  await w.waitForSelector(".switcher");
+  await w.locator(".switcher").evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  await shot(w, "switch");
+  ok("previous project selected", (await w.locator(".switcher .prow.on").innerText()).includes("housing"));
+  await w.fill(".switcher input", "housing");
+  await w.keyboard.press("Enter");
+  await w.waitForSelector(".proj.here >> text=housing-2026");
+  ok("return restores unsent question", await w.locator(".composer textarea").inputValue() === "Unsent housing question");
+  await w.click(".crumb");
+  await w.keyboard.press("Enter");
 
   // The database dialog: a file, checked as soon as it's chosen.
-  await w.evaluate((a: string) => (window as any).lathe.openProject(a), A);
+
   await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 15000 });
   await w.keyboard.press(`${MOD}+Shift+d`);
   await w.waitForSelector(".add-db");
