@@ -1184,3 +1184,7 @@ svg.down { transform: rotate(180deg); }
 .risk.none { color: var(--text3); }
 .next-t .link-b { flex: none; font-size: var(--t-sm); }
 .cut { color: var(--amber); font-size: var(--t-sm); } p.cut { margin: 0 0 8px; }
+
+/* Open on the right: a reminder of it here, not a second copy. */
+.inline-plot.beside img { max-height: 110px; opacity: .6; } .inline-plot em { font-style: normal; font-size: var(--t-sm); color: var(--text3); margin-left: 12px; }
+.see-models { margin: 2px 0 8px; font-size: var(--t-sm); color: var(--accent); }

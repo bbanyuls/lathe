@@ -92,6 +92,8 @@ await L("runCode", "sql", "select * from 'schools.csv' limit 5", "peek"); await 
 { const { tables, steps } = await L("state"), l = Object.values(steps) as any[];
   ok("a table cut by LIMIT says how much it holds", tables.peek.of === 240 && await w.locator(".made .cut", { hasText: "5 of 240" }).count() === 2);
   ok("so do its copies, and what was worked out from them", tables.copy.of === 240 && l.at(-2).cut[0].of === 240 && await w.locator("p.cut").count() === 1);
+  await L("runCode", "python", "few = pd.read_csv('schools.csv', nrows=5)\nfew.score.mean()"); await L("runCode", "r", "some <- read.csv('schools.csv', nrows = 7)\nall <- read.csv('schools.csv')");
+  const now = (await L("state")).tables; ok("so do tables read in part by Python and R, and a whole file isn't marked", now.few.of === 240 && now.some.of === 240 && !now.all.of);
   ok("a top three is whole, and a loop's variable isn't a result", !tables.best.of && !tables.part); }
 
 // Plots fill the conversation; small ones sit in the middle.

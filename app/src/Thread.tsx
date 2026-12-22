@@ -17,7 +17,7 @@ import type { Names } from "./links";
 import { Picks, match, type Pick } from "./Picks";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; showTable: (n: string) => void; addDb: () => void };
+export type ThreadActions = { names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; beside?: string; showTable: (n: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -201,14 +201,14 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
   );
 }
 
-function InlinePlot({ src, label, open, ask }: { src: string; label: string; open: () => void; ask: () => void }) {
+function InlinePlot({ src, label, open, ask, beside }: { beside: boolean; src: string; label: string; open: () => void; ask: () => void }) {
   const [missing, setMissing] = useState(false);
   if (missing) return <div className="result">Figure unavailable. Rerun this step to recreate it.</div>;
-  return <div className="inline-plot">
-    <button className="figure-image" onClick={open} title="Open the figure">
+  return <div className={`inline-plot ${beside ? "beside" : ""}`}>
+    <button className="figure-image" onClick={open} title="Edit the figure">
     <img loading="lazy" src={fileUrl(src)} alt={label} onLoad={(e) => { const el = e.currentTarget; el.style.maxWidth = `${Math.round(el.naturalWidth / 1.4)}px`; }} onError={() => setMissing(true)} />
     </button>
-    <span>{label}<button onClick={ask}>Ask about this</button><button onClick={open}>Open</button></span>
+    <span>{label}<button onClick={ask}>Ask about this</button>{beside ? <em>Open on the right</em> : <button onClick={open}>Edit figure</button>}</span>
   </div>;
 }
 
@@ -274,13 +274,14 @@ function Card({ step, open, a, stale, spot, fixing, busy }: { fixing: boolean; b
       {fixing ? <div className="working"><span className="pulse" />Correcting the code</div> : <>
       <StepOutput key={spot?.k} step={step} raws={spot?.raws} open={a.showTable} />
       <StepError step={step} busy={busy} /></>}
-      {step.plots.length > 0 && <div className={step.plots.length > 1 ? "plots many" : "plots"}>{step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} open={() => a.openStep(step.id)}
+      {step.plots.length > 0 && <div className={step.plots.length > 1 ? "plots many" : "plots"}>{step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} beside={a.beside === step.id} open={() => a.openStep(step.id)}
         ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}</div>}
       {step.made.length > 0 && (
         <div className="result">
           {step.made.map((t) => <TableResult key={t.name} table={t} show={a.showTable} />)}
         </div>
       )}
+      {!!step.models?.length && <button className="link-b see-models" onClick={a.showModels}><Icon.models />Check and compare models</button>}
       {talk && head}
       {step.typed ? shown && <Tried step={step} /> : talk && code}
     </div>
