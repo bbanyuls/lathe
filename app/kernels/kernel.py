@@ -664,6 +664,13 @@ def handle(msg):
         except Exception as e:
             return {"ok": False, "error": str(e).split("\n")[0]}
         return {"ok": True, "table": describe("peek", df), "sample": df.head(msg.get("n", 200)).to_csv(index=False)}
+    if op == "chart":
+        from lathe_chart import chart
+        try:
+            sync_frames()
+            return {"ok": True, **chart(CON, msg["source"], msg.get("spec"), msg.get("columns"))}
+        except Exception as e:
+            return {"ok": False, "error": str(e).split("\n")[0]}
     if op == "profile":
         df = frames().get(msg["name"])
         if df is None:

@@ -48,6 +48,20 @@ for (const direction of ["ascending", "descending"]) {
   ok("missing income stays last when " + direction, (await w.locator(".dt tbody tr").last().innerText()).includes("Jo"));
 }
 await income.click();
+await w.click('.t-head >> text="Chart"');
+await w.waitForSelector(".chart-summary");
+const kinds = w.locator(".chart-kinds button"), fields = w.locator(".chart-fields select");
+await kinds.getByText("Scatter").click();
+await w.waitForSelector(".chart-preview:not(.busy) h3:has-text('against')");
+ok("the chart uses all 302 rows and says one is left out: " + await w.innerText(".chart-foot"), /301 rows · 1 left out/.test(await w.innerText(".chart-foot")));
+const [across, up] = [await fields.nth(0).inputValue(), await fields.nth(1).inputValue()];
+await fields.nth(0).selectOption(up);
+ok("choosing the other axis swaps the pair", await fields.nth(0).inputValue() === up && await fields.nth(1).inputValue() === across);
+await kinds.getByText("Histogram").click();
+await w.waitForSelector(".chart-preview:not(.busy) h3:has-text('Distribution')");
+ok("a distribution says where its middle is", /Half of the values lie between .+ around a median of/.test(await w.innerText(".chart-summary")));
+await w.click('.t-head >> text="Show rows"');
+ok("previewing a file creates no steps", Object.keys((await L("state")).steps).length === 0);
 await shot("2-file"); await fits("with the file open");
 await w.click('text="Load into thread"');
 await until(w, (s) => Object.keys(s.tables).length === 1);

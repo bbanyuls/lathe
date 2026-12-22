@@ -219,6 +219,19 @@ export type Profile = { rows: number; columns: ColumnProfile[] } | { error: stri
 
 export type Grid = { header: string[]; types?: string[]; rows: string[][]; total?: number | null } | { error: string };
 
+/** A chart of a whole table, file or database table, worked out from every row. */
+export type ChartColumn = { name: string; kind: "number" | "year" | "date" | "text"; distinct: number; text: boolean; id: boolean; groups: boolean; wide: boolean };
+export type ChartSpec = { kind: "scatter" | "hist" | "groups" | "trend"; x: string; y?: string; agg?: "avg" | "median" | "sum"; logX?: boolean; logY?: boolean };
+type Spot = { name: string; n: number; value: number; lo: number | null; hi: number | null };
+export type ChartData = {
+  n: number; // rows used
+  bins?: number[]; start?: number; width?: number; q1?: number; median?: number; q3?: number; mean?: number; lo?: number; hi?: number; // lo, hi: the range, or the interval of r
+  points?: [number, number, string | null, number][]; name?: string | null; r?: number | null; rank?: number | null; repeats?: boolean;
+  groups?: Spot[]; count?: number; share?: number;
+  line?: (Spot & { at: number })[]; unit?: string;
+};
+export type Chart = { columns: ChartColumn[]; total: number | null; spec: ChartSpec | null; data: ChartData | null } | { error: string };
+
 /** What code tried in the scratchpad gave. */
 export type Trial = { ok: boolean; stdout: string; error: string | null; plots: string[]; ms: number; blocks: Block[]; grid?: Grid }; // grid: the last table it showed, with up to 200 rows
 
@@ -244,6 +257,8 @@ export type Api = {
   exportReport(html: string, kind: "html" | "pdf", title: string): Promise<string>;
   settings(patch: Partial<Settings>): Promise<void>;
   sample(name: string): Promise<Grid>;
+  /** `source`: how SQL names it. Without a spec, it finds out what the columns are and picks a chart. */
+  chart(source: string, spec?: ChartSpec, columns?: ChartColumn[]): Promise<Chart>;
   script(): Promise<string>;
   paper(): Promise<string>;
   saveLatex(print?: PlotTheme): Promise<string>;

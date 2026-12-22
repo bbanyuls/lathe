@@ -8,7 +8,7 @@ import type { Runtime } from "./env.js";
 import { risks, type Risk } from "../src/risk.js";
 import { Kernel, type Lang, type RunReply, type RawBlock } from "./kernel.js";
 import { projectContext } from "../src/projectNotes.js";
-import type { Fact, Block, Trial, Live, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, View } from "../src/types.js";
+import type { Chart, ChartColumn, ChartSpec, Fact, Block, Trial, Live, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, View } from "../src/types.js";
 import { toQuarto } from "./script.js";
 import { toLatex, compile, table, modelsTable, estimatesTable } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
@@ -414,6 +414,12 @@ export class Session {
     if (!t) return { error: `No table called ${name}` };
     const r = await this.kernels[t.owner].send({ op: "profile", name });
     return r.ok ? { rows: r.rows, columns: r.columns } : { error: r.error ?? "Couldn't summarise it" };
+  }
+
+  async chart(source: string, spec?: ChartSpec, columns?: ChartColumn[]): Promise<Chart> {
+    await this.shareTables("python", source);
+    const r = await this.kernels.python.send({ op: "chart", source, spec, columns });
+    return r.ok ? { columns: r.columns, total: r.total, spec: r.spec, data: r.data } : { error: r.error ?? "Couldn't draw it" };
   }
 
   keep(id: string, kept: boolean) { const s = this.state.steps[id]; if (s) { s.kept = kept; this.changed(); } }

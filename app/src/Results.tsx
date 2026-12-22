@@ -79,6 +79,8 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
   const conn = v?.kind === "db" ? s.workspace.connections.find((c) => c.id === v.conn) : undefined;
   const dbt = v?.kind === "db" ? conn?.tables.find((x) => x.schema === v.schema && x.name === v.table) : undefined;
   const key = v ? (v.kind === "file" ? `f:${v.name}` : v.kind === "table" ? `t:${v.name}:${t?.version}` : `d:${v.conn}:${v.schema}.${v.table}`) : "";
+  const [previewKey, setPreviewKey] = useState("");
+  const chart = t ? show === "chart" : previewKey === key;
   const [data, setData] = useState<Grid | null>(null);
   useEffect(() => {
     setData(null);
@@ -112,6 +114,9 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
           {t && <>{t.cols} columns</>}
           {dbt && <>{dbt.rows != null ? `${num(dbt.rows)} rows × ` : ""}{dbt.columns.length} columns · {conn?.kind}, read-only</>}
         </span>
+        {!t && data && "rows" in data && (
+          <button className="btn sm" onClick={() => setPreviewKey(chart ? "" : key)}>{chart ? "Show rows" : "Chart"}</button>
+        )}
         {t && (
           <div className="seg mini">
             <button className={show === "rows" ? "on" : ""} onClick={() => pickShow("rows")}>Rows</button>
@@ -140,8 +145,8 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
       {t && show === "columns" ? <ColumnsView name={t.name} version={t.version} onAsk={onAsk} /> : <>
         {!data && <div className="loading"><span className="spin" />Loading</div>}
         {data && "error" in data && <p className="say err">{data.error}</p>}
-        {data && "rows" in data && (t && show === "chart"
-          ? <ChartPreview key={key} grid={data} name={t.name} onAsk={onAsk} />
+        {data && "rows" in data && (chart
+          ? <ChartPreview key={key} source={t ? `"${t.name}"` : qname} what={t ? `table ${t.name}` : v.kind === "file" ? `file ${qname}` : `database table ${qname}`} table={t?.name} onAsk={onAsk} />
           : <DataGrid grid={data} total={data.total ?? t?.rows ?? null} keep={(where, order) => {
             const base = v.kind === "db" ? v.table : v.kind === "file" ? tableName(v.name) : v.name, taken = new Set(Object.keys(s.tables));
             let name = `${base.replace(/[^A-Za-z0-9_]/g, "_")}_${where ? "filtered" : "sorted"}`;
