@@ -7,14 +7,15 @@ import path from "node:path";
 import { nativeImage, safeStorage, shell } from "electron";
 import { Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
 import * as env from "./env.js";
-import type { Cover, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
+import { MAX_FACTS, tidy } from "../src/projectNotes.js";
+import type { Cover, Fact, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
 import { checks } from "../src/modelChecks.js";
 
 const MAX_LIVE = 3;
 const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 type ConnConfig = { id: string; name: string; kind: DbKind; path?: string; host?: string; port?: string; database?: string; user?: string; secret?: string };
-type Meta = { version: 2; stars?: string[]; active?: string; threads: ThreadMeta[]; connections: ConnConfig[]; saved: SavedTable[]; env?: EnvConfig };
+type Meta = { version: 2; stars?: string[]; facts?: Fact[]; active?: string; threads: ThreadMeta[]; connections: ConnConfig[]; saved: SavedTable[]; env?: EnvConfig };
 
 
 /** A plot as the AI sees it: sharp enough to read, at a fraction of the size drawn for the screen. */
@@ -83,7 +84,7 @@ export class Project {
   private load(): Meta {
     try {
       const m = JSON.parse(readFileSync(this.metaFile, "utf8"));
-      return { version: 2, threads: m.threads ?? [], connections: m.connections ?? [], saved: m.saved ?? [], active: m.active, env: m.env, stars: m.stars };
+      return { version: 2, threads: m.threads ?? [], connections: m.connections ?? [], saved: m.saved ?? [], active: m.active, env: m.env, stars: m.stars, facts: m.facts };
     } catch { /* new project, or one from the first version of Lathe */ }
     const meta: Meta = { version: 2, threads: [], connections: [], saved: [] };
     const old = path.join(this.lathe, "thread.json"); // version 1 kept one thread per project
@@ -130,7 +131,7 @@ export class Project {
     const rt = env.runtime(this.dir, this.envConfig);
     const k = this.active?.state.kernels;
     const side = (lang: "r" | "python") => ({ path: lang === "r" ? rt.r : rt.python, version: k?.[lang].version ?? "", ok: k?.[lang].status !== "stopped", error: k?.[lang].problem ?? undefined });
-    return { threads, active: this.meta.active ?? "", connections: this.connections(), recent: this.recent(), saved: this.meta.saved, stars: this.meta.stars ?? [],
+    return { threads, active: this.meta.active ?? "", connections: this.connections(), recent: this.recent(), saved: this.meta.saved, stars: this.meta.stars ?? [], facts: this.meta.facts ?? [],
       env: { config: this.envConfig, job: this.job, python: side("python"), r: side("r") } };
   }
 
@@ -159,7 +160,7 @@ export class Project {
       dir: this.dir, work: this.work(threadId), kernelsDir: this.kernelsDir, settings: this.settings(), db: this.host(),
       runtime: () => env.runtime(this.dir, this.envConfig), envNote: () => this.envNote(), threads: () => this.meta.threads,
       onChange: (x) => this.changed(threadId, x),
-      plotForAI,
+      plotForAI, facts: () => this.meta.facts ?? [], learn: (text) => this.learn(text, "ai"),
       onLive: (l) => { if (!this.disposed && threadId === this.meta.active) this.sendLive({ ...l, thread: threadId }); },
     });
     this.sessions.set(threadId, s);
@@ -187,6 +188,23 @@ export class Project {
     return this.meta.threads.flatMap((t) => this.read(t.id).order.flatMap((s) => s.plots.map((file, i) => ({ key: `${t.id}/${s.id}/${i}`, file, step: s.id, n: s.n, title: s.title, thread: t.id, from: t.title }))))
       .flatMap((f) => (existsSync(f.file) ? [{ f, at: statSync(f.file).mtimeMs }] : [])).sort((a, b) => b.at - a.at).map((x) => x.f);
   }
+
+  /** Keep something about the project for every thread. Nothing when it's empty, known already, or there is no room. */
+  learn(raw: string, by: Fact["by"]): Fact | undefined {
+    const text = tidy(raw), facts = this.meta.facts ?? [];
+    if (!text || facts.length >= MAX_FACTS || facts.some((f) => f.text.toLowerCase() === text.toLowerCase())) return;
+    const fact: Fact = { id: id(), text, by, at: Date.now() };
+    this.meta.facts = [...facts, fact];
+    this.save(); this.push();
+    return fact;
+  }
+  /** Once you have changed what the AI noted, it is yours. */
+  editFact(factId: string, raw: string) {
+    const text = tidy(raw);
+    if (text) this.meta.facts = this.meta.facts?.map((f) => (f.id === factId ? { ...f, text, by: "you", at: Date.now() } : f));
+    this.save(); this.push();
+  }
+  forget(factId: string) { this.meta.facts = this.meta.facts?.filter((f) => f.id !== factId); this.save(); this.push(); }
 
   star(key: string, on: boolean) {
     this.meta.stars = [...(this.meta.stars ?? []).filter((k) => k !== key), ...(on ? [key] : [])];

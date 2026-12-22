@@ -10,6 +10,7 @@ import { Composer, Thread, type Mode } from "./Thread";
 import { Forms, ModelsView, PaperView, ScriptView, TableView, printTheme } from "./Results";
 import { CLOSED, Launcher, PanelTabs, StepPane, openIn, paneKey, type Form, type Pane, type PanelState } from "./Panel";
 import { Scratchpad } from "./Scratch";
+import { ProjectNotesView } from "./ProjectNotesView";
 import { MapView } from "./MapView";
 import { Find } from "./Find";
 import { ReportView } from "./Report";
@@ -186,6 +187,7 @@ export function App() {
     if (pane.kind === "step") return s.steps[pane.id] && <StepPane step={s.steps[pane.id]} print={printTheme(s)} zoom={setZoom} onAsk={suggest} openTable={openTable} />;
     if (pane.kind === "scratch") return <Scratchpad s={s} id={threadKey} zoom={setZoom} />;
     if (pane.kind === "map") return <MapView s={s} openStep={(id) => openPane({ kind: "step", id })} />;
+    if (pane.kind === "projectNotes") return <ProjectNotesView s={s} />;
     if (pane.kind === "models") return <ModelsView key={pane.start} s={s} start={pane.start} onAsk={suggest} />;
     if (pane.kind === "table") return <TableView s={s} view={pane.view} pick={(view) => openPane({ kind: "table", view })} onSql={(sql) => edit("sql", sql)}
       onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`A new step makes ${name}`); }} onAsk={suggest} />;
@@ -231,7 +233,7 @@ export function App() {
       <div className="body" style={{ gridTemplateColumns: cols }}>
         {side.show && (
           <div className="pane-wrap">
-            <Sidebar s={s} a={{ openTable, openFigure, figure: resultsOn && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, openFile: (name) => openPane({ kind: "table", view: { kind: "file", name } }), openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, home: homeOn, showHome: setHome }} />
+            <Sidebar s={s} a={{ projectNotes: () => openPane({ kind: "projectNotes" }), openTable, openFigure, figure: resultsOn && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, openFile: (name) => openPane({ kind: "table", view: { kind: "file", name } }), openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, home: homeOn, showHome: setHome }} />
             <div className="handle r" onPointerDown={drag("side")} onDoubleClick={() => setSide({ ...side, w: 248 })} />
           </div>
         )}
@@ -241,7 +243,7 @@ export function App() {
           {finding && <Find changed={s.items} close={() => { setFinding(false); composer.current?.focus(); }} />}
           <Thread key={threadKey} s={s} a={{
             names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
-            showMap: () => openPane({ kind: "map" }), openStep: (id) => openPane({ kind: "step", id }), beside: panel.open && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, showTable: openTable, addDb: () => setDialog("db"),
+            showMap: () => openPane({ kind: "map" }), showProjectNotes: () => openPane({ kind: "projectNotes" }), openStep: (id) => openPane({ kind: "step", id }), beside: panel.open && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, showTable: openTable, addDb: () => setDialog("db"),
           }} />
           <Composer privacy={() => openSettings("privacy")} openNotebook={() => void openNotebook()} report={() => openForm("report")} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
         </main>}

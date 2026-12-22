@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 const call = (name: string) => (...args: unknown[]) => ipcRenderer.invoke(name, ...args);
 const names = [
   "state", "ask", "unqueue", "sendNow", "fix", "stop", "decide", "runCode", "tryCode", "rerun", "settings", "sample", "script", "saveScript", "paper", "saveLatex", "buildPaper", "readPdf", "rerunStale", "runReady", "addNote", "editNote", "openNotebook", "profile", "check", "keep", "restart", "reveal", "rebuild", "copyPlot", "exportFigure", "holds", "exportTable", "tableTex", "modelsTex", "printFigures", "exportReport", "plotTheme",
-  "newThread", "overview", "library", "figures", "star", "openThread", "renameThread", "deleteThread", "openProject", "newProject", "addFiles", "saveTable", "interpreters", "setEnv", "packages", "install", "uninstall", "cacheSizes", "clearCache",
+  "newThread", "overview", "library", "figures", "star", "addFact", "editFact", "forgetFact", "openThread", "renameThread", "deleteThread", "openProject", "newProject", "addFiles", "saveTable", "interpreters", "setEnv", "packages", "install", "uninstall", "cacheSizes", "clearCache",
   "addDb", "testDb", "dbName", "projectOutline", "forgetProject", "removeDb", "refreshDb", "peekDb", "pickDbFile", "titleBar",
 ];
 

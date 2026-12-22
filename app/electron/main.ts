@@ -182,6 +182,9 @@ handle("openProject", async (dir?: string, startAt?: string) => {
   if (dir === project?.dir) { if (startAt === "new") need().newThread(); else if (startAt) need().open(startAt); return; }
   if (canLeaveProject()) open(dir, startAt || undefined);
 });
+handle("addFact", (text: string) => { need().learn(text, "you"); });
+handle("editFact", (id: string, text: string) => need().editFact(id, text));
+handle("forgetFact", (id: string) => need().forget(id));
 handle("figures", () => need().figures());
 handle("star", (key: string, on: boolean) => need().star(key, on));
 handle("projectOutline", (dir: string) => Project.outline(dir));

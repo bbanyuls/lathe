@@ -6,6 +6,7 @@ import { Dot, Menu, ago, bytes, fileUrl, home, keys, lathe, num, toast, useLocal
 
 export type SideActions = {
   openTable: (name: string) => void; openFile: (name: string) => void;
+  projectNotes: () => void;
   openFigure: (f: Figure) => void; figure?: string; // the step open on the right
   openDb: (conn: string, schema: string, table: string) => void;
   addDb: () => void;
@@ -69,6 +70,7 @@ function Data({ s, a }: { s: State; a: SideActions }) {
       <button className="item t-sub" key={f.name} title={`Look at ${f.name}`} onClick={() => a.openFile(f.name)}><Icon.file /><span className="ell">{f.name.replace(/^data\//, "")}</span><span className="meta">{bytes(f.size)}</span></button>
     ))}
     <Saved s={s} />
+    {ws.facts.length > 0 && <button className="item notes-i" onClick={a.projectNotes}><Icon.doc />Project notes<span className="meta">{ws.facts.length}</span></button>}
     {ws.connections.map((c) => <Database key={c.id} c={c} a={a} />)}
     <button className="item t-sub add" onClick={a.addDb}><Icon.plus /><span className="ell">Connect a database</span></button>
   </Part>;
