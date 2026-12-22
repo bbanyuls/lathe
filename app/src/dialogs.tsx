@@ -27,19 +27,39 @@ function Modal({ title, close, className = "", children }: { title: string; clos
 
 export type SettingsSection = "appearance" | "plots" | "ai" | "usage" | "privacy" | "shortcuts" | "about";
 
+const sections: [SettingsSection, string, React.ReactNode, string, string][] = [
+  ["appearance", "Appearance", <Icon.palette />, "Appearance and themes", "font size density dark light accent code text"],
+  ["plots", "Plots", <Icon.plot />, "Plot colours and grid", "chart colors palette style figures"],
+  ["ai", "AI", <Icon.sparkle />, "AI and model", "sign in account permissions approval ask before running code"],
+  ["usage", "Usage", <Icon.bolt />, "Usage and your plan", "tokens cost limits subscription"],
+  ["privacy", "Privacy", <Icon.shield />, "What the AI can see", "sample 20 rows sharing data column names databases"],
+  ["shortcuts", "Shortcuts", <Icon.command />, "Keyboard shortcuts", "hotkeys commands"],
+  ["about", "About", <Icon.refresh />, "Version and updates", "download install release"],
+];
+
 export function SettingsDialog({ s, section, setSection, close, systemDark }: { s: State; section: SettingsSection; setSection: (x: SettingsSection) => void; close: () => void; systemDark: boolean }) {
   const set = (patch: Partial<Settings>) => lathe.settings(patch);
   const st = s.settings;
-  const nav: [SettingsSection, string, React.ReactNode][] = [["appearance", "Appearance", <Icon.palette />], ["plots", "Plots", <Icon.plot />], ["ai", "AI", <Icon.sparkle />], ["usage", "Usage", <Icon.bolt />], ["privacy", "Privacy", <Icon.shield />], ["shortcuts", "Shortcuts", <Icon.command />], ["about", "About", <Icon.refresh />]];
+  const [query, search] = useState("");
+  const matches = sections.filter(([id, label, , title, keywords]) =>
+    query.toLowerCase().trim().split(/\s+/).every(word => `${id} ${label} ${title} ${keywords}`.toLowerCase().includes(word)));
+  const current = matches.some(([id]) => id === section) ? section : matches[0]?.[0];
+  const choose = (id: SettingsSection) => { setSection(id); search(""); };
   const darkNow = st.appearance === "dark" || (st.appearance === "system" && systemDark);
   return (
     <Modal title="Settings" close={close} className="settings">
       <nav className="s-nav">
         <div className="s-title">Settings</div>
-        {nav.map(([k, label, icon]) => <button key={k} className={section === k ? "on" : ""} onClick={() => setSection(k)}>{icon}{label}</button>)}
+        <input type="search" aria-label="Search settings" placeholder="Search settings" value={query} onChange={e => search(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === "Escape" && query) { e.preventDefault(); e.stopPropagation(); search(""); }
+            if (e.key === "Enter" && current) choose(current);
+          }} />
+        {matches.map(([k, label, icon]) => <button key={k} className={current === k ? "on" : ""} onClick={() => choose(k)}>{icon}{label}</button>)}
       </nav>
-      <div className="s-body">
-        {section === "appearance" && (
+      <div className="s-body" key={current}>
+        {!current && <p role="status">No matching settings. Try “privacy” or “tokens”.</p>}
+        {current === "appearance" && (
           <>
             <h2>Appearance</h2>
             <div className="s-row"><div className="rt"><b>Mode</b><small>System follows your Mac, light by day and dark by night</small></div>
@@ -72,7 +92,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             </div>
           </>
         )}
-        {section === "plots" && (
+        {current === "plots" && (
           <>
             <h2>Plots</h2>
             <p className="lead">How R and Python draw from now on. Run a step again to redraw its figure.</p>
@@ -87,7 +107,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             <div className="s-row"><div className="rt"><b>Grid lines</b></div><Toggle on={st.plotGrid} set={(v) => set({ plotGrid: v })} label="Grid lines" /></div>
           </>
         )}
-        {section === "ai" && (
+        {current === "ai" && (
           <>
             <h2>AI</h2>
             <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this computer, signed in to your own plan or key.</p>
@@ -104,8 +124,8 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             <p className="lead">Lathe decides what matters by reading the code. It doesn't fence it in: code that hides what it does could get past.</p>
           </>
         )}
-        {section === "usage" && <Usage s={s} />}
-        {section === "privacy" && (
+        {current === "usage" && <Usage s={s} />}
+        {current === "privacy" && (
           <>
             <h2>What the AI can see</h2>
             <p className="lead">Your code runs on this computer. The AI reads what you allow here, plus printed output and plots.</p>
@@ -115,8 +135,8 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             <div className="s-row"><div className="rt"><b>Databases</b><small>Attached read-only. Passwords are encrypted with the macOS Keychain</small></div><Icon.shield className="dim" /></div>
           </>
         )}
-        {section === "about" && <About s={s} />}
-        {section === "shortcuts" && (
+        {current === "about" && <About s={s} />}
+        {current === "shortcuts" && (
           <>
             <h2>Shortcuts</h2>
             <div className="keys">{SHORTCUTS.map(([k, what]) => <div className="key-row" key={what}><span>{what}</span><Kbd k={k} /></div>)}</div>
@@ -369,7 +389,7 @@ export type PaletteActions = {
 export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; s: State; close: () => void; a: PaletteActions }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
-  type Cmd = { plot?: Figure; detail?: string; group: string; text: string; sub?: string; key?: string; run: () => void };
+  type Cmd = { keywords?: string; plot?: Figure; detail?: string; group: string; text: string; sub?: string; key?: string; run: () => void };
   const ws = s.workspace;
   const [figures, setFigures] = useState<Figure[]>([]);
   useEffect(() => {
@@ -429,18 +449,15 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Environment", text: "Install a package…", run: () => a.env("python") },
     { group: "Sessions", text: "Restart R", run: () => lathe.restart("r") },
     { group: "Sessions", text: "Restart Python", run: () => lathe.restart("python") },
-    { group: "Settings", text: "Appearance and themes", key: "⌘ ,", run: () => a.settings("appearance") },
-    { group: "Settings", text: "Plot colours and grid", run: () => a.settings("plots") },
-    { group: "Settings", text: "AI and model", run: () => a.settings("ai") },
-    { group: "Settings", text: "Usage and your plan", run: () => a.settings("usage") },
-    { group: "Settings", text: "Version and updates", run: () => a.settings("about") },
-    { group: "Settings", text: "What the AI can see", run: () => a.settings("privacy") },
+    ...sections.map(([id, label, , text, keywords]) => ({
+      group: "Settings", text, keywords: label + " " + keywords, key: id === "appearance" ? "⌘ ," : undefined, run: () => a.settings(id),
+    })),
     ...LEVELS.filter(([id]) => id !== s.settings.ask).map(([id, name]) => ({ group: "What the AI may do", text: name, run: () => lathe.settings({ ask: id }) })),
   ];
   const normalize = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
   const words = normalize(q).split(/\s+/).filter(Boolean);
   const shown = all.filter((c) => {
-    const label = normalize(`${c.text} ${c.group} ${c.group === "Plots" ? "" : c.sub ?? ""}`);
+    const label = normalize(`${c.text} ${c.group} ${c.keywords ?? ""} ${c.group === "Plots" ? "" : c.sub ?? ""}`);
     return words.every((w) => label.includes(w));
   }).slice(0, 60);
   const preview = shown[sel]?.plot;
