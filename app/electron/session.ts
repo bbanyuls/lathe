@@ -8,7 +8,7 @@ import type { Runtime } from "./env.js";
 import { risks, type Risk } from "../src/risk.js";
 import { Kernel, type Lang, type RunReply, type RawBlock } from "./kernel.js";
 import { projectContext } from "../src/projectNotes.js";
-import type { Chart, ChartColumn, ChartSpec, Fact, Block, Trial, Live, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, Spent, View } from "../src/types.js";
+import type { Chart, Connection, ChartColumn, ChartSpec, Fact, Block, Trial, Live, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, Pin, Place, Spent, View } from "../src/types.js";
 import { toQuarto } from "./script.js";
 import { toLatex, compile, table, modelsTable, estimatesTable } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
@@ -21,7 +21,7 @@ import { staleSteps } from "../src/stale.js";
 import { settle } from "../src/settle.js";
 import { checks, checkText } from "../src/modelChecks.js";
 
-const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table", "prepare_paper", "remember", "read_article", "edit_article"].map((t) => `mcp__lathe__${t}`);
+const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table", "prepare_paper", "remember", "read_article", "edit_article", "pin_chart"].map((t) => `mcp__lathe__${t}`);
 const kernelFor = (lang: StepLang): Lang => (lang === "r" ? "r" : "python");
 const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?)$/i;
 const NOT_DATA = new Set(["r-packages.json", "package.json", "package-lock.json", "tsconfig.json"]); // project files, not data
@@ -58,10 +58,16 @@ export interface DbHost {
   report(id: string, r: { ok: boolean; error?: string; tables?: DbTable[] }): void;
   prompt(): string;
   saved(): string;
+  connections(): Connection[];
+}
+/** A question and its pictures: only ones kept with this thread, since a project from someone else could name any file. */
+async function* withPictures(text: string, files: string[], dir: string) {
+  const pictures = files.filter((f) => path.dirname(path.resolve(f)) === dir && existsSync(f)).map((f) => ({ type: "image" as const, source: { type: "base64" as const, media_type: f.endsWith(".jpg") ? "image/jpeg" as const : "image/png" as const, data: readFileSync(f).toString("base64") } }));
+  yield { type: "user" as const, parent_tool_use_id: null, session_id: "", message: { role: "user" as const, content: [...pictures, { type: "text" as const, text }] } };
 }
 /** What the user chose for a step the AI wants to run. */
 type Decision = { choice: "run" | "skip"; text?: string } | { choice: "change"; text: string };
-export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; onLive?: (l: Omit<Live, "thread">) => void; plotForAI?: (file: string) => Buffer; facts?: () => Fact[]; learn?: (text: string) => Fact | undefined; article?: { read(): string; write(old: string, next: string, steps: Step[]): { error?: string } }; db: DbHost; runtime: () => Runtime; envNote: () => string; threads: () => { id: string; title: string }[]; scratch?: boolean; onUse?: (u: Spent & { model: string }) => void };
+export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; onLive?: (l: Omit<Live, "thread">) => void; plotForAI?: (file: string) => Buffer; facts?: () => Fact[]; learn?: (text: string) => Fact | undefined; article?: { read(): string; write(old: string, next: string, steps: Step[]): { error?: string } }; db: DbHost; runtime: () => Runtime; envNote: () => string; threads: () => { id: string; title: string }[]; scratch?: boolean; pin?: (p: Omit<Pin, "id">) => Pin | undefined; onUse?: (u: Spent & { model: string }) => void };
 
 const noteId = () => `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
@@ -429,6 +435,16 @@ export class Session {
     return r.ok ? { rows: r.rows, columns: r.columns } : { error: r.error ?? "Couldn't summarise it" };
   }
 
+  /** What the AI named, as a place and as SQL. */
+  private place(name: string): { place: Place; sql: string } | null {
+    const q = (x: string) => `"${x.replace(/"/g, '""')}"`;
+    if (this.state.tables[name]) return { place: { kind: "table", name }, sql: q(name) };
+    const file = this.state.project.files.find((f) => f.name === name || f.name === `data/${name}`);
+    if (file) return { place: { kind: "file", name: file.name }, sql: `'${file.name.replace(/'/g, "''")}'` };
+    for (const c of this.opts.db.connections()) for (const t of c.tables) if (name === `${c.name}.${t.schema}.${t.name}` || name === `${c.name}.${t.name}`) return { place: { kind: "db", conn: c.id, schema: t.schema, table: t.name }, sql: [c.name, t.schema, t.name].map(q).join(".") };
+    return null;
+  }
+
   async chart(source: string, spec?: ChartSpec, columns?: ChartColumn[]): Promise<Chart> {
     await this.shareTables("python", source);
     const r = await this.kernels.python.send({ op: "chart", source, spec, columns });
@@ -515,6 +531,26 @@ export class Session {
               return { content: [{ type: "text" as const, text: "Written. The user sees the change marked in the article." }] };
             }),
         ] : []),
+        ...(this.opts.pin ? [tool("pin_chart", "Add one chart to the project's dashboard, which draws from every row and has filters over all its charts. Only when the user asks for a dashboard or to pin something. For a new dashboard choose 3 to 6 charts that each answer a different question; compute nothing first unless the table must be made.",
+          { source: z.string().describe("A project file as named (data/x.csv) or database.schema.table whenever it holds the columns: those charts work in every thread. A table of this session only when you had to compute it"),
+            kind: z.enum(["trend", "groups", "scatter", "hist"]).describe("trend: x is a date or year. groups: x is a category. hist: only x"),
+            x: z.string(), y: z.string().optional(), agg: z.enum(["avg", "median", "sum"]).optional(), title: z.string().describe("Short and plain: what the chart shows") },
+          async ({ source, kind, x, y, agg, title }) => {
+            const say = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
+            const at = this.place(source); if (!at) return say(`Nothing called ${source}. Files: ${this.state.project.files.map((f) => f.name).join(", ") || "none"}. Tables: ${Object.keys(this.state.tables).join(", ") || "none"}.`, true);
+            if (kind !== "hist" && !y) return say("This kind needs y, the number to show.", true);
+            const spec: ChartSpec = { kind, x, ...(kind === "hist" ? {} : { y }), ...(kind === "trend" || kind === "groups" ? { agg: agg ?? "avg" } : {}) };
+            const all = await this.chart(at.sql), names = "error" in all ? [] : all.columns.map((c) => c.name);
+            const missing = [x, ...(kind === "hist" ? [] : [y!])].filter((c) => !names.includes(c));
+            if ("error" in all || missing.length) return say("error" in all ? all.error : `No column ${missing.join(" or ")}. Columns: ${all.columns.map((c) => `${c.name} (${c.kind})`).join(", ")}.`, true);
+            const drawn = await this.chart(at.sql, spec, all.columns);
+            if ("error" in drawn || !drawn.data?.n) return say("error" in drawn ? drawn.error : "No row has the values this needs.", true);
+            if (!this.opts.pin!({ source: at.place, spec, title, color: "", grid: true, fields: names })) return say("Not added: it is there already, or the dashboard is full (24).");
+            const last = this.state.items.at(-1);
+            if (!(last?.kind === "wrote" && last.to === "dashboard")) this.state.items.push({ kind: "wrote", id: crypto.randomUUID(), to: "dashboard" });
+            this.changed();
+            return say(`Added, from ${drawn.data.n} rows.`);
+          })] : []),
         tool("look_at_table", "See a table's columns and types and, if the user allows it, a few rows and a summary of every column (missing, distinct, quartiles, top values). Look before you model.", { name: z.string() }, async ({ name }) => {
           const t = this.state.tables[name];
           if (!t) return { content: [{ type: "text" as const, text: `No table called ${name}. Tables: ${Object.keys(this.state.tables).join(", ") || "none yet"}.` }], isError: true };
@@ -581,9 +617,9 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
     await this.ask(`Step ${s.n} (${s.title}, ${s.lang}) failed.\n\nCode:\n${clip(s.code, 8000)}\n\nError:\n${clip(s.error ?? "", 2000)}\n\nGive the correct code: run the whole corrected step with fixes: ${s.n}. Change only what is needed, and keep what it is for. If you must look at something first, use look_at_table or a step of its own. Then say in one sentence what was wrong.`, title, s);
   }
 
-  async ask(text: string, title: () => string, fixing?: Step) {
+  async ask(text: string, title: () => string, fixing?: Step, pictures?: string[]) {
     if (this.state.agent.status === "working") {
-      if (!fixing) { this.state.queue.push({ id: crypto.randomUUID(), text }); this.changed(); }
+      if (!fixing) { this.state.queue.push({ id: crypto.randomUUID(), text, pictures }); this.changed(); }
       return;
     }
     this.broken = null; this.live.text = "";
@@ -593,7 +629,7 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
     }
     let requested = false;
     let completed = false;
-    if (!fixing) this.state.items.push({ kind: "you", text, ...(this.sessionId && !this.said ? {} : { at: this.said }) });
+    if (!fixing) this.state.items.push({ kind: "you", text, ...(pictures?.length ? { pictures } : {}), ...(this.sessionId && !this.said ? {} : { at: this.said }) });
     const from = this.state.items.length, model = this.state.settings.model; // what this answer adds, and who gives it
     this.state.agent = { ...this.state.agent, status: "working", error: null, fixing: fixing?.id };
     this.changed();
@@ -602,7 +638,7 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
       await this.wake(abort.signal);
       if (abort.signal.aborted) return;
       const q = query({
-        prompt: text,
+        prompt: pictures?.length ? withPictures(text, pictures, path.resolve(this.opts.work, "pictures")) : text,
         options: {
           model,
           cwd: this.dir,
@@ -664,7 +700,7 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
       if (build) await this.buildPaper(title(), undefined, true);
       // After a stop or an error the rest waits for you: it was written for an answer that never came.
       const next = go && !this.disposed ? this.state.queue.shift() : undefined;
-      if (next) await this.ask(next.text, title);
+      if (next) await this.ask(next.text, title, undefined, next.pictures);
     }
   }
 
@@ -683,6 +719,13 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
     this.changed();
   }
 
+  /** Keep a picture for the next question, with the rest of the thread's files. */
+  keepPicture(data: Uint8Array, kind: "png" | "jpg") {
+    const dir = path.join(this.opts.work, "pictures"), file = path.join(dir, `${crypto.randomUUID()}.${kind === "jpg" ? "jpg" : "png"}`);
+    mkdirSync(dir, { recursive: true }); writeFileSync(file, data);
+    return file;
+  }
+
   unqueue(id: string) { this.state.queue = this.state.queue.filter((q) => q.id !== id); this.changed(); }
 
   private jump = false; // stopped only to send the next message
@@ -690,7 +733,7 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
     const q = this.state.queue.find((x) => x.id === id);
     if (!q) return;
     this.state.queue = this.state.queue.filter((x) => x !== q);
-    if (this.state.agent.status !== "working") return this.ask(q.text, title);
+    if (this.state.agent.status !== "working") return this.ask(q.text, title, undefined, q.pictures);
     this.state.queue.unshift(q);
     this.jump = true;
     this.changed();

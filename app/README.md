@@ -52,6 +52,10 @@ A desktop app for data analysis in **R, SQL and Python**, where the AI works in 
 - **Usage.** Each answer says how many tokens it took. **Settings → Usage** shows what your plan has left and what Lathe used in 30 days, by project and model. The AI only gets Lathe's own tools, never the connectors of your Claude account.
 - **Analysis templates.** Star a question to save it in this project. In the command palette, type `templates` to reuse it or start a data quality check, group comparison or trend analysis. Each opens an editable draft. Remove saved templates with ×.
 - **Search across conversations.** Search the project’s questions, answers and notes from the command palette. Start with `messages:` to show only conversation results. Choose a match to jump to it without losing your unsent draft.
+- **Dashboard.** Pin any chart, or ask for a dashboard and the AI picks the charts. They draw from every row, and one set of filters changes all of them.
+- **Show it a picture.** Paste or drop a chart or a scanned table with your question, or choose one from **+**.
+- **Room when you need it.** The side panel can take the whole window, and give it back.
+- **Tells you when it's done.** If you're in another app when an answer is ready or a step waits for you, you get a notification. **Settings → AI** turns it off.
 - **Keyboard first.** ⌘K finds any command, thread, table or database table. ⌘N new thread, ⌘B and ⌘J hide the panels, ↵ / E / C / S run, edit, change or skip a proposed step.
 
 ## Needs

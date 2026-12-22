@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Figure, State, StepLang } from "./types";
 import { applyTheme, plotTheme } from "./theme";
 import { Icon } from "./icons";
-import { Dot, IS_MAC, Kbd, Toasts, revealInThread, fileUrl, keys, lathe, modKey, toast, useLocal } from "./ui";
+import { Dot, IS_MAC, Kbd, Toasts, revealInThread, fileUrl, keys, lathe, modKey, plain, toast, useLocal } from "./ui";
 import { Sidebar } from "./Sidebar";
 import { ProjectHome } from "./ProjectHome";
+import { Dashboard } from "./Dashboard";
 import { EnvDialog } from "./Environment";
+import { MAX_PICTURES, isPicture, keepPictures } from "./pictures";
 import { GitHubPane } from "./GitHubPane";
 import { Composer, Thread, type Mode } from "./Thread";
 import { Forms, ModelsView, PaperView, ScriptView, TableView, printTheme } from "./Results";
@@ -41,6 +43,8 @@ export function App() {
   const [mode, setMode] = useState<Mode>("ai");
   const [draft, setDraft] = useState("");
   const [drop, setDrop] = useState(false);
+  const [pictures, setPictures] = useState<string[]>([]); // to go with the next question
+  const [full, setFull] = useState(false); // the side panel over the whole window
   const [jump, setJump] = useState<{ key: string; at: number; text: string } | null>(null);
   const [finding, setFinding] = useState(false);
   const stay = useRef(""); // the project being opened from the library, which stays in view
@@ -68,6 +72,7 @@ export function App() {
 
   // A new thread or project starts with a clean results panel.
   const threadKey = s ? `${s.project.dir}#${s.workspace.active}` : "";
+  useEffect(() => setPictures([]), [threadKey]); // they are kept with the thread they were added in
   // Keep unsent work in this window only. Read the incoming draft before recording edits.
   const drafts = useRef(new Map<string, { draft: string; mode: Mode }>());
   const editing = useRef("");
@@ -112,6 +117,7 @@ export function App() {
   const togglePanel = () => { if (panel.open && !homeOn) composer.current?.focus(); setHome(false); setPanel((p) => ({ ...p, open: homeOn || !p.open })); };
 
   const suggest = (text: string) => {
+    setFull(false);
     if (draft && mode !== "ai") { toast("Finish your code draft before adding a question"); return; }
     setMode("ai");
     setDraft(old => old ? old + "\n" + text : text);
@@ -196,10 +202,10 @@ export function App() {
     document.body.classList.add("resizing");
   };
   // Preserve preferred pane widths when a narrow window temporarily constrains them.
-  const resultsOn = panel.open && !homeOn;
+  const resultsOn = panel.open && !homeOn, wide = resultsOn && full;
   const sidebar = side.show ? (resultsOn ? `min(${side.w}px, 100% - 780px)` : `${side.w}px`) : "0px";
   const results = `min(${res.w}px, 100% - ${sidebar} - 420px)`;
-  const cols = [side.show && sidebar, "minmax(420px, 1fr)", resultsOn && results].filter(Boolean).join(" ");
+  const cols = [side.show && sidebar, !wide && "minmax(420px, 1fr)", resultsOn && (wide ? "minmax(0, 1fr)" : results)].filter(Boolean).join(" ");
 
   const front = () => {
     const pane = panel.panes.find((p) => paneKey(p) === panel.at);
@@ -207,11 +213,12 @@ export function App() {
     if (pane.kind === "step") return s.steps[pane.id] && <StepPane step={s.steps[pane.id]} print={printTheme(s)} zoom={setZoom} onAsk={suggest} openTable={openTable} />;
     if (pane.kind === "scratch") return <Scratchpad s={s} id={threadKey} zoom={setZoom} />;
     if (pane.kind === "map") return <MapView s={s} openStep={(id) => openPane({ kind: "step", id })} />;
+    if (pane.kind === "dashboard") return <Dashboard s={s} ask={suggest} open={view => openPane({ kind: "table", view })} />;
     if (pane.kind === "projectNotes") return <ProjectNotesView s={s} />;
     if (pane.kind === "github") return <GitHubPane s={s} />;
     if (pane.kind === "article") return <ArticleView s={s} onAsk={suggest} openPart={(p) => openFigure({ step: p.step, thread: p.thread })} />;
     if (pane.kind === "models") return <ModelsView key={pane.start} s={s} start={pane.start} onAsk={suggest} />;
-    if (pane.kind === "table") return <TableView s={s} view={pane.view} pick={(view) => openPane({ kind: "table", view })} onSql={(sql) => edit("sql", sql)}
+    if (pane.kind === "table") return <TableView dashboard={() => openPane({ kind: "dashboard" })} s={s} view={pane.view} pick={(view) => openPane({ kind: "table", view })} onSql={(sql) => edit("sql", sql)}
       onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`A new step makes ${name}`); }} onAsk={suggest} />;
     const forms = <Forms form={pane.form} pick={openForm} />;
     return pane.form === "report" ? <ReportView s={s} names={names} forms={forms} systemDark={systemDark} />
@@ -225,7 +232,10 @@ export function App() {
       onDragLeave={(e) => { if (!e.relatedTarget) setDrop(false); }}
       onDrop={async (e) => {
         e.preventDefault(); setDrop(false);
-        const paths = [...e.dataTransfer.files].map((f) => lathe.pathFor(f)).filter(Boolean);
+        const shown = [...e.dataTransfer.files].filter(isPicture).slice(0, MAX_PICTURES - pictures.length);
+        if (shown.length) { try { const kept = await keepPictures(shown); setPictures((p) => [...p, ...kept]); setMode("ai"); composer.current?.focus(); } catch (err) { toast(plain(err)); } }
+        if ([...e.dataTransfer.files].every(isPicture)) return;
+        const paths = [...e.dataTransfer.files].filter((f) => !isPicture(f)).map((f) => lathe.pathFor(f)).filter(Boolean);
         const docs = paths.filter((p) => NOTEBOOK.test(p)), data = paths.filter((p) => !NOTEBOOK.test(p));
         for (const d of docs) await openNotebook(d);
         if (docs.length && !data.length) return;
@@ -261,18 +271,18 @@ export function App() {
         )}
         {homeOn ? (
           <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} openProject={(dir) => { stay.current = dir; void lathe.openProject(dir); }} newProject={() => setDialog("project")} /></main>
-        ) : <main className="thread">
+        ) : <main className="thread" hidden={wide}>
           {finding && <Find changed={s.items} close={() => { setFinding(false); composer.current?.focus(); }} />}
           <Thread key={threadKey} s={s} a={{
             thread: s.workspace.active, print: printTheme(s), toArticle: (md) => void lathe.addToArticle(md), names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
-            showMap: () => openPane({ kind: "map" }), showEnv: () => openEnv("python"), showArticle: () => openPane({ kind: "article" }), showProjectNotes: () => openPane({ kind: "projectNotes" }), openStep: (id) => openPane({ kind: "step", id }), beside: panel.open && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, showTable: openTable, addDb: () => setDialog("db"),
+            showMap: () => openPane({ kind: "map" }), showEnv: () => openEnv("python"), showArticle: () => openPane({ kind: "article" }), showDashboard: () => openPane({ kind: "dashboard" }), showProjectNotes: () => openPane({ kind: "projectNotes" }), openStep: (id) => openPane({ kind: "step", id }), beside: panel.open && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, showTable: openTable, addDb: () => setDialog("db"),
           }} />
-          <Composer privacy={() => openSettings("privacy")} openNotebook={() => void openNotebook()} report={() => openForm("report")} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
+          <Composer pictures={pictures} setPictures={setPictures} privacy={() => openSettings("privacy")} openNotebook={() => void openNotebook()} report={() => openForm("report")} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
         </main>}
         {resultsOn && (
           <section className="results pane-wrap">
             <div className="handle l" onPointerDown={drag("res")} onDoubleClick={() => setRes({ ...res, w: 560 })} />
-            <PanelTabs s={s} p={panel} set={setPanel} />
+            <PanelTabs s={s} p={panel} set={setPanel} full={full} setFull={setFull} />
             <div className="pane" key={threadKey + panel.at}>{front()}</div>
           </section>
         )}

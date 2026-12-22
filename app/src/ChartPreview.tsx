@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Chart, ChartColumn, ChartData, ChartSpec } from "./types";
+import type { ChartStyle, Chart, ChartColumn, ChartData, ChartSpec } from "./types";
 import { ticks } from "./ticks";
 import { chartCode, measure, titleOf } from "./chartCode";
 import { lathe, num, toast } from "./ui";
@@ -40,12 +40,17 @@ export function reading(s: ChartSpec, d: ChartData, year: boolean): string[] {
   return out;
 }
 
-export function ChartPreview({ source, what, table, onAsk }: { source: string; what: string; table?: string; onAsk: (text: string) => void }) {
+export function ChartPreview({ source, what, table, onAsk, pinned, pin }: {
+  source: string; what: string; table?: string; onAsk?: (text: string) => void;
+  pinned?: ChartStyle & { spec: ChartSpec };
+  pin?: (spec: ChartSpec, style: ChartStyle, fields: string[]) => void;
+}) {
+  const [style, change] = useState<ChartStyle>(pinned ?? { title: "", color: "", grid: true });
   const [c, setC] = useState<Exclude<Chart, { error: string }> | null>(null); // the last one that worked, so its controls stay
   const [err, setErr] = useState("");
   const [cols, setCols] = useState<ChartColumn[] | undefined>();
   const [total, setTotal] = useState<number | null>(null);
-  const [spec, setSpec] = useState<ChartSpec | undefined>();
+  const [spec, setSpec] = useState<ChartSpec | undefined>(pinned?.spec);
   useEffect(() => {
     let live = true;
     lathe.chart(source, spec, cols).then((r) => {
@@ -61,6 +66,7 @@ export function ChartPreview({ source, what, table, onAsk }: { source: string; w
   const now = spec ?? c.spec, d = c.data, drawn = c.spec;
   if (!now || !drawn || !d || !cols) return <p className="dim">There are no numbers here to chart.</p>;
 
+  if (pinned && !d.n) return <p>No matching values for {style.title || titleOf(drawn)}.</p>;
   const of = (f: (x: ChartColumn) => boolean) => cols.filter(f);
   const numbers = of((x) => x.kind === "number"), measures = numbers.filter((x) => !x.id).length ? numbers.filter((x) => !x.id) : numbers;
   const choices = { trend: of((x) => x.kind === "date" || x.kind === "year"), groups: of((x) => x.groups || (x.kind === "text" && x.distinct > 1)), scatter: of((x) => x.kind === "number" || x.kind === "year"), hist: numbers };
@@ -79,6 +85,7 @@ export function ChartPreview({ source, what, table, onAsk }: { source: string; w
     ? { ...now, x: now.y!, y: now.x, logX: now.logY, logY: now.logX } : { ...now, [axis]: v, ...(axis === "x" ? { logX: false } : { logY: false }) });
   const busy = JSON.stringify(now) !== JSON.stringify(drawn), left = total == null ? 0 : total - d.n, title = titleOf(drawn);
   return <div className={`chart-preview ${busy ? "busy" : ""}`}>
+    {!pinned && <>
     <div className="seg mini chart-kinds" role="group" aria-label="Chart">{KINDS.filter(can).map((k) => <button key={k} aria-pressed={now.kind === k} className={now.kind === k ? "on" : ""} onClick={() => k !== now.kind && pick(k)}>{NAMES[k]}</button>)}</div>
     <div className="chart-fields">
       {now.kind === "hist" ? select("Column", now.x, names(numbers), (x) => setSpec({ kind: "hist", x }))
@@ -86,25 +93,34 @@ export function ChartPreview({ source, what, table, onAsk }: { source: string; w
         : <>{select("Show", now.agg ?? "avg", [["avg", "Average"], ["median", "Median"], ["sum", "Total"]], (agg) => setSpec({ ...now, agg: agg as ChartSpec["agg"] }))}
           {select("Of", now.y!, names(measures.filter((m) => m.name !== now.x)), (y) => setSpec({ ...now, y }))}{select("By", now.x, names(choices[now.kind].filter((m) => m.name !== now.y)), (x) => setSpec({ ...now, x }))}</>}
     </div>
+    <details className="chart-style"><summary>Chart appearance</summary>
+      <label>Title<input placeholder={title} value={style.title} onChange={e => change({...style, title: e.target.value})} /></label>
+      <label>Colour<select value={style.color} onChange={e => change({...style, color: e.target.value})}>
+        <option value="">Theme</option><option value="#168979">Teal</option><option value="#cc6a37">Copper</option><option value="#8571da">Violet</option><option value="#4086ce">Blue</option>
+      </select></label>
+      <label><input type="checkbox" checked={style.grid} onChange={e => change({...style, grid: e.target.checked})} /> Grid lines</label>
+    </details></>}
     {busy && err && <p className="say err">{err}</p>}
-    <h3>{title}</h3>
+    <h3>{style.title.trim() || title}</h3>
+    {style.title.trim() && <div className="dim">{title}</div>}
     {!d.n ? <p className="dim">No row has {drawn.y ? "both values" : "a value"}.</p> : <>
       <p className="chart-summary" aria-live="polite">{reading(drawn, d, cols.find((x) => x.name === drawn.x)?.kind === "year").join(" ")}</p>
-      <Drawing key={JSON.stringify(drawn)} s={drawn} d={d} title={title} years={cols.filter((x) => x.kind === "year").map((x) => x.name)} />
+      <div className={style.grid ? "" : "grid-off"} style={style.color ? { "--accent": style.color } as React.CSSProperties : undefined}><Drawing hint={!pinned} key={JSON.stringify(drawn)} s={drawn} d={d} title={title} years={cols.filter((x) => x.kind === "year").map((x) => x.name)} /></div>
     </>}
     <div className="chart-foot">
       <span className="dim">{d.points && d.points.length < d.n ? `${num(d.points.length)} of ${rowsOf(d.n)} drawn, all counted` : `${left > 0 ? "" : "All "}${rowsOf(d.n)}`}{left > 0 && ` · ${num(left)} left out, ${drawn.logX || drawn.logY ? "empty or not above zero" : "empty"}`}</span>
-      {now.kind === "scatter" && (["x", "y"] as const).filter((a) => wide(now[a])).map((a) => { const k = a === "x" ? "logX" : "logY"; return <label key={a} className="check"><input type="checkbox" checked={!!now[k]} onChange={(e) => setSpec({ ...now, [k]: e.target.checked })} />Log scale for {now[a]}</label>; })}
+      {!pinned && now.kind === "scatter" && (["x", "y"] as const).filter((a) => wide(now[a])).map((a) => { const k = a === "x" ? "logX" : "logY"; return <label key={a} className="check"><input type="checkbox" checked={!!now[k]} onChange={(e) => setSpec({ ...now, [k]: e.target.checked })} />Log scale for {now[a]}</label>; })}
     </div>
-    <div className="chart-acts">
-      {table && <button className="btn sm" disabled={busy || !d.n} onClick={() => { void lathe.runCode("python", chartCode(table, drawn, cols, d.unit), undefined, title); toast("Added to the thread as a step"); }}>Add to thread</button>}
-      <button className="btn sm" onClick={() => onAsk(`Look into the ${title.replace(/^(Average|Median|Total|Distribution)/, (w) => w.toLowerCase()).replace(/^(?=.* against )/, "relationship between ").replace(" against ", " and ")} in the ${what}, using every row. What explains the pattern, and what could make it misleading?`)}>Ask about this</button>
-    </div>
+    {!pinned && <div className="chart-acts">
+      {pin && <button className="btn sm" disabled={busy || !d.n} onClick={() => pin(drawn, style, cols.map(c => c.name))}>Pin to dashboard</button>}
+      {table && <button className="btn sm" disabled={busy || !d.n} onClick={() => { void lathe.runCode("python", chartCode(table, drawn, cols, d.unit, style), undefined, style.title.trim() || title); toast("Added to the thread as a step"); }}>Add to thread</button>}
+      <button className="btn sm" onClick={() => onAsk?.(`Look into the ${title.replace(/^(Average|Median|Total|Distribution)/, (w) => w.toLowerCase()).replace(/^(?=.* against )/, "relationship between ").replace(" against ", " and ")} in the ${what}, using every row. What explains the pattern, and what could make it misleading?`)}>Ask about this</button>
+    </div>}
   </div>;
 }
 
 /** The chart itself. One focus stop: the arrow keys walk through its points. */
-function Drawing({ s, d, title, years }: { s: ChartSpec; d: ChartData; title: string; years: string[] }) {
+function Drawing({ hint, s, d, title, years }: { hint: boolean; s: ChartSpec; d: ChartData; title: string; years: string[] }) {
   const [at, setAt] = useState<number | null>(null);
   // Drawn at the width it has, so its text stays the size of the rest in a narrow panel.
   const box = useRef<HTMLDivElement>(null), [width, setWidth] = useState(0);
@@ -150,7 +166,7 @@ function Drawing({ s, d, title, years }: { s: ChartSpec; d: ChartData; title: st
     {m && <div className="chart-card" aria-hidden style={{ top: 14 + Math.max(0, Math.min(m.y - 30, H - 100)), ...(m.x > W / 2 ? { right: `calc(100% - ${m.x - 14}px)` } : { left: m.x + 14 }) }}>
       <b>{m.big}</b><span>{m.of}</span>{m.more.map(([k, v]) => <div key={k}><small>{k}</small><i>{v}</i></div>)}
     </div>}
-    <div className="chart-detail">{ (s.agg ?? "avg") === "avg" && (d.groups?.some((g) => g.lo != null) || d.line?.some((g) => g.lo != null)) ? `${s.kind === "trend" ? "The band is" : "Lines are"} the 95% interval of each average` : "Point at it, or use the arrow keys, to read values"}</div>
+    <div className="chart-detail">{ (s.agg ?? "avg") === "avg" && (d.groups?.some((g) => g.lo != null) || d.line?.some((g) => g.lo != null)) ? `${s.kind === "trend" ? "The band is" : "Lines are"} the 95% interval of each average` : hint && "Point at it, or use the arrow keys, to read values"}</div>
   </div>;
 }
 

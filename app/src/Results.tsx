@@ -1,6 +1,6 @@
 import { sqlName } from "./sqlName";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
-import type { Grid, Model, State, Step, Table } from "./types";
+import type { Grid, Model, Place, State, Step, Table } from "./types";
 import { paint } from "./paint";
 import { cells, readable } from "./cells";
 import { plotTheme } from "./theme";
@@ -22,7 +22,7 @@ const FORMS: [Form, string][] = [["report", "Report"], ["pdf", "Paper"], ["tex",
 export const Forms = ({ form, pick }: { form: Form; pick: (f: Form) => void }) => (
   <div className="seg mini">{FORMS.map(([f, name]) => <button key={f} aria-pressed={f === form} className={f === form ? "on" : ""} onClick={() => pick(f)}>{name}</button>)}</div>
 );
-export type View = { kind: "table"; name: string } | { kind: "file"; name: string } | { kind: "db"; conn: string; schema: string; table: string };
+export type View = Place;
 
 const modelsOf = (s: State) => s.items.flatMap((i) => (i.kind === "step" ? (s.steps[i.id].models ?? []).map((m, at) => ({ ...m, at, stepTitle: s.steps[i.id].title, n0: s.steps[i.id].n })) : []));
 
@@ -70,7 +70,7 @@ async function peekFile(name: string): Promise<Grid> {
   return { ...rows.grid, total: count.grid && "rows" in count.grid ? Number(count.grid.rows[0]?.[0]) : null };
 }
 
-export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; view: View | null; pick: (v: View) => void; onSql: (sql: string) => void; onLoad: (sql: string, name: string, title: string) => void; onAsk: (text: string) => void }) {
+export function TableView({ s, view, pick, onSql, onLoad, onAsk, dashboard }: { dashboard: () => void; s: State; view: View | null; pick: (v: View) => void; onSql: (sql: string) => void; onLoad: (sql: string, name: string, title: string) => void; onAsk: (text: string) => void }) {
   const [show, setShow] = useState<"rows" | "columns" | "chart">(() => (localStorage.getItem("lathe.tableShow") === "chart" ? "chart" : localStorage.getItem("lathe.tableShow") === "columns" ? "columns" : "rows"));
   const pickShow = (x: "rows" | "columns" | "chart") => { localStorage.setItem("lathe.tableShow", x); setShow(x); };
   const tables = Object.values(s.tables);
@@ -146,7 +146,7 @@ export function TableView({ s, view, pick, onSql, onLoad, onAsk }: { s: State; v
         {!data && <div className="loading"><span className="spin" />Loading</div>}
         {data && "error" in data && <p className="say err">{data.error}</p>}
         {data && "rows" in data && (chart
-          ? <ChartPreview key={key} source={t ? `"${t.name}"` : qname} what={t ? `table ${t.name}` : v.kind === "file" ? `file ${qname}` : `database table ${qname}`} table={t?.name} onAsk={onAsk} />
+          ? <ChartPreview pin={(spec, style, fields) => void lathe.pin({ ...style, spec, fields, source: v, thread: v.kind === "table" ? s.workspace.active : undefined }).then((isNew) => toast(isNew ? "Pinned" : "Already on the dashboard", { label: "Open dashboard", run: dashboard }))} key={key} source={t ? `"${t.name}"` : qname} what={t ? `table ${t.name}` : v.kind === "file" ? `file ${qname}` : `database table ${qname}`} table={t?.name} onAsk={onAsk} />
           : <DataGrid key={key + data.header.join()} grid={data} total={data.total ?? t?.rows ?? null} source={t ? quoted(t.name) : qname} ask={v.kind === "db"} keep={(where, order) => {
             const base = v.kind === "db" ? v.table : v.kind === "file" ? tableName(v.name) : v.name, taken = new Set(Object.keys(s.tables));
             let name = `${base.replace(/[^A-Za-z0-9_]/g, "_")}_${where ? "filtered" : "sorted"}`;
@@ -211,15 +211,33 @@ export function DataGrid({ grid, total, source, ask, keep }: { grid: Rows; total
   const looking = !!wanted && found.sql !== wanted, rows = wanted && !looking && found.rows ? found.rows : here;
 
   const [calc, setCalc] = useState<string[]>(() => grid.header.map((h, j) => (ask ? "" : usual(h, number[j]))));
-  const [sums, setSums] = useState<{ sql: string; n: number; values: string[] } | null>(null);
-  const summing = source && (calc.some(Boolean) || where) ? `select count(*) as n${calc.map((id, j) => { const c = CALCS.find((x) => x.id === id); return c ? `, ${c.sql(value(j))} as c${j}` : ""; }).join("")} from ${source} ${where}` : "";
+  const [sums, setSums] = useState<{ sql: string; n: number; values: string[]; insights: string[] } | null>(null);
+  const metrics = grid.header.map((h, j) => number[j] && usual(h, true) === "avg" ? j : -1).filter(j => j >= 0).slice(0, 8);
+  const checks = !source || ask ? "" : grid.header.map((h,j) => {
+    const raw = quoted(h);
+    const col = isText(grid.types?.[j]) ? `nullif(nullif(trim(${raw}::varchar), ''), 'NA')` : raw;
+    const range = metrics.includes(j) ? `, min(${value(j)}) as lo${j}, max(${value(j)}) as hi${j}` : "";
+    return `, count(*) - count(${col}) as missing${j}${range}`;
+  }).join("");
+  const summing = source && (calc.some(Boolean) || where) ? `select count(*) as n${checks}${calc.map((id, j) => { const c = CALCS.find((x) => x.id === id); return c ? `, ${c.sql(value(j))} as c${j}` : ""; }).join("")} from ${source} ${where}` : "";
   useEffect(() => {
     if (!summing) { setSums(null); return; }
     let on = true;
     const t = setTimeout(() => void lathe.tryCode("sql", summing).then((r) => {
       if (!on) return;
       const g = r.grid && "rows" in r.grid ? r.grid : undefined;
-      setSums({ sql: summing, n: Number(g?.rows[0]?.[0] ?? NaN), values: calc.map((_, j) => g?.rows[0]?.[g.header.indexOf(`c${j}`)] ?? "") });
+      const insights: string[] = [];
+      if (checks && g?.rows[0] && Number(g.rows[0][0]) > 0) {
+        const get = (key: string) => g.rows[0][g.header.indexOf(key)];
+        const gaps = grid.header.map((h,j) => ({ h, n: Number(get("missing" + j)) })).filter(c => c.n > 0).sort((a,b) => b.n - a.n);
+        for (const { h, n } of gaps.slice(0, 3)) insights.push(`${h} is missing in ${num(n)} of ${num(Number(g.rows[0][0]))} rows.`);
+        for (const j of metrics) {
+          const lo = get("lo" + j), hi = get("hi" + j);
+          if (!lo || lo === "NA" || !hi || hi === "NA") continue;
+          insights.push(lo === hi ? `${grid.header[j]} is always ${said(lo)} when present.` : `${grid.header[j]} ranges from ${said(lo)} to ${said(hi)}.`);
+        }
+      }
+      setSums({ insights, sql: summing, n: Number(g?.rows[0]?.[0] ?? NaN), values: calc.map((_, j) => g?.rows[0]?.[g.header.indexOf(`c${j}`)] ?? "") });
     }), 200);
     return () => { on = false; clearTimeout(t); };
   }, [summing, grid]);
@@ -236,6 +254,11 @@ export function DataGrid({ grid, total, source, ask, keep }: { grid: Rows; total
         {keep && (q.trim() || sort) && <button className="btn sm" title="Run this on every row and keep the result as a table" onClick={() => keep(where, order)}>Keep as a step</button>}
         <button className="icon-btn" title="Copy these rows, to paste in a spreadsheet or a document" onClick={() => copyTable(grid.header, rows)}><Icon.copy /></button>
       </div>
+      {summed && summed.insights.length > 0 && <details className="grid-insights">
+        <summary><span className="ell">{summed.insights[0]}</span><small>{where ? "Matching rows" : "All rows"}{summed.insights.length > 1 ? ` · +${summed.insights.length - 1}` : ""}</small></summary>
+        {summed.insights.slice(1).map((text,i) => <div key={i}>{text}</div>)}
+        <small>Ranges use available numbers. Missing counts include blanks and NA.</small>
+      </details>}
       {wanted && !looking && found.error && <p className="cut">Only the first {num(grid.rows.length)} rows are sorted and filtered here: {found.error}</p>}
       <div className={`dt-wrap ${looking ? "looking" : ""}`}>
         <table className="dt">
