@@ -93,6 +93,16 @@ export type NewConnection = { name: string; kind: DbKind; path?: string; host?: 
 /** A thread's table kept as project data, in data/derived/, with where it came from. */
 export type SavedTable = { name: string; file: string; thread: string; step: string; stepId: string; rows: number; cols: number; columns: string[]; saved: number };
 
+/** One thread at a glance, for the project's home page. Read from disk, so closed threads cost nothing. */
+export type ThreadSummary = {
+  id: string; title: string; updated: number; steps: number; errors: number;
+  outline: { title: string; lang: StepLang; status: Step["status"] }[]; // the first few steps
+  question?: string; answer?: string; // the first question asked, and the AI's last answer
+  plot?: string; // the newest plot
+  models: { name: string; target: string; lang: "r" | "python"; metric?: [string, number]; problems: number; checked: boolean }[];
+  paper?: { pdf: string; built: number };
+};
+
 /* ---------------- environments ---------------- */
 
 /** Where each language's packages come from. Python: a uv project (pyproject.toml + uv.lock + .venv) or a Python on this Mac. R: a library in the project, or the shared one. */
@@ -176,6 +186,7 @@ export type Api = {
   plotTheme(p: PlotTheme): Promise<void>;
   // threads
   newThread(): Promise<void>;
+  overview(): Promise<ThreadSummary[]>;
   openThread(id: string): Promise<void>;
   renameThread(id: string, title: string): Promise<void>;
   deleteThread(id: string): Promise<void>;

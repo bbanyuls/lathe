@@ -736,3 +736,48 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .md-fig .coef.weak .ci { opacity: .5; }
 .md-fig .coef:hover .term { fill: var(--text); }
 .md-note { display: block; font-size: 11px; color: var(--text3); margin-top: 6px; }
+
+/* Project overview */
+.crumb-now { color: var(--text2); font-size: 13px; }
+.home-main { overflow-y: auto; }
+.home { max-width: 1080px; width: 100%; margin: 0 auto; padding: 32px 40px 56px; display: flex; flex-direction: column; gap: 34px; }
+.home-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.home-h h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+.home-h p { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; }
+.home-h .mono { font-size: 12px; }
+.home h2 { margin: 0 0 12px; font-size: 13px; font-weight: 500; color: var(--text2); display: flex; align-items: baseline; gap: 7px; }
+.home h2 i { font-style: normal; color: var(--text3); font-weight: 400; font-variant-numeric: tabular-nums; }
+.home-empty { font-size: 12.5px; margin: 0; }
+.h-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.h-card { display: flex; flex-direction: column; text-align: left; padding: 0; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); overflow: hidden; transition: border-color .15s, transform .15s; min-width: 0; }
+.h-card:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line2)); }
+.h-card:active { transform: scale(.995); }
+.h-card.here { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+.h-plot { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--surface); border-bottom: 1px solid var(--line); margin: 0; overflow: hidden; }
+.h-plot img { display: block; width: 100%; height: 100%; object-fit: contain; padding: 6px; }
+.h-outline { list-style: none; padding: 12px 14px; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.h-outline li { display: flex; align-items: center; gap: 9px; color: var(--text2); min-width: 0; }
+.h-outline .n { flex: none; width: 14px; text-align: right; color: var(--text3); font-variant-numeric: tabular-nums; font-size: 11px; }
+.h-outline .ell { flex: 1; min-width: 0; }
+.h-outline .lang { flex: none; font-size: 10.5px; color: var(--text3); }
+.h-outline li.error .ell { color: var(--red); }
+.h-outline .more { color: var(--text3); padding-left: 23px; font-size: 11.5px; }
+.h-plot.none { display: grid; place-items: center; color: var(--text3); aspect-ratio: 16 / 5; }
+.h-plot.none svg { width: 18px; height: 18px; opacity: .6; }
+.h-body { padding: 12px 14px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.h-title { font-weight: 500; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-ans { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.h-meta { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--text3); margin-top: auto; padding-top: 4px; flex-wrap: wrap; }
+.h-meta .grow { flex: 1; }
+.h-err { color: var(--red); }
+.h-paper { display: inline-flex; align-items: center; gap: 4px; color: var(--text2); }
+.h-paper svg { width: 12px; height: 12px; }
+.h-models td small { display: block; margin-top: 2px; font-size: 11px; }
+.h-models td.ell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-data { display: flex; flex-direction: column; }
+.h-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; min-width: 0; }
+.h-row > svg { width: 14px; height: 14px; color: var(--text3); flex: none; }
+.h-row > .ell { min-width: 0; }
+.h-row > .dim { margin-left: auto; font-size: 12px; flex: none; max-width: 60%; }
+.h-row .link { font-size: 12px; }
+.overview-i svg { width: 13px; height: 13px; color: var(--text3); }

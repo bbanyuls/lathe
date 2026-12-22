@@ -7,7 +7,8 @@ export const lathe = (window as any).lathe as Api;
 export const LANG: Record<StepLang, string> = { sql: "SQL", r: "R", python: "Python" };
 export const MODELS = [["claude-opus-5-5", "Opus 5.5", "Best for hard analysis"], ["claude-sonnet-5-5", "Sonnet 5.5", "Fast and strong"], ["claude-haiku-5-5", "Haiku 5.5", "Quickest"]] as const;
 export const modelName = (id: string) => MODELS.find(([m]) => m === id)?.[1] ?? id;
-export const fileUrl = (p: string) => "file://" + p.split("/").map(encodeURIComponent).join("/");
+// Windows paths (D:\a\b.png) become file:///D:/a/b.png; the drive letter's colon must stay as it is.
+export const fileUrl = (p: string) => "file://" + (/^[A-Za-z]:/.test(p) ? "/" : "") + p.replace(/\\/g, "/").split("/").map((x, i) => (i <= 1 && /^[A-Za-z]:$/.test(x) ? x : encodeURIComponent(x))).join("/");
 export const num = (n: number) => n.toLocaleString("en-US");
 /** The same rule main uses to turn a name into a SQL identifier. */
 export const sqlName = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "_$1") || "db";

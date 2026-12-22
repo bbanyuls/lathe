@@ -104,6 +104,7 @@ handle("plotTheme", (p: PlotTheme) => need().setPlotTheme(p));
 handle("copyPlot", (file: string) => clipboard.write([new ClipboardItem({ "image/png": new Blob([readFileSync(file)], { type: "image/png" }) })]));
 
 handle("newThread", () => need().newThread());
+handle("overview", () => need().overview());
 handle("openThread", (id: string) => need().open(id));
 handle("renameThread", (id: string, title: string) => need().rename(id, title));
 handle("deleteThread", async (id: string) => {

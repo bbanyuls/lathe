@@ -5,7 +5,8 @@ import path from "node:path";
 import { safeStorage, shell } from "electron";
 import { Session, type AttachSpec, type DbHost } from "./session.js";
 import * as env from "./env.js";
-import type { EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, NewConnection, PlotTheme, Settings, State, Step, ThreadMeta, Workspace } from "../src/types.js";
+import type { EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Model, NewConnection, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
+import { checks } from "../src/modelChecks.js";
 
 const MAX_LIVE = 3;
 const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -125,6 +126,38 @@ export class Project {
     const idle = [...this.sessions.keys()].filter((k) => k !== threadId && !this.sessions.get(k)!.busy).sort((a, b) => (this.used.get(a) ?? 0) - (this.used.get(b) ?? 0));
     while (this.sessions.size > MAX_LIVE && idle.length) { const k = idle.shift()!; this.sessions.get(k)!.dispose(); this.sessions.delete(k); }
     return s;
+  }
+
+  /** Every thread at a glance, for the project's home page: from memory when it's open, from its saved file when not. */
+  overview(): ThreadSummary[] {
+    const HEADLINE = ["r2", "accuracy", "auc", "f1", "rmse", "mae", "adj_r2", "aic", "bic"];
+    const out: ThreadSummary[] = [];
+    for (const t of [...this.meta.threads].sort((a, b) => b.updated - a.updated)) {
+      let items: Item[] = [], steps: Record<string, Step> = {}, paper: Paper | undefined;
+      const live = this.sessions.get(t.id);
+      if (live) ({ items, steps } = live.state), (paper = live.state.paper);
+      else {
+        try { ({ items = [], steps = {}, paper } = JSON.parse(readFileSync(path.join(this.work(t.id), "thread.json"), "utf8"))); }
+        catch { /* never saved: a thread with nothing in it */ }
+      }
+      const order = items.flatMap((i) => (i.kind === "step" && steps[i.id] ? [steps[i.id]] : []));
+      if (!order.length && !t.titleSet && !items.length) continue;
+      const said = items.filter((i): i is Extract<Item, { kind: "say" }> => i.kind === "say");
+      const asked = items.find((i): i is Extract<Item, { kind: "you" }> => i.kind === "you");
+      const plot = order.flatMap((s) => s.plots).reverse().find((f) => existsSync(f));
+      const models = order.flatMap((s) => s.models ?? []).map((m: Model) => {
+        const key = HEADLINE.find((k) => m.metrics[k] != null);
+        const c = checks(m);
+        return { name: m.name, target: m.target, lang: m.lang, metric: key ? [key, m.metrics[key]] as [string, number] : undefined, problems: c.filter((x) => !x.ok).length, checked: c.length > 0 };
+      });
+      out.push({
+        id: t.id, title: t.title, updated: t.updated, steps: order.length, errors: order.filter((s) => s.status === "error").length,
+        outline: order.slice(0, 5).map((s) => ({ title: s.title, lang: s.lang, status: s.status })),
+        question: asked?.text, answer: said.at(-1)?.text, plot, models,
+        paper: paper?.status === "done" && paper.pdf && existsSync(paper.pdf) ? { pdf: paper.pdf, built: paper.built ?? 0 } : undefined,
+      });
+    }
+    return out;
   }
 
   open(threadId: string) {
