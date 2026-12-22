@@ -1,0 +1,14 @@
+name: An idea
+description: Something Lathe could do, or do better
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: The task matters more than the feature. How do you do it today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?

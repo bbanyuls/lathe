@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 760" fill="none" stroke-width="1">
-<defs>
-<linearGradient id="ink"><stop stop-color="#bc94fc"/><stop offset=".46" stop-color="#886ca9"/><stop offset="1" stop-color="#ffbf9d"/></linearGradient>
-<path id="line" d="M-50 24C210 40 158 550 542 470S955 104 1115 320 1330 400 1500 90"/>
-<g id="band"><use href="#line"/><use href="#line" y="7"/><use href="#line" y="14"/><use href="#line" y="21"/><use href="#line" y="28"/></g>
-</defs>
-<g stroke="url(#ink)" opacity=".42"><use href="#band"/><use href="#band" y="35"/><use href="#band" y="70"/><use href="#band" y="105"/><use href="#band" y="140"/><use href="#band" y="175"/><use href="#band" y="210"/></g>
-</svg>
