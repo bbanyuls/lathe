@@ -42,6 +42,12 @@ await w.keyboard.press("Enter"); await w.waitForSelector(".dt th:has-text('reven
 ok("the last column reaches the panel edge", await w.locator(".dt-wrap").evaluate(e => e.querySelector("th:nth-child(4)")!.getBoundingClientRect().right >= e.getBoundingClientRect().left + e.clientWidth - 2));
 ok("a file opens with its rows and their count", /first 200 of 302 rows/.test(await w.locator(".g-tools").innerText()));
 ok("a very small share keeps its digits, a missing value reads NA", (await w.locator(".dt tbody tr").nth(0).innerText()).includes("0.0000213") && (await w.locator(".dt tbody tr").nth(1).innerText()).includes("NA"));
+const income = w.locator(".dt th button", { hasText: "revenu" });
+for (const direction of ["ascending", "descending"]) {
+  await income.click();
+  ok("missing income stays last when " + direction, (await w.locator(".dt tbody tr").last().innerText()).includes("Jo"));
+}
+await income.click();
 await shot("2-file"); await fits("with the file open");
 await w.click('text="Load into thread"');
 await until(w, (s) => Object.keys(s.tables).length === 1);

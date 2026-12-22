@@ -18,9 +18,13 @@ function update(event) {
     const values = series[select.value].slice(Number(year.value) - 1970);
     const index = values.map(v => v / values[0] * 100);
     const rate = (index.at(-1) / 100) ** (1 / (values.length - 1)) - 1;
-    return { name: select.value, index, rate: rate.toLocaleString("en", { style: "percent", minimumFractionDigits: 2 }) };
+    return { name: select.value, index, growth: rate, rate: rate.toLocaleString("en", { style: "percent", minimumFractionDigits: 2 }) };
   });
   byId("rate").innerHTML = lines.map(l => `<span>${l.name} <strong>${l.rate}</strong></span>`).join("");
+  const [fast, slow] = [...lines].sort((a, b) => b.growth - a.growth);
+  const gap = ((fast.growth - slow.growth) * 100).toFixed(2);
+  byId("finding").textContent = `From ${year.value} to 2003, GDP per person grew faster in ${fast.name} than in ${slow.name} by ${gap} percentage points per year.`;
+  byId("chart").setAttribute("aria-label", lines.map(l => `${l.name}: ${l.rate} annual growth`).join(", "));
   const all = lines.flatMap(l => l.index);
   const min = Math.floor(Math.min(...all) / 25) * 25;
   const max = Math.ceil(Math.max(...all) / 25) * 25;
@@ -36,8 +40,8 @@ function update(event) {
 country.onchange = compare.onchange = year.onchange = update;
 update();
 const shots = [
-  ["conversation", byId("caption").textContent, byId("screen").alt],
-  ["show-3-light", "Review SQL, R and Python steps and inspect their plots in the same thread.", "Code and GDP growth chart in Lathe"],
+  ["show-3-light", byId("caption").textContent, byId("screen").alt],
+  ["conversation", "Ask how Lathe calculated the growth rate and check the formula in the same conversation.", "GDP growth chart and a follow-up question about annual growth"],
   ["chart", "Choose two numeric columns for a scatter plot or explore one with a histogram.", "Chart controls and a scatter plot for 152 countries"],
   ["paper-3-models", "Compare two R models and see why a small sample deserves a closer look.", "Model comparison with coefficients, checks and residuals"],
   ["paper-1-source", "Inspect the generated source and save an independent copy with its figures.", "Generated LaTeX beside the analysis steps"],
@@ -49,5 +53,8 @@ buttons.forEach((button, i) => button.onclick = () => {
   const [file, text, alt] = shots[i];
   byId("caption").textContent = text;
   byId("screen").alt = alt;
+  const viewport = document.querySelector(".viewport");
+  viewport.scrollLeft = i < 2 ? (viewport.scrollWidth - viewport.clientWidth) / 3 : viewport.scrollWidth;
   byId("screen").src = byId("full").href = file + ".png";
 });
+buttons[0].click();

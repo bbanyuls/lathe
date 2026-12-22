@@ -4,49 +4,51 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Lathe · AI for data analysis and research</title>
+<title>Lathe · Data analysis and insights</title>
 <link rel="icon" href="lathe.png">
 <link rel="stylesheet" href="page.css">
 <script defer src="growth.js"></script>
 <script defer src="page.js"></script>
 </head>
-<body>
-<header><a class="brand" href="#top"><img src="lathe.png" alt="">Lathe</a><nav><a href="#workflow">Workspace</a><a href="#example">Live example</a><a href="#paper">LaTeX</a><a href="#faq">FAQ</a></nav><span class="status">Private preview</span></header>
-<main id="top">
+<body id="top">
+<div class="intro"><header><a class="brand" href="#top"><img src="lathe.png" alt="">Lathe</a><nav><a href="#workflow">Workspace</a><a href="#example">Interactive example</a><a href="#paper">Exports</a><a href="#faq">FAQ</a></nav><span class="status">Private preview</span></header>
+
 <section class="hero">
-<p class="label">Data analysis for macOS and Windows</p>
-<h1>Talk to your data.<br><em>See the math.</em></h1>
-<p>Ask a question in plain language. Lathe chooses the tools, shows its work, and puts the finished paper beside your conversation.</p>
-<div class="links"><a class="primary" href="#example">Try the data example ↓</a><a href="lathe-example.pdf" target="_blank" rel="noopener">Read the sample paper ↗</a></div>
+<p class="label">Data analysis for Mac and Windows</p>
+<h1>Analyze your data.<br><em>Find what matters.</em></h1>
+<p>Ask in plain English. Lathe runs Python, R or SQL to uncover trends, compare groups and show you the evidence behind each insight.</p>
+<div class="links"><a class="primary" href="#example">Analyze sample data ↓</a><a href="#workflow">See the workspace ↓</a></div>
 </section>
 <section class="tour" id="workflow" aria-label="Workspace tour">
-<div class="choices" role="group" aria-label="Workspace examples">
-<button aria-pressed="true">Conversation</button><button aria-pressed="false">Code</button><button aria-pressed="false">Charts</button><button aria-pressed="false">Models</button><button aria-pressed="false">LaTeX</button><button aria-pressed="false">PDF</button>
+<div class="stage"><div class="choices" role="group" aria-label="Workspace examples">
+<button aria-pressed="true">Analysis</button><button aria-pressed="false">Follow-up</button><button aria-pressed="false">Charts</button><button aria-pressed="false">Models</button><button aria-pressed="false">LaTeX</button><button aria-pressed="false">PDF</button>
 </div>
-<div class="stage">
-<a id="full" href="conversation.png" target="_blank" rel="noopener" title="Open full-size screenshot"><img id="screen" width="1440" height="1060" src="conversation.png" alt="Example conversation showing GDP growth, an inline chart and the typeset paper beside it"></a>
+<div class="viewport"><a id="full" href="show-3-light.png" target="_blank" rel="noopener" title="Open full-size screenshot"><img id="screen" width="1440" height="900" src="show-3-light.png" alt="Python analysis and a chart comparing GDP per person across five countries"></a></div>
 </div>
-<p id="caption" aria-live="polite">Read the paper alongside the conversation. Follow up on a chart without losing your page.</p>
+<small class="swipe">Swipe to explore · Tap to enlarge</small>
+<p id="caption" aria-live="polite">From 1970 to 2003, GDP per person rose 121% in Spain and 81% in Brazil. Try a different starting year below.</p>
 </section>
-<section id="example">
+</div>
+<main><section id="example">
 <div><p class="label">Try the data</p><h2>Which economy<br>grew <em>faster?</em></h2>
 <p>Choose two countries and a starting year. The lines show how much each economy grew relative to its own starting point.</p>
 <p class="note">GDP per capita · Index, first year = 100<br>Eight countries from Lathe’s sample dataset</p></div>
 <article class="demo">
 <div class="bar"><span>gdp.csv</span><span>Interactive example</span></div>
-<h2>Annual GDP per capita growth</h2>
+<h2>Annual growth in GDP per person</h2>
 <div class="controls"><select id="country" aria-label="Country"></select><select id="compare" aria-label="Comparison country"></select><select id="year" aria-label="Starting year"><option value="1970">1970–2003</option><option value="1980">1980–2003</option><option value="1990">1990–2003</option></select></div>
 <div aria-live="polite"><div id="rate"></div></div>
 <svg viewBox="0 0 460 190" role="img" aria-label="GDP per capita index, starting at 100" id="chart"></svg>
+<p id="finding" aria-live="polite"></p>
 <details><summary>How is this calculated?</summary>
 <p>Both lines start at 100. Each point shows GDP per capita relative to the starting year. The headline is the compound annual growth rate.</p>
 <code>(last / first) ** (1 / years) − 1</code></details>
 </article>
 </section>
 <section id="paper">
-<div><p class="label">Research exports</p><h2>Keep the figures.<br>Edit the <em>source.</em></h2></div>
+<div><p class="label">Research exports</p><h2>A paper you can<br><em>make your own.</em></h2></div>
 <div><p>Open a worked example using GDP per capita from 1970 to 2003. It ranks the eight fastest-growing economies in the sample and compares two models for that small group.</p>
-<p>The paper includes the table, figure, model checks and a code appendix. The ZIP contains the editable LaTeX and figure.</p>
+<p>The paper includes the table, figure, model checks and a code appendix. Download the LaTeX source to edit the text and figure.</p>
 <div class="links"><a class="primary" href="lathe-example.pdf" target="_blank" rel="noopener">Open PDF ↗</a><a download href="lathe-example.zip">Download LaTeX ↓</a></div></div>
 </section>
 <section id="faq"><h2>Working with Lathe</h2>
