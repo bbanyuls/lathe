@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { PlotTheme, State, Step } from "./types";
 import { Editor } from "./Editor";
 import { StepError, StepOutput } from "./StepOutput";
+import { FigureActions } from "./Share";
 import { Icon } from "./icons";
 import { DataList, ResultsList, type View } from "./Results";
 import { LANG, Menu, fileUrl, keys, lathe, num, revealInThread, saved, toast } from "./ui";
@@ -83,7 +84,6 @@ export function StepPane({ step, print, zoom, onAsk, openTable }: { step: Step; 
   const [code, setCode] = useState(drafts.get(step.id) ?? step.code);
   const [was, setWas] = useState(step.code);
   if (was !== step.code) { setWas(step.code); setCode(drafts.get(step.id) ?? step.code); } // changed from elsewhere
-  const [saving, setSaving] = useState<string | null>(null);
   const changed = code !== step.code, running = step.status === "running";
   const edit = (t: string) => { setCode(t); if (t === step.code) drafts.delete(step.id); else drafts.set(step.id, t); };
   const run = () => { if (running || !code.trim()) return; drafts.delete(step.id); void lathe.rerun(step.id, code); };
@@ -91,14 +91,7 @@ export function StepPane({ step, print, zoom, onAsk, openTable }: { step: Step; 
     {step.plots.map((p, i) => <figure key={p}>
       <button className="plot-frame" onClick={() => zoom(p)} title="Click to enlarge"><img src={fileUrl(p)} alt={`Figure ${i + 1} from step ${step.n}: ${step.title}`} /></button>
       <figcaption>
-        <button onClick={async () => { await lathe.copyPlot(p); toast("Copied the figure"); }}><Icon.copy />Copy</button>
-        <Menu align="right" button={(open, on) => <button aria-expanded={on} disabled={!!saving} onClick={open}>{saving === p ? <><span className="spin" />Drawing it for print</> : <><Icon.upload className="down" />Save<Icon.down /></>}</button>}>{(close) => <>
-          <button className="m-i" onClick={async () => { close(); saved(await lathe.exportFigure(p, step.title)); }}>Image, as shown<small>PNG</small></button>
-          <button className="m-i" onClick={async () => {
-            close(); setSaving(p);
-            try { saved(await lathe.exportFigure(p, step.title, { ...print, format: "pdf" })); } catch (e) { toast(String((e as Error).message ?? e).replace(/^Error invoking remote method '\w+': (Error: )?/, "")); } finally { setSaving(null); }
-          }}>Vector, for a journal<small>PDF on white</small></button>
-        </>}</Menu>
+        <FigureActions file={p} title={step.title} print={print} />
       </figcaption>
     </figure>)}
     <div className="ed-h">

@@ -76,7 +76,7 @@ kbd { font: var(--t-xs) var(--mono); }
 /* ---------- menu ---------- */
 .menu-anchor { position: relative; }
 .menu { position: absolute; top: calc(100% + 6px); z-index: 30; min-width: 300px; background: var(--pop); border: 1px solid var(--line2); border-radius: 11px; box-shadow: var(--shadow); padding: 6px; animation: pop .14s var(--ease); }
-.menu.left { left: 0; } .menu.right { right: 0; }
+.menu.up { top: auto; bottom: calc(100% + 6px); } .menu.left { left: 0; } .menu.right { right: 0; }
 @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 .m-h { font-size: var(--t-xs); font-weight: 600; color: var(--text3); padding: 6px 10px 4px; letter-spacing: .03em; }
 .m-i { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border-radius: 7px; color: var(--text); }
@@ -182,9 +182,9 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .say ul { margin: 4px 0 8px; padding-left: 18px; } .say li { margin: 3px 0; }
 .say b { color: var(--text); font-weight: 600; }
 .say code { color: var(--text); background: var(--raised2); padding: 1px 5px; border-radius: 4px; }
-.say table { border-collapse: collapse; margin: 6px 0 10px; font-size: .96em; width: 100%; }
-.say th { text-align: left; font-weight: 500; color: var(--text3); font-size: var(--t-sm); padding: 5px 10px 5px 0; border-bottom: 1px solid var(--line2); }
-.say td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line); color: var(--text); font-variant-numeric: tabular-nums; }
+.say table { border-collapse: collapse; margin: 6px 0 10px; font-size: var(--t-md); width: 100%; }
+.say th { text-align: left; font-weight: 600; padding: 8px 12px; border-bottom: 1px solid var(--line2); }
+.say td { padding: 7px 12px; vertical-align: top; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; } .say tr > :first-child { padding-left: 0; text-align: left; } .say tr > :last-child { padding-right: 0; } .say .num { text-align: right; }
 .say.err { color: var(--red); }
 .restored { display: flex; align-items: center; gap: 10px; padding: 9px 10px 9px 14px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raised); color: var(--text2); font-size: var(--t-md); }
 .restored svg { color: var(--accent); }
@@ -907,7 +907,7 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .chart-acts { display: flex; gap: 8px; }
 
 /* Conversation and equation workspace */
-.col > .you { padding: 11px 16px; border: 0; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--raised2); border-radius: 17px; }
+.you-w > .you { padding: 11px 16px; border: 0; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--raised2); border-radius: 17px; }
 .answer { margin: 8px 0 12px; min-width: 0; }
 .answer .say { color: var(--text); line-height: 1.75; font-size: 1.05em; overflow-wrap: anywhere; overflow-x: auto; }
 .answer-foot { display: flex; align-items: center; gap: 12px; min-height: 24px; margin-top: 6px; }
@@ -918,11 +918,7 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .inline-plot { margin: 6px 0 8px var(--in); }
 /* As wide as the conversation. A small figure keeps its size (set when it loads) and a tall one its height, both in the middle. */
 .inline-plot img { display: block; width: 100%; height: auto; aspect-ratio: auto 3 / 2; max-height: 560px; margin: 0 auto; object-fit: contain; border-radius: 6px; }
-.inline-plot span { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; color: var(--text3); font-size: var(--t-sm); }
 .figure-image { width: 100%; display: block; cursor: zoom-in; }
-.inline-plot span button { color: var(--accent); font-weight: 500; margin-left: 12px; }
-.inline-plot span button:first-child { margin-left: auto; }
-.inline-plot span button:hover { text-decoration: underline; }
 .formula-link { display: inline-block; max-width: 100%; padding: 1px 3px; border-radius: 7px; color: var(--text); }
 .formula-link.wide { display: block; overflow: auto; width: 100%; background: var(--raised); border: 1px solid var(--line); margin: 12px 0; }
 
@@ -1048,9 +1044,7 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .map-rows .lang-m { width: 44px; flex: none; text-align: right; } .map-rows .flag { flex: none; font-size: var(--t-xs); color: var(--amber); } .map-rows .flag.bad { color: var(--red); }
 .step-pane figure { margin: 0 0 14px; }
 .step-pane.busy figure img { opacity: .45; transition: opacity .15s; }
-.step-pane figcaption { display: flex; justify-content: flex-end; gap: 14px; margin-top: 6px; }
-.step-pane figcaption button { display: flex; align-items: center; gap: 5px; font-size: var(--t-sm); color: var(--text3); }
-.step-pane figcaption button:hover { color: var(--text); }
+.step-pane figcaption { display: flex; justify-content: flex-end; gap: 2px; margin-top: 6px; }
 svg.down { transform: rotate(180deg); }
 .ed-h { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .ed { position: relative; border-radius: 9px; background: var(--code); border: 1px solid var(--line); }
@@ -1115,14 +1109,20 @@ svg.down { transform: rotate(180deg); }
 /* A result that is a table */
 .rt-w { margin: 6px 0 10px var(--in); }
 .rt-s { overflow-x: auto; }
-/* What to do with a table waits until you point at it. */
-.rt-w { position: relative; } .rt-a { display: flex; gap: 12px; font-size: var(--t-sm); opacity: 0; transition: opacity .12s; } .rt-w > .rt-a { position: absolute; top: 0; right: 0; padding: 4px 0 4px 12px; background: var(--surface); }
-.rt-w:hover > .rt-a, .rt-a:focus-within, .res:hover .rt-a { opacity: 1; } .rt-a button, .res header .rt-a button { margin: 0; color: var(--accent); font-weight: 500; } .rt-a button:hover { text-decoration: underline; } .res header .rt-a { margin-left: auto; } .res header .rt-a + button { margin-left: 0; }
-.rt-t { border-collapse: collapse; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
-.rt-t th, .rt-t td { padding: 4px 22px 4px 0; text-align: left; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--line); user-select: text; }
-.rt-t th { font-weight: 500; color: var(--text2); border-bottom-color: var(--line2); }
-.rt-t .num { text-align: right; } .rt-t tr > :last-child { padding-right: 2px; }
-.rt-f { margin: 6px 0 0; font-size: var(--t-sm); color: var(--text3); } .rt-f button { margin-left: 10px; color: var(--accent); } .rt-f button:hover { text-decoration: underline; }
+/* As wide as the conversation, with lines between rows and nothing else. A wider one scrolls. */
+.rt-t { width: 100%; border-collapse: collapse; font-size: var(--t-md); font-variant-numeric: tabular-nums; }
+.rt-t th, .rt-t td { padding: 7px 12px; text-align: left; vertical-align: top; max-width: 24rem; overflow-wrap: break-word; border-bottom: 1px solid var(--line); user-select: text; }
+.rt-t th { padding-block: 8px; font-weight: 600; color: var(--text); border-bottom-color: var(--line2); }
+.rt-t .num { text-align: right; white-space: nowrap; } .rt-t tr > :first-child { padding-left: 0; text-align: left; } .rt-t tr > :last-child { padding-right: 0; }
+/* Under a result: what was left out, and what to take with you. */
+.rt-f, .fig-f { display: flex; align-items: center; gap: 2px; min-height: 26px; margin: 4px 0 0; font-size: var(--t-sm); color: var(--text3); } .rt-f > span:first-child:not(.rt-a) > button { margin-left: 10px; color: var(--accent); } .rt-f > span > button:hover { text-decoration: underline; }
+.rt-a { display: flex; align-items: center; gap: 2px; margin-left: auto; } .say-acts { display: flex; margin: -4px 0 8px; font-size: var(--t-sm); line-height: 1.4; }
+.add { padding: 3px 8px; border-radius: 6px; color: var(--text3); white-space: nowrap; transition: color .12s, background .12s; } .add:hover { color: var(--text); background: var(--raised2); }
+.fig-f { flex-wrap: wrap; margin-top: 6px; } .fig-f > .ell { margin-right: auto; } .menu.take { min-width: 0; width: max-content; font-size: var(--t-md); }
+/* One figure: what to do with it shares the line that says where it came from. */
+.talk .plots:not(.many) .fig-f { position: absolute; right: 0; top: 100%; z-index: 1; margin: 8px 0 0; min-height: 24px; } .talk .plots:not(.many) .fig-f:has(.menu) { z-index: 5; } .talk .plots:not(.many) .fig-f > .ell { display: none; }
+.talk:has(.plots:not(.many)) > .card-h { padding-right: 290px; } .talk:has(.plots:not(.many)) > .card-h .acts { right: 290px; }
+.answer .say:has(.say-acts) { overflow: visible; } .say .rt-s table { margin-bottom: 0; }
 
 .link-menu.above { bottom: calc(100% + 8px); left: 0; right: 0; } .composer { position: relative; }
 .find-bar { position: absolute; top: 10px; right: 18px; z-index: 6; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border: 1px solid var(--line2); border-radius: 10px; background: var(--pop); box-shadow: 0 6px 20px color-mix(in srgb, #000 16%, transparent); color: var(--text3); }
@@ -1185,10 +1185,6 @@ svg.down { transform: rotate(180deg); }
 .diff > span > i { position: absolute; left: 3px; font-style: normal; color: var(--text3); user-select: none; }
 .diff .add { background: color-mix(in srgb, var(--green) 13%, transparent); }
 .diff .del { background: color-mix(in srgb, var(--red) 10%, transparent); }
-/* One figure: its two buttons share the line under it with where it came from. */
-.talk .plots:not(.many) .inline-plot > span { position: absolute; right: 0; top: 100%; margin: 8px 0 0; min-height: 24px; font-size: 0; z-index: 1; }
-.talk .plots:not(.many) .inline-plot > span button { font-size: var(--t-sm); }
-.talk:has(.plots:not(.many)) > .card-h .acts { right: 160px; }
 /* What was done, in words. Its number and language are there on hover. */
 .talk.done > .card-h .n, .talk.done > .card-h .lang-m { opacity: 0; transition: opacity .12s; }
 .talk.done > .card-h .card-t { order: -1; }
@@ -1284,3 +1280,12 @@ svg.down { transform: rotate(180deg); }
 .chart-box { position: relative; } .chart-card { position: absolute; z-index: 2; min-width: 132px; max-width: 230px; padding: 9px 12px 10px; border: 1px solid var(--line2); border-radius: 10px; background: var(--pop); box-shadow: 0 4px 14px rgb(0 0 0 / .1); pointer-events: none; font-variant-numeric: tabular-nums; }
 .chart-card b, .chart-card > span { display: block; overflow-wrap: anywhere; } .chart-card b { font-size: calc(var(--fs) + 3px); font-weight: 600; line-height: 1.3; } .chart-card > span { margin-bottom: 6px; color: var(--text3); }
 .chart-card div { display: flex; justify-content: space-between; gap: 14px; line-height: 1.6; } .chart-card small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: inherit; color: var(--text3); } .chart-card i { flex: none; font-style: normal; }
+
+/* What you asked, to copy or to ask again in other words. */
+.you-w { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
+.you-a { position: relative; z-index: 2; display: flex; gap: 2px; height: 24px; margin-bottom: -10px; opacity: 0; transition: opacity .12s; } .you-w:hover > .you-a, .you-a:focus-within { opacity: 1; }
+.you-e { width: 100%; padding: 12px 12px 10px 16px; border: 1px solid var(--line2); border-radius: 17px; background: var(--raised); } .you-e:focus-within { border-color: var(--accent); }
+.you-e textarea { display: block; width: 100%; field-sizing: content; max-height: 260px; resize: none; border: 0; outline: none; background: none; color: var(--text); font: inherit; line-height: 1.5; } .you-e > div { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: var(--t-sm); color: var(--text3); }
+
+/* Where a number in the article comes from. */
+.art-page .nref { cursor: text; } :root body .cm-tooltip.num-tip { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 11px; border: 1px solid var(--line2); border-radius: 9px; background: var(--pop); color: var(--text2); box-shadow: 0 4px 14px rgb(0 0 0 / .1); font: var(--t-sm)/1.4 var(--sans); }

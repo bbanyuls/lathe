@@ -3,18 +3,20 @@ import type { Block, Stats, Step, View } from "./types";
 import { readable } from "./cells";
 import { coefRows, factTexts } from "./stats";
 import { InstallMissing, missingPackage } from "./Environment";
-import { copyTable, lathe, num } from "./ui";
+import { TableActions } from "./Share";
+import { lathe, num } from "./ui";
 
 /** What a step printed, in order: text as text, tables as tables, and models and tests as results. `raws`: numbers to point at, in the printed text. */
 export function StepOutput({ step, raws = [], open, add }: { step: Step; raws?: string[]; open?: (table: string) => void; add?: (part: string) => void }) {
   if (raws.length || !step.blocks?.some((b) => b.kind !== "text")) return step.stdout.trim() ? <Output out={step.stdout} raws={raws} /> : null;
-  return <Blocks blocks={step.blocks} add={add} open={(v) => { const name = open && step.made.find((t) => t.rows === v.total && t.cols === v.cols)?.name; return name ? () => open(name) : undefined; }} />;
+  const made = (v: View) => step.made.find((t) => t.rows === v.total && t.cols === v.cols)?.name;
+  return <Blocks blocks={step.blocks} title={step.title} made={made} add={add} open={(v) => { const name = open && made(v); return name ? () => open(name) : undefined; }} />;
 }
 
-/** `open`: how to see all of a table, when it can be. `add`: put a result in the article, by the name `partsOf` gives it. */
-export function Blocks({ blocks, open, add }: { blocks: Block[]; add?: (part: string) => void; open?: (v: View) => (() => void) | undefined }) {
+/** `open`: how to see all of a table, when it can be. `made`: the table in the thread that holds all of it. `add`: put a result in the article, by the name `partsOf` gives it. */
+export function Blocks({ blocks, title = "Result", made, open, add }: { blocks: Block[]; title?: string; made?: (v: View) => string | undefined; add?: (part: string) => void; open?: (v: View) => (() => void) | undefined }) {
   const adds = (i: number) => add && (() => add(`result-${blocks.slice(0, i + 1).filter((b) => b.kind !== "text").length}`));
-  return <>{blocks.map((b, i) => b.kind === "text" ? <Output key={i} out={b.text} /> : b.kind === "table" ? <Table key={i} view={b.table} open={open?.(b.table)} add={adds(i)} /> : <Result key={i} stats={b.stats} text={b.text} add={adds(i)} />)}</>;
+  return <>{blocks.map((b, i) => b.kind === "text" ? <Output key={i} out={b.text} /> : b.kind === "table" ? <Table key={i} view={b.table} title={title} made={made?.(b.table)} open={open?.(b.table)} add={adds(i)} /> : <Result key={i} stats={b.stats} text={b.text} add={adds(i)} />)}</>;
 }
 
 /** A fitted model or a test: its estimates, then the facts about it. The printed version is one click away. */
@@ -22,7 +24,7 @@ function Result({ stats, text, add }: { stats: Stats; text: string; add?: () => 
   const [raw, setRaw] = useState(false);
   const table = coefRows(stats);
   return <section className="res" aria-label={stats.title}>
-    <header><b>{stats.title}</b>{stats.about && <code title={stats.about}>{stats.about}</code>}<span className="rt-a">{table && <button onClick={() => copyTable(table.header, table.rows)}>Copy</button>}{add && <button onClick={add}>Add to article</button>}</span><button onClick={() => setRaw(!raw)}>{raw ? "Show as a table" : "Show as printed"}</button></header>
+    <header><b>{stats.title}</b>{stats.about && <code title={stats.about}>{stats.about}</code>}<button onClick={() => setRaw(!raw)}>{raw ? "Show as a table" : "Show as printed"}</button></header>
     {raw ? <pre className="out all">{tidy(text)}</pre> : <>
       {table && <div className="rt-s"><table className="rt-t">
         <thead><tr>{table.header.map((h, j) => <th key={h} className={j ? "num" : ""}>{h}</th>)}</tr></thead>
@@ -30,11 +32,12 @@ function Result({ stats, text, add }: { stats: Stats; text: string; add?: () => 
       </table></div>}
       <dl>{factTexts(stats).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {stats.note && <p>{stats.note}.</p>}
+      {table && <div className="rt-f"><TableActions add={add} get={() => ({ title: stats.title, header: table.header, rows: table.rows, shown: table.rows, numeric: table.header.map((_, j) => j > 0) })} /></div>}
     </>}
   </section>;
 }
 
-function Table({ view, open, add }: { view: View; open?: () => void; add?: () => void }) {
+function Table({ view, title, made, open, add }: { view: View; title: string; made?: string; open?: () => void; add?: () => void }) {
   const { header, rows, total, cols } = view;
   const { numeric, text } = useMemo(() => readable(header, rows), [view]);
   const less = [rows.length < total && `First ${num(rows.length)} of ${num(total)} rows`, header.length < cols && `${header.length} of ${num(cols)} columns`].filter(Boolean).join(", ");
@@ -43,8 +46,8 @@ function Table({ view, open, add }: { view: View; open?: () => void; add?: () =>
       <thead><tr>{header.map((h, j) => <th key={j} className={numeric[j] ? "num" : ""}>{h}</th>)}</tr></thead>
       <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => { const t = text(c, j, r); return <td key={j} className={numeric[j] ? "num" : ""} title={t !== null && t !== c && t.replace(/,/g, "") !== c ? c : undefined}>{t ?? <span className="na">{c ? "NA" : "–"}</span>}</td>; })}</tr>)}</tbody>
     </table></div>
-    <span className="rt-a"><button title="With every digit, to paste in a spreadsheet or a document" onClick={() => copyTable(header, rows)}>Copy</button>{add && <button onClick={add}>Add to article</button>}</span>
-    {less && <p className="rt-f">{less}{open && <button onClick={open}>See all</button>}</p>}
+    <div className="rt-f">{less && <span>{less}{open && <button onClick={open}>See all</button>}</span>}
+      <TableActions add={add} get={() => ({ title: made ?? title, header, rows, numeric, shown: rows.map((r) => r.map((c, j) => text(c, j, r) ?? "–")), whole: made ? { name: made, rows: total } : undefined })} /></div>
   </div>;
 }
 

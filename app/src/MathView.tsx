@@ -7,6 +7,7 @@ import { settle } from "./settle";
 import type { Names } from "./links";
 import { toast } from "./ui";
 import { Icon } from "./icons";
+import { AnswerTables, framed } from "./Share";
 
 function render(tex: string, displayMode: boolean, output: "htmlAndMathml" | "mathml") {
   try {
@@ -55,7 +56,7 @@ export function Writing({ text, names }: { text: string; names: Names }) {
 
 /** `brief`: said on the way, with more to come, so it has no buttons of its own. */
 export function Answer({ text, from, suggest, show, names, go, last, brief }: { last: boolean; brief?: boolean; names: Names; go: (link: string) => void; suggest: (text: string) => void; text: string; from: Source[]; show: (step: string, raws: string[], model: boolean) => void }) {
-  const { html, nums } = useMemo(() => response(text, from, names), [text, from, names]);
+  const { html, nums } = useMemo(() => { const r = response(text, from, names); return { ...r, html: framed(r.html) }; }, [text, from, names]);
   const lost = [...new Set(nums.filter((n) => !n.source).map((n) => n.text))];
   const numAt = (e: React.SyntheticEvent) => { const el = (e.target as HTMLElement).closest<HTMLElement>("[data-num]"); return el ? { el, n: nums[Number(el.dataset.num)] } : null; };
   const body = useRef<HTMLDivElement>(null);
@@ -71,6 +72,7 @@ export function Answer({ text, from, suggest, show, names, go, last, brief }: { 
     <div ref={body} className="say" dangerouslySetInnerHTML={{ __html: html }}
       onMouseOver={(e) => { const x = numAt(e); if (x) x.el.title = told(x.n); }} onFocus={(e) => { const x = numAt(e); if (x) x.el.setAttribute("aria-label", `${x.n.text}, ${told(x.n)}`); }}
       onClick={(e) => { const link = (e.target as HTMLElement).closest<HTMLElement>("[data-link]"); if (link) return go(link.dataset.link!); const x = numAt(e); if (!x) return; if (x.n.source?.step) show(x.n.source.step, [x.n.source, ...x.n.also].map((s) => s.raw), !!x.n.source.model); else toast(x.n.source ? `${x.n.text}: ${told(x.n)}` : `No step above printed ${x.n.text}`); }} />
+    <AnswerTables within={body} html={html} />
     {(!brief || lost.length > 0) && <div className="answer-foot">{nums.length > 0 && <p className="traced">
       {lost.length === 0 ? <><Icon.check />{nums.length === 1 ? "The number appears" : `All ${nums.length} numbers appear`} in the results above.</>
         : <><span>No step above printed <b>{lost.slice(0, 4).join(", ")}</b>{lost.length > 4 ? ` and ${lost.length - 4} more` : ""}.</span>

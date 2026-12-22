@@ -61,7 +61,7 @@ ok("a result reads as a table on the page", (await w.locator(".res").first().inn
 const grid = (title: string) => w.locator(".card", { hasText: title }).last();
 ok("a count above means has no decimals", /count\s+200\s+200\s/.test(await grid("d.describe()").locator(".rt-t").innerText()));
 const slope = w.locator(".rt-w").first(), was = await app.evaluate(({ clipboard }) => clipboard.readText()); // yours, put back after
-await slope.hover(); await slope.locator("text=Copy").click(); await w.waitForSelector(".toast:has-text('Copied')");
+await slope.getByLabel("Copy table").click(); await slope.locator(".m-i >> text=Copy table").click(); await w.waitForSelector(".toast:has-text('Copied')");
 const clip = await w.evaluate(async () => { const [x] = await navigator.clipboard.read(); return { text: await (await x.getType("text/plain")).text(), html: await (await x.getType("text/html")).text() }; });
 await app.evaluate(({ clipboard }, t) => clipboard.writeText(t), was);
 ok("a table copies as cells and as a table", clip.text.includes("\t") && /<td>/.test(clip.html));

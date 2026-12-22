@@ -110,6 +110,12 @@ export function Empty({ icon, title, text, children }: { icon?: React.ReactNode;
 }
 
 /** A popover anchored under its button; closes on outside click or Escape. */
+/** A menu that would be cut off at the end of what scrolls opens upwards. */
+const fit = (el: HTMLElement | null) => {
+  const room = el?.closest(".scroll")?.getBoundingClientRect(), r = el?.getBoundingClientRect(), at = el?.parentElement?.getBoundingClientRect();
+  if (el && room && r && at && r.bottom > room.bottom - 6 && at.top - r.height > room.top) el.classList.add("up");
+};
+
 export function Menu({ button, children, className = "", align = "left" }: { button: (open: () => void, isOpen: boolean) => React.ReactNode; children: (close: () => void) => React.ReactNode; className?: string; align?: "left" | "right" }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -123,7 +129,7 @@ export function Menu({ button, children, className = "", align = "left" }: { but
   return (
     <div className="menu-anchor" ref={ref}>
       {button(() => setOpen((o) => !o), open)}
-      {open && <div className={`menu ${align} ${className}`} role="menu">{children(() => setOpen(false))}</div>}
+      {open && <div ref={fit} className={`menu ${align} ${className}`} role="menu">{children(() => setOpen(false))}</div>}
     </div>
   );
 }

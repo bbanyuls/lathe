@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { EditorView } from "@codemirror/view";
 import { EditorState } from "@codemirror/state";
-import type { Article, ArticleEdit, ArticlePart, State } from "./types";
+import type { Article, ArticleEdit, ArticlePart, ArticleSource, State } from "./types";
 import { draftFrom, embed, pieces, titleIn, wordsIn } from "./article";
-import { articleExtensions, insertBlock, know, swap } from "./articleEditor";
+import { articleExtensions, insertBlock, know, numbersIn, swap, traced } from "./articleEditor";
 import { articleHtml } from "./reportHtml";
 import { printTheme } from "./Results";
 import { Icon } from "./icons";
@@ -12,12 +12,14 @@ import { Menu, fileUrl, lathe, num, saved, toast } from "./ui";
 const wrong = (e: unknown) => toast(String((e as Error).message ?? e).replace(/^Error invoking remote method '\w+': (Error: )?/, ""));
 
 /** The project's article: a page you write on. The AI's changes arrive marked, until you keep or undo them. */
-export function ArticleView({ s, onAsk, openPart }: { s: State; onAsk: (text: string) => void; openPart: (p: ArticlePart) => void }) {
+export function ArticleView({ s, onAsk, openPart }: { s: State; onAsk: (text: string) => void; openPart: (p: { step: string; thread: string }) => void }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<EditorView | null>(null);
   const file = useRef<{ dir: string; base: string } | null>(null); // the file as we last saw it
   const [text, setText] = useState<string | null>(null);
   const [edits, setEdits] = useState<ArticleEdit[]>([]);
   const [parts, setParts] = useState<ArticlePart[]>([]);
+  const [sources, setSources] = useState<ArticleSource[] | null>(null);
+  const [lost, setLost] = useState<string[]>([]); // numbers no step produced
   const [status, setStatus] = useState<"saved" | "saving" | "failed">("saved");
   const [picked, setPicked] = useState<{ text: string; x: number; y: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -79,7 +81,18 @@ export function ArticleView({ s, onAsk, openPart }: { s: State; onAsk: (text: st
 
   // Results change when steps run, so what the page shows is looked up again.
   const made = Object.values(s.steps).map((x) => `${x.id}${x.status}${x.kept}${x.plots.join()}`).join() + s.workspace.threads.map((t) => t.steps).join();
-  useEffect(() => { let on = true; void lathe.articleParts().then((p) => { if (!on) return; setParts(p); view.current?.dispatch({ effects: know.of({ parts: new Map(p.map((x) => [x.ref, x])), loaded: true }) }); }); return () => { on = false; }; }, [made]);
+  useEffect(() => { let on = true; void lathe.articleSources().then((x) => on && setSources(x)); void lathe.articleParts().then((p) => { if (!on) return; setParts(p); view.current?.dispatch({ effects: know.of({ parts: new Map(p.map((x) => [x.ref, x])), loaded: true }) }); }); return () => { on = false; }; }, [made]);
+
+  useEffect(() => {
+    if (!sources) return;
+    const t = setTimeout(() => { const v = view.current; if (!v) return; const nums = numbersIn(doc(), sources); v.dispatch({ effects: traced.of(nums) }); setLost(nums.filter((n) => !n.source).map((n) => n.text)); }, 350);
+    return () => clearTimeout(t);
+  }, [text, sources]);
+  const looked = useRef(0);
+  const showLost = () => {
+    const v = view.current!, all = numbersIn(doc(), sources ?? []).filter((n) => !n.source), n = all[looked.current++ % (all.length || 1)];
+    if (n) { v.focus(); v.dispatch({ selection: { anchor: n.start, head: n.end }, effects: EditorView.scrollIntoView(n.start, { y: "center" }) }); }
+  };
 
   const there = text === null ? [] : edits.filter((e) => text.includes(e.text));
   const settle = (undo: boolean) => {
@@ -110,6 +123,7 @@ export function ArticleView({ s, onAsk, openPart }: { s: State; onAsk: (text: st
     <div className="paper-intro">
       <Menu button={(open, on) => <button className="btn sm" aria-expanded={on} onClick={open}><Icon.plus />Insert a result</button>}>{(close) => <Results parts={parts} pick={(p) => { close(); insertBlock(view.current!, embed(p.ref, p.title)); }} />}</Menu>
       <span className="grow" />
+      {lost.length > 0 && <button className="art-state link-b" title="They may come from what you read. Click to see each one." onClick={showLost}>{lost.length === 1 ? "1 number isn’t" : `${lost.length} numbers aren’t`} from a step</button>}
       <span className={`art-state ${status === "failed" ? "bad" : ""}`} role="status">{status === "failed" ? <>Not saved <button className="link-b" onClick={save}>Try again</button></> : <>{num(wordsIn(text ?? ""))} {wordsIn(text ?? "") === 1 ? "word" : "words"}{status === "saving" ? " · Saving" : ""}</>}</span>
       <Menu align="right" button={(open, on) => <button className="btn sm pri" aria-expanded={on} disabled={busy || empty} onClick={open}>{busy ? <><span className="spin" />Exporting</> : <>Export<Icon.down /></>}</button>}>{(close) => <>
         <button className="m-i" onClick={() => { close(); void exportAs("pdf"); }}>PDF</button>

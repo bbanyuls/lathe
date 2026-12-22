@@ -8,8 +8,9 @@ import { nativeImage, safeStorage, shell } from "electron";
 import { Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
 import * as env from "./env.js";
 import { MAX_FACTS, tidy } from "../src/projectNotes.js";
-import type { Article as Shown, ArticleEdit, ArticlePart, Cover, Fact, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
+import type { Article as Shown, ArticleEdit, ArticlePart, ArticleSource, Cover, Fact, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
 import { Article } from "./article.js";
+import { evidence } from "../src/trace.js";
 import { partsOf, pieces, titleIn } from "../src/article.js";
 import { articleTex, type PaperPart } from "./paper.js";
 import { checks } from "../src/modelChecks.js";
@@ -222,6 +223,14 @@ export class Project {
       .flatMap((s) => partsOf(s).filter((p) => !p.file || existsSync(p.file)).map((p) => ({ ref: `${t.id}/${s.id}/${p.part}`, title: s.title, n: s.n, step: s.id, thread: t.id, from: t.title, file: p.file, dark: p.file ? isDark(p.file) : undefined, block: p.block }))));
   }
 
+  /** Every number the steps of the project produced, the newest thread first, to say where the ones in the article come from. */
+  articleSources(): ArticleSource[] {
+    return [...this.meta.threads].sort((a, b) => b.updated - a.updated).flatMap((t) => {
+      const { items, order } = this.read(t.id);
+      return evidence(items, Object.fromEntries(order.map((s) => [s.id, s]))).flatMap((x) => (x.step ? [{ ...x, step: x.step, thread: t.id, from: t.title }] : []));
+    }).slice(0, 30000);
+  }
+
   /** Figures drawn for a dark screen, drawn again on white by running their thread's steps in a fresh session. */
   async articlePrints(refs: string[], print: PlotTheme): Promise<Record<string, string>> {
     const out: Record<string, string> = {}, dark = this.articleParts().filter((p) => p.file && p.dark && refs.includes(p.ref));
@@ -315,6 +324,18 @@ export class Project {
     const t = empty ?? this.blank();
     if (!empty) this.meta.threads.push(t);
     this.open(t.id);
+  }
+
+  /** Ask an earlier question in other words. What came after it stays in this thread; the new one starts from what came before. */
+  again(n: number, text: string): boolean {
+    const past = this.active.before(n);
+    if (!past || !text.trim()) return false;
+    const t = this.blank();
+    if (past.items.length) { mkdirSync(this.work(t.id), { recursive: true }); writeFileSync(path.join(this.work(t.id), "thread.json"), JSON.stringify(past)); }
+    this.meta.threads.push(t);
+    this.open(t.id);
+    this.rename(t.id, clipTitle(text));
+    return true;
   }
 
   /** Open an R Markdown, Quarto, Jupyter or Markdown file as a new thread. The file itself is only read. */

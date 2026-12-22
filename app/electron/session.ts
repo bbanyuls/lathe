@@ -72,6 +72,8 @@ export class Session {
   private loaded: Record<Lang, Record<string, number>> = { r: {}, python: {} }; // table versions each kernel holds
   private decisions = new Map<string, (d: Decision) => void>();
   private sessionId: string | undefined;
+  private said = ""; // the last thing the AI said, by its id in Claude Code's record: where a question can be asked again from
+  private fork = false; // this thread goes on from the middle of another one's conversation
   private abort: AbortController | null = null;
   private steps = 0;
 
@@ -159,7 +161,15 @@ export class Session {
   private save() {
     this.saveTimer = null;
     const { items, steps } = this.state;
-    writeFileSync(this.threadFile, JSON.stringify({ version: 1, saved: new Date().toISOString(), sessionId: this.sessionId, items, steps, queue: this.state.queue, looks: this.state.looks, paper: this.state.paper.status === "done" ? this.state.paper : undefined }));
+    writeFileSync(this.threadFile, JSON.stringify({ version: 1, saved: new Date().toISOString(), sessionId: this.sessionId, said: this.said, fork: this.fork, items, steps, queue: this.state.queue, looks: this.state.looks, paper: this.state.paper.status === "done" ? this.state.paper : undefined }));
+  }
+
+  /** The thread as it was before the question at `n`, for another thread to go on from. */
+  before(n: number) {
+    const asked = this.state.items[n];
+    if (asked?.kind !== "you" || asked.at === undefined) return;
+    const items = this.state.items.slice(0, n), steps = Object.fromEntries(items.flatMap((i) => (i.kind === "step" ? [[i.id, this.state.steps[i.id]]] : [])));
+    return { version: 1, saved: new Date().toISOString(), items, steps, looks: this.state.looks?.filter((l) => l.at <= n), ...(asked.at ? { sessionId: this.sessionId, said: asked.at, fork: true } : {}) };
   }
 
   /** Bring back the saved thread. Its tables aren't in memory any more until the kept steps run again. */
@@ -178,7 +188,7 @@ export class Session {
         delete st.view;
       }
       for (const st of Object.values(this.state.steps)) if (st.status === "proposed" || st.status === "running") st.status = "skipped";
-      this.sessionId = saved.sessionId;
+      this.sessionId = saved.sessionId; this.said = saved.said ?? ""; this.fork = !!saved.fork;
       if (saved.paper?.pdf && existsSync(saved.paper.pdf)) this.state.paper = saved.paper;
       this.steps = Math.max(0, ...Object.values(this.state.steps).map((x) => x.n));
       if (this.state.items.length) this.state.restored = { saved: saved.saved };
@@ -583,7 +593,7 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
     }
     let requested = false;
     let completed = false;
-    if (!fixing) this.state.items.push({ kind: "you", text });
+    if (!fixing) this.state.items.push({ kind: "you", text, ...(this.sessionId && !this.said ? {} : { at: this.said }) });
     this.state.agent = { ...this.state.agent, status: "working", error: null, fixing: fixing?.id };
     this.changed();
     const abort = this.abort = new AbortController();
@@ -601,6 +611,7 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
           systemPrompt: this.systemPrompt(),
           settingSources: [],
           resume: this.sessionId,
+          ...(this.fork ? { resumeSessionAt: this.said, forkSession: true } : {}),
           abortController: abort,
           includePartialMessages: true,
           ...(process.env.LATHE_CLAUDE ? { pathToClaudeCodeExecutable: process.env.LATHE_CLAUDE } : {}),
@@ -608,12 +619,12 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
       });
       for await (const m of q) {
         if (m.type === "system" && m.subtype === "init") {
-          this.sessionId = m.session_id;
+          this.sessionId = m.session_id; this.fork = false;
           this.state.agent.account = m.apiKeySource === "none" ? "your Claude plan" : "API key";
         } else if (m.type === "stream_event") {
           if (!m.parent_tool_use_id) this.hear(m.event);
         } else if (m.type === "assistant" && !m.parent_tool_use_id) {
-          this.hush();
+          this.hush(); this.said = m.uuid;
           for (const block of m.message.content) if (block.type === "text" && block.text.trim()) this.state.items.push({ kind: "say", text: block.text.trim() });
           this.changed();
         } else if (m.type === "result") {
@@ -733,6 +744,14 @@ ${tables || "(none yet)"}${this.state.restored ? "\n\nThe app was closed since t
       copyFileSync(drawn[plot], file);
       return file;
     });
+  }
+
+  /** A result as the thread shows it: its cells, or a picture of it. */
+  saveResult(title: string, kind: "csv" | "png", data: string) {
+    if (kind !== "csv" && kind !== "png") throw new Error("Only CSV and PNG");
+    const file = this.exportPath(title, kind);
+    writeFileSync(file, data, kind === "png" ? "base64" : "utf8");
+    return file;
   }
 
   async exportTable(name: string): Promise<{ file?: string; error?: string }> {

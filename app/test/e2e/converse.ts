@@ -16,7 +16,7 @@ const ask = (...lines: object[]) => L("ask", lines.map((l) => JSON.stringify(l))
 const py = (title: string, code: string, more: object = {}) => ({ run_python: { title, code, ...more } });
 const steps = async () => (await L("state")).items.filter((i: any) => i.kind === "step");
 const step = async (n: number) => (Object.values((await L("state")).steps) as any[]).find((x) => x.n === n);
-const page = async () => (await w.locator(".thread .col > :not(.you)").allInnerTexts()).join("\n"); // the question holds the stand-in's orders
+const page = async () => (await w.locator(".thread .col > :not(.you-w)").allInnerTexts()).join("\n"); // the question holds the stand-in's orders
 await L("settings", { appearance: "light", ask: "never" });
 
 await ask({ say: "I'll load the survey first and check it, then compare the regions." },

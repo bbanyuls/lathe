@@ -1,15 +1,16 @@
 // Markdown you write as it will read: marks are hidden except where the cursor is, and results, equations and tables
 // are drawn in place. The file stays plain Markdown.
 import { EditorState, StateEffect, StateField, type Range, type Extension } from "@codemirror/state";
-import { Decoration, EditorView, WidgetType, keymap, placeholder, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, WidgetType, hoverTooltip, keymap, placeholder, type DecorationSet } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { ensureSyntaxTree } from "@codemirror/language";
 import { autocompletion, type Completion, type CompletionContext } from "@codemirror/autocomplete";
-import type { ArticleEdit, ArticlePart } from "./types";
+import type { ArticleEdit, ArticlePart, ArticleSource } from "./types";
+import { proseOnly, trace, type Num } from "./trace";
 import { EMBED, differs, embed, plainCaption } from "./article";
 import { blockHtml } from "./reportHtml";
-import { response } from "./MathView";
+import { response, told } from "./MathView";
 import { prose } from "./paint";
 import { fileUrl } from "./ui";
 
@@ -117,6 +118,28 @@ function draw(state: EditorState, open: (p: ArticlePart) => void): { all: Decora
   return { all: Decoration.set(out, true), solid: Decoration.set(solid, true) };
 }
 
+/** The numbers in the text, and the step each one comes from when there is one. Captions and links speak for themselves. */
+export const numbersIn = (text: string, from: ArticleSource[]) => trace(proseOnly(text).split("\n").map((l) => (EMBED.test(l) ? " ".repeat(l.length) : l)).join("\n").replace(/\]\([^)\n]*\)|https?:\/\/\S+/g, (x) => " ".repeat(x.length)), from);
+export const traced = StateEffect.define<Num[]>();
+/** Traced numbers are marked a moment after you stop typing. Until then the marks move with the text. */
+const sourced = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update: (v, tr) => tr.effects.reduce((o, e) => (e.is(traced) ? Decoration.set(e.value.filter((n) => n.source && n.end <= tr.newDoc.length).map((n) => Decoration.mark({ class: "nref", num: n }).range(n.start, n.end))) : o), v.map(tr.changes)),
+  provide: (f) => EditorView.decorations.from(f),
+});
+const whence = (open: (at: { step: string; thread: string }) => void) => hoverTooltip((view, pos) => {
+  let hit: { from: number; to: number; n: Num } | undefined;
+  view.state.field(sourced).between(pos, pos, (from, to, d) => { hit = { from, to, n: d.spec.num }; });
+  if (!hit) return null;
+  const { from, to, n } = hit, s = n.source as ArticleSource;
+  return { pos: from, end: to, above: true, create: () => {
+    const dom = el("div", "num-tip"), show = el("button", "btn sm ghost", "Show its step");
+    show.onclick = () => open(s);
+    dom.append(el("span", "", told(n).replace(/^./, (c) => c.toUpperCase())), show);
+    return { dom };
+  } };
+}, { hoverTime: 250 });
+
 /** Replace the text, touching only what differs, so the cursor and undo stay where they were. */
 export function swap(view: EditorView, next: string) {
   const now = view.state.doc.toString();
@@ -151,13 +174,13 @@ function slash(c: CompletionContext) {
   return { from: line.from, options, validFor: /^\/[^\n]*$/ };
 }
 
-export function articleExtensions(o: { open: (p: ArticlePart) => void; changed: () => void; selected: () => void; left: () => void }): Extension {
+export function articleExtensions(o: { open: (p: { step: string; thread: string }) => void; changed: () => void; selected: () => void; left: () => void }): Extension {
   const drawn = StateField.define<{ all: DecorationSet; solid: DecorationSet }>({
     create: (s) => draw(s, o.open),
     update: (v, tr) => (tr.docChanged || tr.selection || tr.effects.some((e) => e.is(know)) ? draw(tr.state, o.open) : v),
     provide: (f) => [EditorView.decorations.from(f, (v) => v.all), EditorView.atomicRanges.of((view) => view.state.field(f).solid)],
   });
-  return [known, drawn, history(), markdown({ base: markdownLanguage, addKeymap: true }), EditorView.lineWrapping,
+  return [known, drawn, sourced, whence(o.open), history(), markdown({ base: markdownLanguage, addKeymap: true }), EditorView.lineWrapping,
     autocompletion({ override: [slash], icons: false, activateOnTyping: true, interactionDelay: 0, maxRenderedOptions: 60 }),
     keymap.of([...defaultKeymap, ...historyKeymap]),
     placeholder("Write, or type / to add a section, equation, figure or table"),
