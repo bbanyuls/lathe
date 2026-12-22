@@ -28,6 +28,7 @@ export type Step = {
   ms: number;
   kept: boolean;
   models?: Model[]; // logged with log_model() during the step
+  read?: Record<string, number>; // version of each table the step read when it last ran
 };
 
 /** A fitted model a step logged with log_model(), so models can be compared across steps. */
@@ -129,6 +130,16 @@ export type State = {
 /** The thread written up as a LaTeX paper. tex and pdf are absolute paths once built. */
 export type Paper = { status: "idle" | "building" | "done" | "failed"; detail: string; tex?: string; pdf?: string; built?: number; key?: string };
 
+/** A summary of each column, for the table's Columns view. */
+export type ColumnProfile = {
+  name: string; type: string; missing: number; distinct: number | null;
+  kind: "num" | "time" | "cat" | "other";
+  min?: number | string; max?: number | string; mean?: number; sd?: number; median?: number; q1?: number; q3?: number;
+  hist?: number[]; // counts in equal-width bins from min to max
+  top?: [string, number][]; // most common values
+};
+export type Profile = { rows: number; columns: ColumnProfile[] } | { error: string };
+
 export type Grid = { header: string[]; types?: string[]; rows: string[][]; total?: number | null } | { error: string };
 
 export type Api = {
@@ -143,6 +154,8 @@ export type Api = {
   sample(name: string): Promise<Grid>;
   script(): Promise<string>;
   paper(): Promise<string>;
+  rerunStale(): Promise<void>;
+  profile(name: string): Promise<Profile>;
   buildPaper(print?: PlotTheme): Promise<void>;
   readPdf(file: string): Promise<Uint8Array>;
   titleBar(o: { color: string; symbolColor: string }): Promise<void>;

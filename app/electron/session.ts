@@ -6,15 +6,24 @@ import { z } from "zod";
 import { query, tool, createSdkMcpServer } from "@anthropic-ai/claude-agent-sdk";
 import type { Runtime } from "./env.js";
 import { Kernel, type Lang, type RunReply } from "./kernel.js";
-import type { State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme } from "../src/types.js";
+import type { State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile } from "../src/types.js";
 import { toQuarto } from "./script.js";
 import { toLatex, compile, SMALL } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
+import { staleSteps } from "../src/stale.js";
 
 const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table"].map((t) => `mcp__lathe__${t}`);
 const kernelFor = (lang: StepLang): Lang => (lang === "r" ? "r" : "python");
 const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?)$/i;
 const NOT_DATA = new Set(["r-packages.json", "package.json", "package-lock.json", "tsconfig.json"]); // project files, not data
+const g4 = (v: unknown) => (typeof v === "number" ? Number(v.toPrecision(4)) : v);
+/** One line per column for the AI: the same summary the user sees in the Columns view. */
+const profileLine = (c: ColumnProfile) => [
+  `- ${c.name} (${c.type}): ${c.missing} missing, ${c.distinct ?? "?"} distinct`,
+  c.kind === "num" && c.mean != null ? `, mean ${g4(c.mean)}, sd ${g4(c.sd)}, min ${g4(c.min)}, quartiles ${g4(c.q1)} / ${g4(c.median)} / ${g4(c.q3)}, max ${g4(c.max)}` : "",
+  c.kind === "time" ? `, from ${c.min} to ${c.max}` : "",
+  c.kind === "cat" && c.top?.length ? `, most common: ${c.top.map(([v, k]) => `${v} (${k})`).join(", ")}` : "",
+].join("");
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n) + `\n… (${s.length - n} more characters)` : s);
 
 export type ThreadState = Omit<State, "workspace">;
@@ -211,6 +220,7 @@ export class Session {
     const lang = kernelFor(step.lang);
     step.status = "running"; this.changed();
     step.uses = await this.shareTables(lang, step.code);
+    step.read = Object.fromEntries(step.uses.map((t) => [t, this.state.tables[t]?.version ?? 0]));
     // Each run gets its own plot files, so a rerun never shows a cached picture of the last one.
     const old = step.plots;
     const reply = await this.kernels[lang].run(`${step.id}-${Date.now().toString(36)}`, step.code, { lang: step.lang, save_as: step.saveAs });
@@ -255,6 +265,25 @@ export class Session {
     if (st && st.status !== "proposed" && st.status !== "running") await this.runStep(st);
   }
 
+  /** Rerun the out-of-date steps, top to bottom, until every step follows from the ones above it. */
+  async rerunStale() {
+    for (let guard = 0; guard < this.steps + 1; guard++) {
+      const order = this.state.items.flatMap((i) => (i.kind === "step" ? [this.state.steps[i.id]] : []));
+      const next = order.find((s) => staleSteps(order, this.state.tables, this.state.steps).has(s.id));
+      if (!next) return;
+      const r = await this.runStep(next);
+      if (!r.ok) return;
+    }
+  }
+
+  /** Column summaries for the table view, worked out where the table lives. */
+  async profile(name: string): Promise<Profile> {
+    const t = this.state.tables[name];
+    if (!t) return { error: `No table called ${name}` };
+    const r = await this.kernels[t.owner].send({ op: "profile", name });
+    return r.ok ? { rows: r.rows, columns: r.columns } : { error: r.error ?? "Couldn't summarise it" };
+  }
+
   keep(id: string, kept: boolean) { const s = this.state.steps[id]; if (s) { s.kept = kept; this.changed(); } }
 
   /* ---------------- the AI ---------------- */
@@ -294,13 +323,15 @@ export class Session {
           { title, code: z.string() }, runner("r")),
         tool("run_python", "Run Python code in the session's Python process. State persists; pandas is imported as pd; matplotlib figures are captured. DataFrames are shared with R and SQL by name.",
           { title, code: z.string() }, runner("python")),
-        tool("look_at_table", "See a table's columns and types, and a few rows if the user allows it.", { name: z.string() }, async ({ name }) => {
+        tool("look_at_table", "See a table's columns and types and, if the user allows it, a few rows and a summary of every column (missing, distinct, quartiles, top values). Look before you model.", { name: z.string() }, async ({ name }) => {
           const t = this.state.tables[name];
           if (!t) return { content: [{ type: "text" as const, text: `No table called ${name}. Tables: ${Object.keys(this.state.tables).join(", ") || "none yet"}.` }], isError: true };
           const cols = t.columns.map((c) => `${c.name}: ${c.type}`).join(", ");
           if (!this.state.settings.shareRows) return { content: [{ type: "text" as const, text: `${name}: ${t.rows} rows. Columns: ${cols}. (The user doesn't share rows with the AI.)` }] };
           const s = await this.kernels[t.owner].send({ op: "sample", name, n: 20 });
-          return { content: [{ type: "text" as const, text: `${name}: ${t.rows} rows. Columns: ${cols}.\nFirst rows (CSV):\n${s.sample ?? s.error}` }] };
+          const p = await this.profile(name);
+          const summary = "error" in p ? "" : `\nColumn summaries:\n${p.columns.slice(0, 60).map(profileLine).join("\n")}`;
+          return { content: [{ type: "text" as const, text: `${name}: ${t.rows} rows. Columns: ${cols}.\nFirst rows (CSV):\n${s.sample ?? s.error}${summary}` }] };
         }),
       ],
     });
@@ -317,6 +348,7 @@ How to work:
 - Pick the language that fits: SQL (DuckDB) to load, filter, join and summarise files; R for statistics and econometrics; Python for everything else and for plots. Tables move between languages by name on their own.
 - Only use packages that are installed. R: ${r.packages.join(", ") || "base R only"}. Python: ${python.packages.join(", ") || "standard library"}. ${this.opts.envNote()} If you need a package that isn't there, say which one in a sentence; the user can install it from the step's error with one click. Never install packages from code.
 - Machine learning: hold out a test set, start from a simple baseline, and after fitting each model call log_model() so the user can compare models in the Models tab. Python: log_model("name", fitted_model, X_test=X_test, y_test=y_test) for scikit-learn (metrics are worked out for you), or log_model("name", statsmodels_result). R: log_model("name", fit) for lm/glm, or log_model("name", fit, test = list(y = y_test, pred = predictions)). Compare models on the same test set.
+- Statistics: call look_at_table before modelling a table, and mention missing values, skew or odd values that matter. Report estimates with their uncertainty (standard errors or 95% intervals) and the size of an effect, not only whether it is significant. Check a model's assumptions with a residual plot when it matters, and say plainly when the data can't answer the question (too few observations, confounding, selection).
 - Read a file before assuming its columns. Never print whole large tables; print heads or summaries.
 - If a step fails, read the error and fix it in the next step. Don't repeat a step the user skipped.
 - When you're done, answer in 2–4 plain sentences: what you found, with the key numbers, and any caveat. Don't claim more than the output shows. No markdown headings.

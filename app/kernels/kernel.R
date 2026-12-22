@@ -1,5 +1,5 @@
 # Lathe's R kernel: one JSON command per line on stdin, one JSON reply per line on stdout.
-# ops: run {code}, load {name, path, types}, export {name, format}, sample {name, n}, style {bg, fg, fg2, line, grid, cycle}
+# ops: run {code}, load {name, path, types}, export {name, format}, sample {name, n}, profile {name}, style {bg, fg, fg2, line, grid, cycle}
 if (!requireNamespace("jsonlite", quietly = TRUE)) {  # say what's missing instead of failing; Lathe offers to install it
   cat(sprintf('{"ready": false, "missing": ["jsonlite"], "version": "%s.%s"}\n', R.version$major, R.version$minor)); quit(save = "no")
 }
@@ -148,6 +148,41 @@ run <- function(msg) {
 }
 
 reply(list(ready = TRUE, version = paste(R.version$major, R.version$minor, sep = "."), parquet = parquet()))
+# Per column: missing, distinct, and either the distribution (numbers, times) or the most common values.
+profile_df <- function(df, bins = 24, most = 200) {
+  fin <- function(x) if (length(x) && is.finite(x)) unname(x) else NULL
+  lapply(utils::head(names(df), most), function(nm) {
+    x <- df[[nm]]
+    v <- x[!is.na(x)]
+    d <- list(name = nm, type = class(x)[1], missing = sum(is.na(x)), distinct = length(unique(v)), kind = "other")
+    hist_of <- function(v, k) {
+      lo <- min(v); hi <- max(v)
+      if (lo == hi) return(length(v))
+      tabulate(findInterval(v, seq(lo, hi, length.out = k + 1), rightmost.closed = TRUE, all.inside = TRUE), nbins = k)
+    }
+    if (is.logical(x) || is.factor(x) || is.character(x)) {
+      d$kind <- "cat"
+      tb <- utils::head(sort(table(as.character(v)), decreasing = TRUE), 5)
+      d$top <- lapply(seq_along(tb), function(i) list(names(tb)[i], as.integer(tb[[i]])))
+    } else if (inherits(x, c("Date", "POSIXct"))) {
+      d$kind <- "time"
+      if (length(v)) { d$min <- format(min(v)); d$max <- format(max(v)); d$hist <- I(hist_of(as.numeric(v), bins)) }
+    } else if (is.numeric(x)) {
+      d$kind <- "num"
+      v <- v[is.finite(v)]
+      if (length(v)) {
+        q <- stats::quantile(v, c(.25, .5, .75), names = FALSE)
+        d$min <- fin(min(v)); d$max <- fin(max(v)); d$mean <- fin(mean(v)); d$sd <- if (length(v) > 1) fin(stats::sd(v))
+        d$q1 <- q[1]; d$median <- q[2]; d$q3 <- q[3]
+        k <- min(bins, max(1, d$distinct))
+        if (all(v == round(v)) && max(v) - min(v) + 1 <= 60 && max(v) > min(v)) k <- max(v) - min(v) + 1  # one bin per value
+        d$hist <- I(hist_of(v, k))
+      }
+    }
+    d
+  })
+}
+
 con <- file("stdin", open = "r")
 while (length(line <- readLines(con, n = 1)) > 0) {
   if (!nzchar(trimws(line))) next
@@ -157,6 +192,12 @@ while (length(line <- readLines(con, n = 1)) > 0) {
     style = apply_style(msg),
     load = load_table(msg),
     export = export_table(msg),
+    profile = local({
+      if (!exists(msg$name, envir = globalenv())) list(id = msg$id, ok = FALSE, error = paste("No table called", msg$name)) else {
+        df <- get(msg$name, globalenv())
+        list(id = msg$id, ok = TRUE, rows = nrow(df), columns = profile_df(df))
+      }
+    }),
     sample = local({
       if (!exists(msg$name, envir = globalenv())) list(id = msg$id, ok = FALSE, error = paste("No table called", msg$name)) else {
         df <- get(msg$name, globalenv()); n <- if (is.null(msg$n)) 20 else msg$n

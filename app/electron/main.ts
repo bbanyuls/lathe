@@ -94,6 +94,8 @@ handle("readPdf", (file: string) => {
 });
 handle("buildPaper", (print?: PlotTheme) => thread().buildPaper(threadTitle(), print));
 handle("check", () => thread().check());
+handle("rerunStale", () => thread().rerunStale());
+handle("profile", (name: string) => thread().profile(name));
 handle("keep", (id: string, kept: boolean) => thread().keep(id, kept));
 handle("restart", (lang: "r" | "python") => thread().restart(lang));
 handle("reveal", (file: string) => shell.showItemInFolder(file));
