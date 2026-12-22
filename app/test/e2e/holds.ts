@@ -110,8 +110,8 @@ for (const f of figs) {
 }
 await L("runCode", "r", "# Accents\ncat(l10n_info()[[2]], nchar('año'))");
 ok("R reads accents even when the app has no locale", (await steps()).at(-1).stdout.trim() === "TRUE 3");
-await w.locator(".figure-image").last().click(); await w.click('.step-pane figcaption >> text="Save"'); await shot("7-save");
-await w.click('text="Vector, for a journal"'); await w.waitForSelector("text=/Saved exports.*pdf/", { timeout: 60000 });
+await w.locator(".figure-image").last().click(); await w.locator(".step-pane figcaption").getByLabel("Save figure").click(); await shot("7-save");
+await w.click('.step-pane .m-i:has-text("Vector, for a journal")'); await w.waitForSelector("text=/Saved exports.*pdf/", { timeout: 60000 });
 ok("the vector export is one click from the figure", true);
 const main = await L("saveLatex", white), dir = main.replace(/main\.tex$/, "");
 ok("LaTeX export uses the vector figures", readdirSync(dir).filter((f) => f.endsWith(".pdf")).length === 2 && readFileSync(main, "utf8").includes("{figure-7-1.pdf}"));

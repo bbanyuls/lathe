@@ -82,6 +82,8 @@ handle("titleBar", (o: { color: string; symbolColor: string }) => { if (!IS_MAC)
 handle("state", () => ({ ...thread().state, workspace: need().workspace() }));
 /** The open thread's title, read when it's needed: it may be renamed while the AI works. */
 const titleNow = () => { const owner = need(), id = owner.workspace().active; return () => owner.workspace().threads.find((t) => t.id === id)?.title || "Analysis"; };
+handle("askAgain", (n: number, text: string) => { if (need().again(n, text)) return thread().ask(text, titleNow()); });
+handle("articleSources", () => need().articleSources());
 handle("ask", (text: string) => thread().ask(text, titleNow()));
 handle("unqueue", (id: string) => thread().unqueue(id));
 handle("sendNow", (id: string) => thread().sendNow(id, titleNow()));
@@ -125,6 +127,7 @@ handle("copyPlot", (file: string) => clipboard.write([new ClipboardItem({ "image
 
 handle("holds", (step: string, index: number, term: string) => thread().holds(step, index, term));
 handle("exportFigure", (file: string, title: string, print?: PlotTheme) => thread().exportFigure(file, title, print));
+handle("saveResult", (title: string, kind: "csv" | "png", data: string) => thread().saveResult(title, kind, data));
 handle("exportTable", (name: string) => thread().exportTable(name));
 handle("tableTex", (name: string) => thread().tableTex(name));
 handle("modelsTex", (show?: "fit" | "se" | "ci") => thread().modelsTex(show));

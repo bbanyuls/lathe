@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Item, Live, Queued, State, Step, StepLang } from "./types";
+import type { Item, Live, PlotTheme, Queued, State, Step, StepLang } from "./types";
 import { Answer, Writing } from "./MathView";
 import { paint } from "./paint";
 import { diffLines } from "./diff";
@@ -10,15 +10,16 @@ import { embed } from "./article";
 import { Icon } from "./icons";
 import { LANG, MODELS, Menu, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
 import { staleSteps } from "./stale";
-import { nextAsks } from "./nextAsks";
+import { nextAsks, results as resultsOf } from "./nextAsks";
 import { evidence, facts, type Source } from "./trace";
 import { Note } from "./Note";
 import { StepError, StepOutput } from "./StepOutput";
+import { FigureActions } from "./Share";
 import type { Names } from "./links";
 import { Picks, match, type Pick } from "./Picks";
 
 export type Mode = "ai" | StepLang;
-export type ThreadActions = { thread: string; toArticle: (md: string) => void; showArticle: () => void; names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; showProjectNotes: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; beside?: string; showTable: (n: string) => void; addDb: () => void };
+export type ThreadActions = { thread: string; print: PlotTheme; toArticle: (md: string) => void; showArticle: () => void; names: Names; go: (link: string) => void; openNotebook: () => void; showModels: () => void; showMap: () => void; showProjectNotes: () => void; paper: () => void; suggest: (text: string) => void; openStep: (id: string) => void; beside?: string; showTable: (n: string) => void; addDb: () => void };
 
 export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const scroller = useRef<HTMLDivElement>(null);
@@ -64,7 +65,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   // Said on the way to an answer: the AI goes on after it.
   const brief = (n: number) => { const next = s.items.slice(n + 1).find((i) => i.kind !== "note" && i.kind !== "learned" && i.kind !== "wrote"); return next ? next.kind === "say" || (next.kind === "step" && s.steps[next.id].by === "ai") : working; };
   const item = (it: Item, n: number) => {
-    if (it.kind === "you") return <div className="you">{it.text}</div>;
+    if (it.kind === "you") return <You text={it.text} again={it.at !== undefined && !working ? (text) => void lathe.askAgain(n, text) : undefined} />;
     if (it.kind === "say") return <Answer last={n === lastSay} brief={brief(n)} suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
     if (it.kind === "note") return <Note id={it.id} text={it.text} from={whole} names={a.names} go={a.go} show={show} />;
     if (it.kind === "learned") {
@@ -141,6 +142,21 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   );
 }
 
+/** What you asked. Asked again, it opens in a thread of its own that starts from what came before it. */
+function You({ text, again }: { text: string; again?: (text: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  if (draft === null || !again) return <div className="you-w"><div className="you">{text}</div><div className="you-a">
+    <button className="icon-b" title="Copy" aria-label="Copy what you asked" onClick={() => void navigator.clipboard.writeText(text).then(() => toast("Copied"))}><Icon.copy /></button>
+    {again && <button className="icon-b" title="Edit and ask again" aria-label="Edit and ask again" onClick={() => setDraft(text)}><Icon.pencil /></button>}
+  </div></div>;
+  const send = () => { if (draft.trim()) { setDraft(null); again(draft.trim()); } };
+  return <div className="you-e">
+    <textarea autoFocus aria-label="Ask it another way" value={draft} onFocus={(e) => e.target.setSelectionRange(draft.length, draft.length)} onChange={(e) => setDraft(e.target.value)}
+      onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Escape") { e.stopPropagation(); setDraft(null); } if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
+    <div>Opens a new thread from this point. This one stays as it is.<span className="grow" /><button className="btn sm ghost" onClick={() => setDraft(null)}>Cancel</button><button className="btn sm pri" disabled={!draft.trim()} onClick={send}>Ask</button></div>
+  </div>;
+}
+
 /** What the AI is doing now: its answer as it writes it, or a line that names the step it is preparing. */
 function Now({ s, quiet, names, grew }: { s: State; quiet: boolean; names: Names; grew: () => void }) {
   const [live, setLive] = useState<Live | null>(null);
@@ -207,14 +223,14 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
   );
 }
 
-function InlinePlot({ src, label, open, ask, add, beside }: { add: () => void; beside: boolean; src: string; label: string; open: () => void; ask: () => void }) {
+function InlinePlot({ src, label, title, print, open, ask, add, beside }: { title: string; print: PlotTheme; add: () => void; beside: boolean; src: string; label: string; open: () => void; ask: () => void }) {
   const [missing, setMissing] = useState(false);
   if (missing) return <div className="result">Figure unavailable. Rerun this step to recreate it.</div>;
   return <div className={`inline-plot ${beside ? "beside" : ""}`}>
     <button className="figure-image" onClick={open} title="Edit the figure">
     <img loading="lazy" src={fileUrl(src)} alt={label} onLoad={(e) => { const el = e.currentTarget; el.style.maxWidth = `${Math.round(el.naturalWidth / 1.4)}px`; }} onError={() => setMissing(true)} />
     </button>
-    <span>{label}<button onClick={ask}>Ask about this</button><button onClick={add}>Add to article</button>{beside ? <em>Open on the right</em> : <button onClick={open}>Edit figure</button>}</span>
+    <div className="fig-f"><span className="ell">{label}</span>{beside && <em>Open on the right</em>}<button className="add" onClick={ask}>Ask about this</button><button className="add" onClick={add}>Add to article</button><FigureActions file={src} title={title} print={print} />{!beside && <button className="icon-b" title="Edit figure" aria-label="Edit figure" onClick={open}><Icon.pencil /></button>}</div>
   </div>;
 }
 
@@ -280,11 +296,11 @@ function Card({ step, open, a, stale, spot, fixing, busy }: { fixing: boolean; b
       {fixing ? <div className="working"><span className="pulse" />Correcting the code</div> : <>
       <StepOutput key={spot?.k} step={step} raws={spot?.raws} open={a.showTable} add={(part) => a.toArticle(embed(`${a.thread}/${step.id}/${part}`, step.title))} />
       <StepError step={step} busy={busy} /></>}
-      {step.plots.length > 0 && <div className={step.plots.length > 1 ? "plots many" : "plots"}>{step.plots.map((p, i) => <InlinePlot key={p} src={p} label={`Figure ${i + 1} of step ${step.n}`} add={() => a.toArticle(embed(`${a.thread}/${step.id}/plot-${i + 1}`, step.title))} beside={a.beside === step.id} open={() => a.openStep(step.id)}
+      {step.plots.length > 0 && <div className={step.plots.length > 1 ? "plots many" : "plots"}>{step.plots.map((p, i) => <InlinePlot key={p} src={p} title={step.title} print={a.print} label={`Figure ${i + 1} of step ${step.n}`} add={() => a.toArticle(embed(`${a.thread}/${step.id}/plot-${i + 1}`, step.title))} beside={a.beside === step.id} open={() => a.openStep(step.id)}
         ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}</div>}
-      {step.made.length > 0 && (
+      {resultsOf(step).length > 0 && (
         <div className="result">
-          {step.made.map((t) => <TableResult key={t.name} table={t} show={a.showTable} />)}
+          {resultsOf(step).map((t) => <TableResult key={t.name} table={t} show={a.showTable} />)}
         </div>
       )}
       {!!step.models?.length && <button className="link-b see-models" onClick={a.showModels}><Icon.models />Check and compare models</button>}

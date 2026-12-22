@@ -13,7 +13,7 @@ writeFileSync(SCRIPT, JSON.stringify({
   "How did income change?": [
     { run_python: { title: "Average GDP over time", code: PLOT, show: true } },
     { run_python: { title: "Average by decade", code: "panel['decade'] = panel.year // 10 * 10\npanel.groupby('decade', as_index=False).gdp.mean()", show: true } },
-    { say: "Average GDP per person rose from 5,995 in 1970 to 10,292 in 2003. Few countries drive most of it." }],
+    { say: "Average GDP per person rose from 6,827 in the 1970s to 10,292 in 2003. Few countries drive most of it." }],
   "Correct it": [{ read_article: {} }, { edit_article: { old_text: WRONG, new_text: RIGHT } }, { edit_article: { old_text: "by 72%", new_text: "by 71.7%" } }, { edit_article: { old_text: "", new_text: "## Limits\n\nThe panel holds only countries with data in every year.\n\n![The mean by decade](step-2)" } }, { say: "I corrected the size of the rise and added its limits." }],
   "Break it": [{ edit_article: { old_text: "not in there", new_text: "x" } }, { edit_article: { old_text: "", new_text: "![Nothing](step-9)" } }, { say: "I couldn't." }],
   "Shorter": [{ edit_article: { old_text: "Few countries drive most of it.", new_text: "" } }, { say: "Done." }],
@@ -41,6 +41,10 @@ ok("the figure and the table are drawn, numbered", (await w.locator(".art-fig fi
 ok("the title reads as a title, without its mark", !(await page.innerText()).includes("# "));
 ok("the sidebar has it now", await w.locator(".art-side").count() === 1);
 await shot("1-started");
+await w.waitForSelector(".art-page .nref"); const cited = w.locator(".art-page .nref", { hasText: "6,827" }).first(); await cited.hover(); await w.waitForSelector(".num-tip");
+ok("a number says where it comes from: " + await w.locator(".num-tip span").innerText(), /step \d/.test(await w.locator(".num-tip").innerText())); await shot("7-number");
+ok("and one that no step made is counted", (await w.innerText(".paper-intro")).includes("1 number isn’t from a step"));
+await w.locator(".num-tip >> text=Show its step").click(); await w.waitForSelector(".step-pane"); await w.locator(".art-side").click(); await w.waitForSelector(".art-fig img");
 
 // Writing
 await end(); await w.keyboard.type(`\n## Résultats\n\n${WRONG} It **matters**, since $g = \\log(y_1/y_0)$.\n\n/equa`);
@@ -96,7 +100,7 @@ await w.fill(".composer textarea", "");
 // Another app
 await w.waitForTimeout(600); writeFileSync(FILE, disk() + "\nFrom another app.\n"); await w.evaluate(() => dispatchEvent(new Event("focus")));
 await end(); await w.keyboard.type(" Typed after.");
-await wait("words from another app are never lost", () => { const all = readdirSync(P).filter((f) => f.startsWith("article")).map((f) => readFileSync(path.join(P, f), "utf8")); return all.some((t) => t.includes("From another app.")) && disk().includes("Typed after."); });
+await wait("words from another app are never lost", () => { const all = readdirSync(P).filter((f) => f.startsWith("article") && !f.endsWith(".tmp")).map((f) => readFileSync(path.join(P, f), "utf8")); return all.some((t) => t.includes("From another app.")) && disk().includes("Typed after."); });
 
 // Out of Lathe
 await w.waitForTimeout(600);

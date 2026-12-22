@@ -11,7 +11,7 @@ export function short(n: number): string {
 }
 
 /** Facts as label and text. A p-value is never written as 0. */
-export const factTexts = (s: Stats): [string, string][] => s.facts.map((f) => [f.label, Array.isArray(f.value) ? f.value.map(short).join(" to ") : /^p\b/.test(f.label) ? pText(f.value) : short(f.value)]);
+export const factTexts = (s: Stats): [string, string][] => s.facts.map((f) => [f.label, Array.isArray(f.value) ? f.value.map(short).join(" to ") : /^p\b/.test(f.label) ? pText(f.value) : /R²/.test(f.label) ? (f.value > 0 && f.value < 0.0005 ? "< 0.001" : f.value.toFixed(3)) : short(f.value)]);
 
 /** The estimates as a table: each written to two significant digits of its standard error, so no digit claims more than the data can tell. */
 export function coefRows(s: Stats): { header: string[]; rows: string[][] } | null {

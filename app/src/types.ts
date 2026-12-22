@@ -1,5 +1,6 @@
 // Shapes shared by the main process and the window.
 import type { Risk } from "./risk";
+import type { Source } from "./trace";
 
 export type StepLang = "r" | "python" | "sql";
 
@@ -76,7 +77,7 @@ export type Look = { name: string; text: string; at: number };
 export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
 /** A note's `made` is what Lathe itself wrote in it, such as a check's result: numbers from there count as traced. */
-export type Item = { kind: "you"; text: string } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "wrote"; id: string } | { kind: "error"; text: string }; // learned: the AI noted a fact
+export type Item = { kind: "you"; text: string; at?: string } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "wrote"; id: string } | { kind: "error"; text: string }; // learned: the AI noted a fact
 
 /** A message written while the AI was working. It goes next, in order. */
 export type Queued = { id: string; text: string };
@@ -143,6 +144,7 @@ export type ArticleEdit = { id: string; by: "you" | "ai"; old: string; text: str
 /** The project's article.md, and the AI's changes to it you haven't kept or undone yet. */
 export type Article = { dir: string; text: string; edits: ArticleEdit[] };
 /** A result an article can show. */
+export type ArticleSource = Source & { step: string; thread: string; from: string };
 export type ArticlePart = { ref: string; title: string; n: number; step: string; thread: string; from: string; file?: string; dark?: boolean; block?: Exclude<Block, { kind: "text" }> };
 
 /** One figure of the open project. `key` names it across reruns, which give the file a new name. */
@@ -247,6 +249,8 @@ export type Api = {
   state(): Promise<State>;
   onState(cb: (s: State) => void): () => void;
   onLive(cb: (l: Live) => void): () => void;
+  askAgain(n: number, text: string): Promise<void>; // the question at n, in other words, in a new thread with what came before it
+  articleSources(): Promise<ArticleSource[]>; // every number the project's steps produced
   ask(text: string): Promise<void>; // while the AI works, the message waits its turn
   unqueue(id: string): Promise<void>;
   sendNow(id: string): Promise<void>; // stops what the AI is doing and sends this one
@@ -258,6 +262,7 @@ export type Api = {
   rerun(id: string, code?: string): Promise<void>; // code: run this instead, and keep it
   holds(step: string, index: number, term: string): Promise<Holds | { error: string; gone?: boolean }>; // gone: the model isn't in memory, run its step again
   exportFigure(file: string, title: string, print?: PlotTheme): Promise<string>; // exports go to the project's exports/ folder and return the file
+  saveResult(title: string, kind: "csv" | "png", data: string): Promise<string>; // png in base64
   exportTable(name: string): Promise<{ file?: string; error?: string }>;
   tableTex(name: string): Promise<string>;
   modelsTex(show?: "fit" | "se" | "ci"): Promise<string>;
