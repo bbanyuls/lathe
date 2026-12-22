@@ -2,7 +2,8 @@
 // small result tables become booktabs tables, plots become figures, logged models become one
 // comparison table, and the code of every kept step goes to an appendix so the paper can be checked.
 import { spawn, execFileSync } from "node:child_process";
-import type { Grid, Item, Model, State, Stats, Step, View } from "../src/types.js";
+import { pieces } from "../src/article.js";
+import type { Block, Grid, Item, Model, State, Stats, Step, View } from "../src/types.js";
 import { checks, ranking } from "../src/modelChecks.js";
 import { nonZero, printed, results, SMALL } from "../src/cells.js";
 import { coefRows, factTexts } from "../src/stats.js";
@@ -42,7 +43,7 @@ function safeMath(value: string) {
 }
 
 /** The little markdown the AI writes: paragraphs, bullet lists, **bold**, *italic*, `code`, # headings. */
-export function mdToTex(md: string): string {
+export function mdToTex(md: string, article = false): string {
   const out: string[] = [];
   let list = false;
   const plain = (s: string) => esc(s)
@@ -55,7 +56,7 @@ export function mdToTex(md: string): string {
       (match, display, single) => {
         if (match.startsWith("`")) return match;
         const body = display ?? single;
-        if (!safeMath(body)) return match;
+        if (!article && !safeMath(body)) return match; // in the article the math is yours
         const index = math.push(display ? `\\[${body}\\]` : `\\(${body}\\)`) - 1;
         return "\uE000" + index + "\uE000";
       });
@@ -86,7 +87,7 @@ export function mdToTex(md: string): string {
     if (item) { if (!list) { out.push("\\begin{itemize}"); list = true; } out.push(`  \\item ${inline(item[1])}`); continue; }
     if (list) { out.push("\\end{itemize}"); list = false; }
     const head = /^#{1,6}\s+(.*)$/.exec(line);
-    if (head) { out.push(`\\paragraph{${inline(head[1])}}`); continue; }
+    if (head) { out.push(`\\${article ? ["section", "section", "subsection", "subsubsection"][/^#+/.exec(line)![0].length - 1] ?? "paragraph" : "paragraph"}{${inline(head[1])}}`); continue; }
     out.push(inline(line));
   }
   if (list) out.push("\\end{itemize}");
@@ -101,12 +102,12 @@ const fmtNum = (v: string) => {
 };
 
 /** A fitted model or a test a step printed: a table of its estimates, or one line for a test. */
-function statsTex(s: Stats, name: string): string {
+function statsTex(s: Stats, name: string, caption?: string): string {
   const t = coefRows(s), less = (x: string) => esc(x).replace(/^<\s*/, "$<$ "), minus = (x: string) => less(x).replace(/(^| )-(?=[\d.])/g, "$1$-$");
   const facts = factTexts(s).map(([k, v]) => `${esc(k).replace(/²/g, "$^2$")} ${v.startsWith("<") ? "" : "= "}${minus(v)}`).join(", ") + "." + (s.note ? ` ${esc(s.note)}.` : "");
   const what = `${esc(s.title)}${s.about ? `, \\texttt{${esc(s.about)}}` : ""}`;
   if (!t) return `${what}: ${facts}`;
-  return ["\\begin{table}[htbp]", "\\centering\\small", `\\caption{${what}}`, `\\label{tab:${name.replace(/[^A-Za-z0-9]/g, "")}}`, "\\begin{tabular}{lrrrrr}", "\\toprule",
+  return ["\\begin{table}[htbp]", "\\centering\\small", `\\caption{${caption || what}}`, `\\label{tab:${name.replace(/[^A-Za-z0-9]/g, "")}}`, "\\begin{tabular}{lrrrrr}", "\\toprule",
     t.header.map((h) => esc(h)).join(" & ") + " \\\\", "\\midrule",
     ...t.rows.map((r) => r.map((c, j) => (j ? minus(c) : `\\texttt{${esc(c)}}`)).join(" & ") + " \\\\"),
     "\\bottomrule", "\\end{tabular}", `\\par\\smallskip\\footnotesize ${facts}`, "\\end{table}"].join("\n");
@@ -304,6 +305,21 @@ export function toLatex(p: PaperInput): string {
   for (const s of kept) out.push(`\\paragraph{Step ${s.n}: ${esc(s.title)}} ${LANG[s.lang]}`, "\\begin{Verbatim}", s.code.trim().replace(/\\end\{Verbatim\}/g, "\\end {Verbatim}"), "\\end{Verbatim}", "");
   out.push("\\end{document}", "");
   return out.join("\n");
+}
+
+export type PaperPart = { file: string } | { block: Exclude<Block, { kind: "text" }> };
+
+/** The article: what you wrote, with its figures, tables and models as LaTeX sets them. */
+export function articleTex(text: string, title: string, parts: Record<string, PaperPart>): string {
+  let n = 0;
+  const body = pieces(text.replace(/^#\s+.+$/m, "")).map((p) => {
+    if ("md" in p) return mdToTex(p.md.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => `$$${m.replace(/\s*\n\s*/g, " ").trim()}$$`), true);
+    const x = parts[p.ref], caption = mdToTex(p.caption, true);
+    if ("file" in x) return ["\\begin{figure}[htbp]", "\\centering", `\\includegraphics[width=.86\\linewidth]{${x.file}}`, ...(caption ? [`\\caption{${caption}}`] : []), "\\end{figure}"].join("\n");
+    return x.block.kind === "table" ? table(`t${++n}`, x.block.table, x.block.table.total, caption) : statsTex(x.block.stats, `t${++n}`, caption);
+  }).join("\n\n");
+  return ["\\documentclass[11pt]{article}", "\\usepackage[margin=1in]{geometry}", "\\usepackage{booktabs}", "\\usepackage{amsmath,amssymb}", "\\usepackage{graphicx}", "\\usepackage{fvextra}", "\\usepackage[hidelinks]{hyperref}",
+    "\\setlength{\\parskip}{0.5em}\\setlength{\\parindent}{0pt}", "", `\\title{${mdToTex(title, true)}}`, "\\author{}", "\\date{\\today}", "", "\\begin{document}", "\\maketitle", "", body, "", "\\end{document}", ""].join("\n");
 }
 
 /** The first LaTeX engine found on PATH. Tectonic fetches the packages it needs on first use; the others need a TeX distribution. */

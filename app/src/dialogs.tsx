@@ -386,6 +386,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Write", text: "Run Python yourself", run: () => a.mode("python") },
     { group: "Write", text: "Write a note", sub: "Markdown", run: () => { a.thread(); void lathe.addNote(); } },
     { group: "Write", text: "Open the scratchpad", sub: "try code without adding a step", key: "⌘ ⇧ J", run: () => a.open({ kind: "scratch" }) },
+    { group: "Write", text: "Article", sub: "the project’s own page, article.md", run: () => a.open({ kind: "article" }) },
     { group: "View", text: "Project notes", sub: "definitions and units shared across threads", run: () => a.open({ kind: "projectNotes" }) },
     { group: "View", text: "Step map", sub: "which steps build on which", run: () => a.open({ kind: "map" }) },
     ...(q.trim() ? figures.map((f) => ({ group: "Plots", plot: f, text: f.title, sub: `Step ${f.n}`, run: () => a.openFigure(f) })) : []),

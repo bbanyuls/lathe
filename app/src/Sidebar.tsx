@@ -7,6 +7,7 @@ import { Dot, Menu, ago, bytes, fileUrl, home, keys, lathe, num, toast, useLocal
 export type SideActions = {
   openTable: (name: string) => void; openFile: (name: string) => void;
   projectNotes: () => void;
+  article: () => void;
   openFigure: (f: Figure) => void; figure?: string; // the step open on the right
   openDb: (conn: string, schema: string, table: string) => void;
   addDb: () => void;
@@ -221,7 +222,7 @@ function Projects({ s, a, shows }: { s: State; a: SideActions; shows: (p: PartNa
               <button className="row-x" title={`New thread in ${p.name}`} onClick={(e) => { e.stopPropagation(); setOpen({ ...open, [p.dir]: true }); void (here ? lathe.newThread() : lathe.openProject(p.dir, "new")); }}><Icon.plus /></button>
               {!here && <button className="row-x" title="Remove from this list (the folder stays)" onClick={(e) => { e.stopPropagation(); void lathe.forgetProject(p.dir); }}><Icon.x /></button>}
             </div>
-            {isOpen(p.dir) && (here ? <><Threads s={s} a={a} tables={shows("Tables")} />{shows("Plots") && <Plots s={s} a={a} />}{shows("Data") && <Data s={s} a={a} />}{shows("Environment") && <Environment s={s} a={a} />}</> : <OtherProject dir={p.dir} has={outlines[p.dir]} />)}
+            {isOpen(p.dir) && (here ? <><Threads s={s} a={a} tables={shows("Tables")} />{s.workspace.article && <button className="item t-sub art-side" onClick={a.article}><Icon.pencil /><span className="ell">Article</span></button>}{shows("Plots") && <Plots s={s} a={a} />}{shows("Data") && <Data s={s} a={a} />}{shows("Environment") && <Environment s={s} a={a} />}</> : <OtherProject dir={p.dir} has={outlines[p.dir]} />)}
           </div>
         );
       })}
