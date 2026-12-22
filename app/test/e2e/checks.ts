@@ -59,7 +59,38 @@ await w.locator(".mt tbody tr").first().click();
 const warn = await w.locator(".md-checks li.warn").allInnerTexts();
 ok("uneven spread found: " + warn.map((t) => t.split("\n")[1]).join(" / "), warn.some((t) => t.includes("Spread grows with the fitted values")));
 ok("statsmodels coefficients shown: " + (await w.locator(".coef .term").allTextContents()).join(", "), (await w.locator(".coef").count()) >= 1);
+ok("uneven spread isn't reported a second time as outliers", warn.length === 1);
+ok("no best value is marked across different rows", (await w.locator(".mt .best").count()) === 0 && (await w.locator(".models-lead").innerText()).includes("different numbers of rows"));
 await shot("2-uneven");
+
+// The warning can be acted on, and acting on it clears it.
+await w.locator(".md-checks li.warn", { hasText: "Spread grows" }).getByText("Ask to fix").click();
+const draft = await w.inputValue(".composer textarea");
+ok("Ask to fix drafts a question naming the model and step", draft.includes("OLS, uneven spread") && draft.includes("step 1") && draft.includes("HC3"));
+await w.fill(".composer textarea", "");
+const spreadFine = async (name: string) => {
+  await w.locator(".mt tbody tr", { hasText: name }).click();
+  await w.waitForFunction((n) => document.querySelector(".md-h b")?.textContent === n, name);
+  return (await w.locator(".md-checks li.ok", { hasText: "Uneven spread, allowed for" }).count()) === 1 && (await w.locator(".md-robust").innerText()) === "HC3 errors";
+};
+await run("Python", "# Same model, robust errors\nlog_model('OLS, robust', sm.OLS(y, sm.add_constant(pd.DataFrame({'x': x}))).fit(cov_type='HC3'))");
+ok("statsmodels HC3 errors clear the spread warning", await spreadFine("OLS, robust"));
+await run("R", [
+  "# Robust errors in R",
+  "set.seed(3); u <- data.frame(x = runif(300, 1, 10), g = rep(c('a', 'b', 'c'), 100)); u$dup <- 2 * u$x",
+  "u$y <- 2 + 0.5 * u$x + rnorm(300, 0, 0.3 * u$x)",
+  "fit <- lm(y ~ x + dup + g, u)",
+  "log_model('lm, robust', fit, robust = TRUE)", "log_model('lm, log', lm(log(abs(y) + 1) ~ x, u))",
+].join("\n"));
+ok("R robust = TRUE clears it too, with a term R dropped", await spreadFine("lm, robust"));
+ok("only the terms R kept are drawn", (await w.locator(".coef").count()) === 4);
+await shot("3-robust");
+
+const chips = await w.locator(".next-asks button").allInnerTexts();
+ok("ideas for what to ask next: " + chips.join(" / "), chips.length > 0 && chips.length <= 3 && chips.includes("Explain the estimates"));
+ok("a model of a log is a different outcome", (await w.locator(".models-lead").innerText()).includes("different outcomes"));
+await run("R", "# Breaks\nstop('no such column')");
+ok("after an error, the one idea is to fix it", (await w.locator(".next-asks button").allInnerTexts()).join() === "Fix step 5");
 
 console.log(bad, "failures"); await app.close();
 process.exit(bad ? 1 : 0);

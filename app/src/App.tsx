@@ -228,7 +228,7 @@ export function App() {
                 onSql={(sql) => { setMode("sql"); setDraft(sql); setTimeout(() => composer.current?.focus()); }}
                 onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`Loading ${name} into this thread`); }}  onAsk={suggest}/>}
               {tab === "data" && <DataView s={s} open={openTable} openDb={openDb} onSql={(code) => edit("sql", code)} />}
-              {tab === "models" && <ModelsView s={s} />}
+              {tab === "models" && <ModelsView s={s} onAsk={suggest} />}
               {tab === "paper" && <PaperView key={threadKey} s={s} />}
               {tab === "script" && <ScriptView s={s} />}
             </div>

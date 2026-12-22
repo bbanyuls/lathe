@@ -39,6 +39,7 @@ export type Model = {
   name: string; lang: "r" | "python"; task: string; target: string;
   metrics: Record<string, number>; params: Record<string, string | number | boolean | null>; n: number | null; step?: string;
   coefs?: Coef[] | null; resid?: Residuals | null; k?: number | null; // k: parameters estimated
+  robust?: string | null; // the kind of robust standard errors, e.g. "HC3", when it has them
 };
 
 export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;

@@ -99,25 +99,37 @@ models <- list()  # what log_model() recorded during the current step
 # At most `most` evenly spaced values, at 4 significant figures: enough to draw and check, small to send.
 thin <- function(x, most = 1500) { x <- as.numeric(x); if (length(x) > most) x <- x[round(seq(1, length(x), length.out = most))]; I(signif(x, 4)) }
 
+# HC3 covariance of an unweighted lm's coefficients: standard errors that allow for uneven spread (as sandwich::vcovHC does).
+hc3 <- function(model) {
+  X <- stats::model.matrix(model)[, !is.na(stats::coef(model)), drop = FALSE]
+  bread <- solve(crossprod(X))
+  bread %*% crossprod(X * (stats::residuals(model) / (1 - stats::hatvalues(model)))) %*% bread
+}
+
 # Estimate, 95% interval and p-value per term, for models summary() gives a coefficient table for.
-coefs_of <- function(model) tryCatch({
+coefs_of <- function(model, robust = FALSE) tryCatch({
   co <- stats::coef(summary(model))
+  if (robust) {
+    se <- sqrt(diag(hc3(model))); df <- stats::df.residual(model); half <- stats::qt(0.975, df) * se
+    return(lapply(seq_len(min(nrow(co), 40)), function(i) list(term = rownames(co)[i], est = co[i, 1], lo = co[i, 1] - half[[i]], hi = co[i, 1] + half[[i]], p = 2 * stats::pt(-abs(co[i, 1] / se[[i]]), df))))
+  }
   ci <- if (inherits(model, "glm")) suppressMessages(stats::confint.default(model)) else stats::confint(model)
   rows <- seq_len(min(nrow(co), 40))
   lapply(rows, function(i) list(term = rownames(co)[i], est = co[i, 1], lo = ci[i, 1], hi = ci[i, 2], p = if (ncol(co) >= 4) co[i, 4] else NULL))
 }, error = function(e) NULL)
 
-log_model <- function(name, model = NULL, metrics = list(), params = list(), task = NULL, target = NULL, test = NULL) {
+log_model <- function(name, model = NULL, metrics = list(), params = list(), task = NULL, target = NULL, test = NULL, robust = FALSE) {
+  if (robust && (!identical(class(model)[1], "lm") || !is.null(stats::weights(model)))) stop("log_model(robust = TRUE) needs a plain, unweighted lm()")
   m <- list(); p <- list(); n <- NULL; coefs <- NULL; resid <- NULL
   if (!is.null(model)) {
     p$model <- class(model)[1]
     f <- tryCatch(stats::formula(model), error = function(e) NULL)
-    if (!is.null(f)) { p$formula <- paste(deparse(f, width.cutoff = 500L), collapse = " "); if (is.null(target)) target <- all.vars(f)[1] }
+    if (!is.null(f)) { p$formula <- paste(deparse(f, width.cutoff = 500L), collapse = " "); if (is.null(target)) target <- if (length(f) == 3) paste(deparse(f[[2]]), collapse = " ") else "" }
     if (inherits(model, "lm") && !inherits(model, "glm")) { s <- summary(model); m$r2 <- s$r.squared; m$adj_r2 <- s$adj.r.squared }
     m$aic <- tryCatch(stats::AIC(model), error = function(e) NULL); m$bic <- tryCatch(stats::BIC(model), error = function(e) NULL)
     n <- tryCatch(stats::nobs(model), error = function(e) NULL)
     if (is.null(task)) task <- if (inherits(model, "glm") && identical(model$family$family, "binomial")) "classification" else "regression"
-    coefs <- coefs_of(model)
+    coefs <- coefs_of(model, robust)
     if (task == "regression" && inherits(model, "lm")) resid <- tryCatch(list(fitted = thin(stats::fitted(model)), resid = thin(stats::residuals(model)), test = FALSE), error = function(e) NULL)
   }
   if (!is.null(test)) {
@@ -129,7 +141,7 @@ log_model <- function(name, model = NULL, metrics = list(), params = list(), tas
   m <- Filter(function(v) length(v) == 1 && is.numeric(v) && is.finite(v), m)
   models[[length(models) + 1]] <<- list(name = name, lang = "r", task = if (is.null(task)) "" else task, target = if (is.null(target)) "" else target,
     metrics = if (length(m)) m else structure(list(), names = character()), params = if (length(p)) lapply(p, function(v) if (length(v) == 1) v else paste(v, collapse = ", ")) else structure(list(), names = character()),
-    n = if (is.null(n)) NULL else as.integer(n), coefs = if (is.null(coefs)) NULL else I(coefs), resid = resid, k = if (is.null(coefs)) NULL else length(coefs))
+    n = if (is.null(n)) NULL else as.integer(n), coefs = if (is.null(coefs)) NULL else I(coefs), resid = resid, k = if (is.null(coefs)) NULL else length(coefs), robust = if (robust && !is.null(coefs)) "HC3" else NULL)
   invisible(NULL)
 }
 

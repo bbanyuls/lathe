@@ -607,7 +607,7 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .mt td.num { color: var(--text2); }
 .mt td.num.best { color: var(--text); font-weight: 500; }
 .mt th.num, .mt td.num { text-align: right; }
-.models-lead { max-width: 52ch; }
+.models-lead { max-width: 68ch; }
 .m-name { display: flex; align-items: center; gap: 6px; }
 .m-name b { font-weight: 500; }
 .mt small { display: block; margin-top: 2px; font-size: 11px; }
@@ -619,7 +619,7 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 /* round 2: quieter tables and rows */
 .dt .ix { width: 48px; min-width: 48px; }
 .ideas .go { margin-left: auto; font-size: 12px; }
-.item.hint { color: var(--text3); font-size: 12px; padding-left: 8px; white-space: nowrap; }
+.item.hint { color: var(--text3); font-size: 12px; padding-left: 8px; white-space: normal; height: auto; line-height: 1.45; }
 .item.hint .meta { color: var(--text3); }
 .item.hint:hover .meta { color: var(--accent); }
 .ideas button:hover .go { opacity: 1; transform: translateX(2px); }
@@ -653,7 +653,7 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .var .go-l { color: var(--text3); font-size: 12px; }
 .var:hover .go-l { color: var(--accent); }
 .side .item.hint { padding-left: 8px; margin-left: 0; }
-.mt th:first-child, .mt td:first-child { padding-left: 0; }
+.mt th:first-child, .mt td:first-child { padding-left: 10px; }
 .pk-row { padding-left: 0; padding-right: 0; }
 .ideas button::before { content: "→"; color: var(--text3); flex: none; align-self: flex-start; }
 .ideas .go { flex: none !important; }
@@ -699,7 +699,6 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 
 /* Model checks: one model at a time under the comparison table. */
 .mt tbody tr.sel { background: color-mix(in srgb, var(--raised2) 80%, transparent); box-shadow: inset 2px 0 0 var(--accent); }
-.mt tbody tr.sel td:first-child { padding-left: 10px; }
 .m-name { display: flex; align-items: center; gap: 8px; }
 .m-flag { font-size: 10.5px; font-weight: 500; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
 .m-flag.warn { color: var(--amber); background: color-mix(in srgb, var(--amber) 13%, transparent); }
@@ -910,3 +909,10 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .thread-paper:hover { border-color:var(--accent); }
 .thread-paper b { margin-left:auto; color:var(--accent); white-space:nowrap; font-size:12px; font-weight:500; }
 .thread-paper svg { flex:none; color:var(--text2); }
+.next-asks { display:flex; flex-wrap:wrap; gap:8px; }
+.next-asks button { padding:6px 12px; border:1px solid var(--line2); border-radius:999px; color:var(--text2); font-size:12.5px; line-height:1.4; transition:color .12s, border-color .12s, background .12s; }
+.next-asks button:hover { color:var(--text); border-color:var(--text3); background:var(--raised); }
+.next-asks button:active { background:var(--raised2); }
+.md-checks li > div { flex:1; min-width:0; }
+.md-checks .btn { flex:none; }
+.md-robust { flex:none; font-size:11.5px; color:var(--text2); padding:1px 7px; border:1px solid var(--line2); border-radius:6px; }

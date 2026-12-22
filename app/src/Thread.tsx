@@ -6,6 +6,7 @@ import { Icon } from "./icons";
 import { missingPackage } from "./Environment";
 import { LANG, MODELS, Tag, Menu, fileUrl, keys, lathe, modKey, num, toast } from "./ui";
 import { staleSteps } from "./stale";
+import { nextAsks } from "./nextAsks";
 
 export type Mode = "ai" | StepLang;
 export type ThreadActions = { paper: () => void; suggest: (text: string) => void; showPlot: (p: string) => void; showTable: (n: string) => void; edit: (lang: StepLang, code: string) => void; addDb: () => void };
@@ -29,6 +30,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const waiting = s.items.some((i) => i.kind === "step" && s.steps[i.id].status === "proposed");
   const order = s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : []));
   const stale = staleSteps(order, s.tables, s.steps);
+  const asks = stale.size || s.paper.status === "building" ? [] : nextAsks(s); // rerun first: ideas from old results would mislead
   const busy = s.agent.status === "working" || order.some((x) => x.status === "running");
   return (
     <>
@@ -63,6 +65,11 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
             s.paper.status === "failed" ? "Paper build failed" : s.paper.pdf?.split(/[\\/]/).pop()}</span>
           <b>{s.paper.status === "failed" ? "View details" : "View paper"} ↗</b>
         </button>}
+        {asks.length > 0 && (
+          <div className="next-asks" role="group" aria-label="Ask next">
+            {asks.map((x) => <button key={x.label} title={x.text} onClick={() => a.suggest(x.text)}>{x.label}</button>)}
+          </div>
+        )}
         {stale.size > 0 && !busy && (
           <div className="stale-bar" role="status">
             <span><b>{stale.size} {stale.size === 1 ? "step is" : "steps are"} out of date.</b> Something above {stale.size === 1 ? "it" : "them"} changed after {stale.size === 1 ? "it" : "they"} ran.</span>

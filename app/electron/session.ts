@@ -256,11 +256,13 @@ export class Session {
   }
 
   async runCode(lang: StepLang, code: string, saveAs?: string, title?: string) {
-    // Title a step you wrote by its opening comment, or else its first line that does something (not a library or import line).
+    // Title a step you wrote by its opening comment, its plot's title, or else its first line that does something (not a library or import line).
     const lines = code.split("\n").map((l) => l.trim()).filter(Boolean);
     const comment = lines[0]?.match(/^(?:#+|--)\s*(.+)$/)?.[1];
-    const first = comment ?? lines.find((l) => !/^(library|require|import|from|#|--)\b/.test(l)) ?? lines[0] ?? "";
-    await this.runStep(this.newStep(lang, title ?? (first.length > 48 ? first.slice(0, 47) + "…" : first), code, "you", saveAs));
+    // A step that draws is best named by what the plot is called; it's also the figure's caption in the paper.
+    const plotted = code.match(/(?:\bmain\s*=|\bset_title\(|\bplt\.title\(|\bggtitle\(|\blabs\((?:[^()]*,)?\s*title\s*=)\s*(["'])([^\n]+?)\1/)?.[2];
+    const first = comment ?? plotted ?? lines.find((l) => !/^(library|require|import|from|#|--)\b/.test(l)) ?? lines[0] ?? "";
+    await this.runStep(this.newStep(lang, title ?? (first.length > 60 ? first.slice(0, 59) + "…" : first), code, "you", saveAs));
   }
 
   /** Run a step again where it is, in the same sessions (after you changed something it reads). */
@@ -360,7 +362,7 @@ How to work:
 - Do the analysis in small steps. Each tool call is one step that does one thing, with a short plain title.
 - Choose the language for each step yourself. Never ask the user to pick a language. Respect an explicit choice. Use SQL (DuckDB) to load, filter, join and summarise files; R for statistics and econometrics; Python for everything else and for plots. Tables move between languages by name on their own.
 - Only use packages that are installed. R: ${r.packages.join(", ") || "base R only"}. Python: ${python.packages.join(", ") || "standard library"}. ${this.opts.envNote()} If you need a package that isn't there, say which one in a sentence; the user can install it from the step's error with one click. Never install packages from code.
-- Machine learning: hold out a test set, start from a simple baseline, and after fitting each model call log_model() so the user can compare models in the Models tab. Python: log_model("name", fitted_model, X_test=X_test, y_test=y_test) for scikit-learn (metrics are worked out for you), or log_model("name", statsmodels_result). R: log_model("name", fit) for lm/glm, or log_model("name", fit, test = list(y = y_test, pred = predictions)). Compare models on the same test set.
+- Machine learning: hold out a test set, start from a simple baseline, and after fitting each model call log_model() so the user can compare models in the Models tab. Python: log_model("name", fitted_model, X_test=X_test, y_test=y_test) for scikit-learn (metrics are worked out for you), or log_model("name", statsmodels_result). R: log_model("name", fit) for lm/glm, or log_model("name", fit, test = list(y = y_test, pred = predictions)). For standard errors that allow for uneven spread, Python: fit with .fit(cov_type="HC3"); R: log_model("name", lm_fit, robust = TRUE). Compare models on the same test set.
 - Statistics: call look_at_table before modelling a table, and mention missing values, skew or odd values that matter. Report estimates with their uncertainty (standard errors or 95% intervals) and the size of an effect, not only whether it is significant. Check a model's assumptions with a residual plot when it matters, and say plainly when the data can't answer the question (too few observations, confounding, selection).
 - Read a file before assuming its columns. Never print whole large tables; print heads or summaries.
 - If a step fails, read the error and fix it in the next step. Don't repeat a step the user skipped.

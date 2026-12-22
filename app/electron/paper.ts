@@ -3,7 +3,7 @@
 // comparison table, and the code of every kept step goes to an appendix so the paper can be checked.
 import { spawn, execFileSync } from "node:child_process";
 import type { Grid, Item, Model, State, Step } from "../src/types.js";
-import { checks } from "../src/modelChecks.js";
+import { checks, ranking } from "../src/modelChecks.js";
 
 export type PaperInput = {
   title: string;
@@ -105,25 +105,21 @@ function table(name: string, g: Grid, rows: number, caption: string): string {
   ].filter((l) => l !== "").join("\n");
 }
 
-const LOWER = new Set(["rmse", "mae", "mse", "aic", "bic", "loss", "logloss", "deviance", "mape"]);
 const ORDER = ["r2", "adj_r2", "accuracy", "f1", "auc", "rmse", "mae", "aic", "bic"];
 const LABEL: Record<string, string> = { r2: "$R^2$", adj_r2: "Adj. $R^2$", accuracy: "Accuracy", f1: "F1", auc: "AUC", rmse: "RMSE", mae: "MAE", aic: "AIC", bic: "BIC" };
 
 function modelsTable(models: Model[]): string {
   const keys = [...new Set(models.flatMap((m) => Object.keys(m.metrics)))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99)).slice(0, 5);
-  const best = Object.fromEntries(keys.map((k) => {
-    const v = models.map((m) => m.metrics[k]).filter((x) => x != null);
-    return [k, LOWER.has(k) ? Math.min(...v) : Math.max(...v)];
-  }));
+  const { best, why } = ranking(models);
   const f = (k: string, v: number | undefined) => {
     if (v == null) return "--";
     const s = ["r2", "adj_r2", "accuracy", "f1", "auc"].includes(k) ? v.toFixed(3) : Number(v.toPrecision(3)).toString();
-    return models.length > 1 && v === best[k] ? `\\textbf{${s}}` : s;
+    return v === best[k] ? `\\textbf{${s}}` : s;
   };
-  const target = models[0].target ? ` predicting \\texttt{${esc(models[0].target)}}` : "";
+  const target = models[0].target && models.every((m) => m.target === models[0].target) ? ` predicting \\texttt{${esc(models[0].target)}}` : "";
   return [
     "\\begin{table}[htbp]", "\\centering\\small",
-    `\\caption{Models compared${target}. The best value in each column is in bold.}`, "\\label{tab:models}",
+    `\\caption{Models compared${target}.${Object.keys(best).length ? " The best value in each column is in bold." : why ? ` Best values are not marked because ${why}.` : ""}}`, "\\label{tab:models}",
     `\\begin{tabular}{ll${"r".repeat(keys.length)}r}`, "\\toprule",
     ["Model", "Method", ...keys.map((k) => LABEL[k] ?? esc(k)), "$n$"].join(" & ") + " \\\\", "\\midrule",
     ...models.map((m) => [esc(m.name), esc(String(m.params.model ?? m.task ?? "")), ...keys.map((k) => f(k, m.metrics[k])), m.n != null ? m.n.toLocaleString("en-US") : "--"].join(" & ") + " \\\\"),
