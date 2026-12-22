@@ -19,7 +19,7 @@ const MAX_LIVE = 3;
 const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 type ConnConfig = { id: string; name: string; kind: DbKind; path?: string; host?: string; port?: string; database?: string; user?: string; secret?: string };
-type Meta = { version: 2; stars?: string[]; facts?: Fact[]; active?: string; threads: ThreadMeta[]; connections: ConnConfig[]; saved: SavedTable[]; env?: EnvConfig };
+type Meta = { version: 2; templates?: string[]; stars?: string[]; facts?: Fact[]; active?: string; threads: ThreadMeta[]; connections: ConnConfig[]; saved: SavedTable[]; env?: EnvConfig };
 
 
 /** A plot as the AI sees it: sharp enough to read, at a fraction of the size drawn for the screen. */
@@ -90,7 +90,7 @@ export class Project {
   private load(): Meta {
     try {
       const m = JSON.parse(readFileSync(this.metaFile, "utf8"));
-      return { version: 2, threads: m.threads ?? [], connections: m.connections ?? [], saved: m.saved ?? [], active: m.active, env: m.env, stars: m.stars, facts: m.facts };
+      return { version: 2, threads: m.threads ?? [], connections: m.connections ?? [], saved: m.saved ?? [], active: m.active, env: m.env, templates: m.templates, stars: m.stars, facts: m.facts };
     } catch { /* new project, or one from the first version of Lathe */ }
     const meta: Meta = { version: 2, threads: [], connections: [], saved: [] };
     const old = path.join(this.lathe, "thread.json"); // version 1 kept one thread per project
@@ -137,7 +137,7 @@ export class Project {
     const rt = env.runtime(this.dir, this.envConfig);
     const k = this.active?.state.kernels;
     const side = (lang: "r" | "python") => ({ path: lang === "r" ? rt.r : rt.python, version: k?.[lang].version ?? "", ok: k?.[lang].status !== "stopped", error: k?.[lang].problem ?? undefined });
-    return { threads, active: this.meta.active ?? "", connections: this.connections(), recent: this.recent(), saved: this.meta.saved, stars: this.meta.stars ?? [], article: this.article.exists, facts: this.meta.facts ?? [],
+    return { threads, active: this.meta.active ?? "", connections: this.connections(), recent: this.recent(), saved: this.meta.saved, templates: this.meta.templates ?? [], stars: this.meta.stars ?? [], article: this.article.exists, facts: this.meta.facts ?? [],
       env: { config: this.envConfig, job: this.job, python: side("python"), r: side("r") } };
   }
 
@@ -277,6 +277,19 @@ export class Project {
     this.save(); this.push();
   }
   forget(factId: string) { this.meta.facts = this.meta.facts?.filter((f) => f.id !== factId); this.save(); this.push(); }
+
+  messages() {
+    return [...this.meta.threads].sort((a, b) => b.updated - a.updated).flatMap(t =>
+      this.read(t.id).items.flatMap((item, at) =>
+        item.kind === "you" || item.kind === "say" || item.kind === "note"
+          ? [{ thread: t.id, at, kind: item.kind, text: item.text }] : []).reverse());
+  }
+
+  template(text: string, save: boolean) {
+    const rest = (this.meta.templates ?? []).filter(t => t !== text);
+    this.meta.templates = save && text.trim() ? [text, ...rest] : rest;
+    this.save(); this.push();
+  }
 
   star(key: string, on: boolean) {
     this.meta.stars = [...(this.meta.stars ?? []).filter((k) => k !== key), ...(on ? [key] : [])];

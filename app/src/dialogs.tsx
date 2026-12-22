@@ -377,7 +377,11 @@ export function Lightbox({ src, close }: { src: string; close: () => void }) {
 
 /* ---------------- palette ---------------- */
 
+const normalize = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+
 export type PaletteActions = {
+  message: (thread: string, at: number, text: string) => void;
+  template: (text: string) => void;
   openFigure: (f: Figure) => void;
   thread: () => void;
   switchProject: () => void;
@@ -389,7 +393,7 @@ export type PaletteActions = {
 export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; s: State; close: () => void; a: PaletteActions }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
-  type Cmd = { keywords?: string; plot?: Figure; detail?: string; group: string; text: string; sub?: string; key?: string; run: () => void };
+  type Cmd = { saved?: string; stay?: boolean; keywords?: string; plot?: Figure; detail?: string; group: string; text: string; sub?: string; key?: string; run: () => void };
   const ws = s.workspace;
   const [figures, setFigures] = useState<Figure[]>([]);
   useEffect(() => {
@@ -398,6 +402,24 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     void lathe.figures().then((rows) => { if (active) setFigures(rows); });
     return () => { active = false; };
   }, [projectsOnly, s.project.dir]);
+  const [messages, setMessages] = useState<(Awaited<ReturnType<typeof lathe.messages>>[number] & { body: string; key: string })[]>([]);
+  const messagesOnly = /^messages:/i.test(q);
+  const templatesOnly = q.trim().toLowerCase() === "templates";
+  const searching = !projectsOnly && !templatesOnly && q.trim().length >= 2;
+  useEffect(() => {
+    if (!searching) return;
+    let active = true;
+    void lathe.messages().then(rows => { if (active) setMessages(rows.map(m => {
+      const body = m.text.replace(/\s+/g, " ").trim();
+      return { ...m, body, key: normalize(body) };
+    })); });
+    return () => { active = false; };
+  }, [searching, s.project.dir]);
+  const starters = [
+    ["Check data quality", "Check what each row represents, missing values, duplicate keys and unusual ranges. Quantify each issue before suggesting any changes."],
+    ["Compare groups", "Compare groups on the main outcome. Show group sizes, differences and uncertainty. Check whether a few observations drive the result."],
+    ["Explore a trend", "Plot the main measure over time. Check for gaps and seasonality, and show how the trend changes with the starting date."],
+  ];
   const recent = ws.recent.filter(r => r.dir !== s.project.dir);
   const projects: Cmd[] = [
     ...recent.map((r, i) => ({
@@ -414,6 +436,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Current project", text: IS_MAC ? "Show in Finder" : "Show in folder", run: () => lathe.reveal(s.project.dir) },
   ] : [
     { group: "Write", text: "Ask the AI", key: "⌘ L", run: () => a.mode("ai") },
+    { group: "Write", text: "Analysis templates…", sub: "Draft a question", stay: true, run: () => { setQ("templates"); setSel(0); document.querySelector<HTMLInputElement>(".palette input")?.focus(); } },
     { group: "Write", text: "Run SQL yourself", run: () => a.mode("sql") },
     { group: "Write", text: "Run R yourself", run: () => a.mode("r") },
     { group: "Write", text: "Run Python yourself", run: () => a.mode("python") },
@@ -424,6 +447,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "View", text: "Project notes", sub: "definitions and units shared across threads", run: () => a.open({ kind: "projectNotes" }) },
     { group: "View", text: "Step map", sub: "which steps build on which", run: () => a.open({ kind: "map" }) },
     ...(q.trim() ? figures.map((f) => ({ group: "Plots", plot: f, text: f.title, sub: `Step ${f.n}`, run: () => a.openFigure(f) })) : []),
+    { group: "Threads", text: "Search all messages", sub: "This project", stay: true, run: () => { setQ("messages: "); setSel(0); document.querySelector<HTMLInputElement>(".palette input")?.focus(); } },
     { group: "Threads", text: "Find in this thread", key: "⌘ F", run: a.find },
     { group: "Threads", text: "Project overview", sub: "every thread, model and table", key: "⌘ ⇧ H", run: a.home },
     { group: "Threads", text: "New thread", key: "⌘ N", run: () => lathe.newThread() },
@@ -452,26 +476,40 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     ...sections.map(([id, label, , text, keywords]) => ({
       group: "Settings", text, keywords: label + " " + keywords, key: id === "appearance" ? "⌘ ," : undefined, run: () => a.settings(id),
     })),
+    ...ws.templates.map(text => ({ group: "Project templates", saved: text, text, sub: "Use draft", run: () => a.template(text) })),
+    ...starters.map(([text, prompt]) => ({ group: "Analysis templates", text, sub: "Use draft", run: () => a.template(prompt) })),
     ...LEVELS.filter(([id]) => id !== s.settings.ask).map(([id, name]) => ({ group: "What the AI may do", text: name, run: () => lathe.settings({ ask: id }) })),
   ];
-  const normalize = (text: string) => text.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
-  const words = normalize(q).split(/\s+/).filter(Boolean);
-  const shown = all.filter((c) => {
+  const words = normalize(projectsOnly ? q : q.replace(/^messages:/i, "")).split(/\s+/).filter(Boolean);
+  const shown: Cmd[] = !projectsOnly && messagesOnly ? [] : all.filter((c) => {
+    if (!projectsOnly && templatesOnly) return c.group.endsWith("templates");
     const label = normalize(`${c.text} ${c.group} ${c.keywords ?? ""} ${c.group === "Plots" ? "" : c.sub ?? ""}`);
     return words.every((w) => label.includes(w));
   }).slice(0, 60);
+  if (searching) {
+    const titles = new Map(ws.threads.map(t => [t.id, t.title]));
+    for (const m of messages) {
+      if (shown.length >= 60) break;
+      const { body, key } = m;
+      if (!titles.has(m.thread) || !words.every(word => key.includes(word))) continue;
+      const start = !words.length ? 0 : Math.max(0, words.reduce((first, word) => Math.min(first, key.indexOf(word)), key.length) - 24);
+      shown.push({ group: "Messages", text: (start ? "…" : "") + body.slice(start, start + 140),
+        sub: `${m.kind === "you" ? "You" : m.kind === "say" ? "Answer" : "Note"} · ${titles.get(m.thread)}`,
+        run: () => a.message(m.thread, m.at, m.text) });
+    }
+  }
   const preview = shown[sel]?.plot;
-  const go = (c?: Cmd) => { if (c) { close(); c.run(); } };
+  const go = (c?: Cmd) => { if (c) { if (!c.stay) close(); c.run(); } };
   let last = "";
   return (
     <>
       <div className="shade clear" onClick={close} />
       <div className={projectsOnly ? "palette switcher" : "palette"} role="dialog" aria-label={projectsOnly ? "Switch project" : "Commands"}>
-        <div className="p-in"><Icon.search /><input autoFocus value={q} placeholder={projectsOnly ? "Switch project by name or folder…" : "Search commands, threads, plots, files and tables…"} onChange={(e) => { setQ(e.target.value); setSel(0); }}
+        <div className="p-in"><Icon.search /><input autoFocus value={q} placeholder={projectsOnly ? "Switch project by name or folder…" : "Search messages, templates, plots and commands…"} onChange={(e) => { setQ(e.target.value); setSel(0); }}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") { e.preventDefault(); setSel((x) => Math.min(Math.max(0, shown.length - 1), x + 1)); }
             if (e.key === "ArrowUp") { e.preventDefault(); setSel((x) => Math.max(0, x - 1)); }
-            if (e.key === "Enter") go(shown[sel]);
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); go(shown[sel]); }
           }} /></div>
         <div className={shown.some((c) => c.plot) ? "plist with-plots" : "plist"}>
           {shown.map((c, i) => {
@@ -482,7 +520,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
                 <Icon.folder /><span className="switch-path" title={c.sub}><b>{c.text}</b><small>{c.sub}</small></span>
                 <span className="ps">{c.detail}</span>
               </> : <><span className="pt">{c.text}</span>{c.sub && <span className="ps">{c.sub}</span>}</>}<span className="grow" />{c.key && <Kbd k={c.key} />}
-            </button></div>;
+            </button>{c.saved && <button className="icon-b remove-template" title="Remove template" aria-label={`Remove template: ${c.saved}`} onClick={() => { setSel(0); void lathe.template(c.saved!, false); }}><Icon.x /></button>}</div>;
           })}
           {shown.length === 0 && <div className="pg">{projectsOnly ? "No matching projects" : "Nothing matches"}</div>}
         </div>

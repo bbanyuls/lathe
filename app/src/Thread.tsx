@@ -66,7 +66,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   // Said on the way to an answer: the AI goes on after it.
   const brief = (n: number) => { const next = s.items.slice(n + 1).find((i) => i.kind !== "note" && i.kind !== "learned" && i.kind !== "wrote"); return next ? next.kind === "say" || (next.kind === "step" && s.steps[next.id].by === "ai") : working; };
   const item = (it: Item, n: number) => {
-    if (it.kind === "you") return <You text={it.text} again={it.at !== undefined && !working ? (text) => void lathe.askAgain(n, text) : undefined} />;
+    if (it.kind === "you") return <You saved={s.workspace.templates.includes(it.text)} text={it.text} again={it.at !== undefined && !working ? (text) => void lathe.askAgain(n, text) : undefined} />;
     if (it.kind === "say") return <Answer last={n === lastSay} brief={brief(n)} suggest={a.suggest} text={it.text} used={it.used} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
     if (it.kind === "note") return <Note id={it.id} text={it.text} from={whole} names={a.names} go={a.go} show={show} />;
     if (it.kind === "learned") {
@@ -105,7 +105,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
           </div>
         )}
         {parts.map(({ at, folded }) => <Fragment key={keyOf(at)}>
-          <div className="ins"><button tabIndex={-1} onClick={() => lathe.addNote(at)}><Icon.plus />Note</button></div>
+          <div className="ins" data-position={at}><button tabIndex={-1} onClick={() => lathe.addNote(at)}><Icon.plus />Note</button></div>
           {folded.length ? <Work steps={folded.map((n) => s.steps[(s.items[n] as { id: string }).id])} spot={spot?.step}>{folded.map((n) => <Fragment key={keyOf(n)}>{item(s.items[n], n)}</Fragment>)}</Work> : item(s.items[at], at)}
         </Fragment>)}
         {working && !waiting && <Now s={s} quiet={lastStep?.status === "running" || order.some(fixing)} names={a.names} grew={() => { if (following.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight; }} />}
@@ -144,10 +144,14 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
 }
 
 /** What you asked. Asked again, it opens in a thread of its own that starts from what came before it. */
-function You({ text, again }: { text: string; again?: (text: string) => void }) {
+function You({ text, again, saved }: { saved: boolean; text: string; again?: (text: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   if (draft === null || !again) return <div className="you-w"><div className="you">{text}</div><div className="you-a">
     <button className="icon-b" title="Copy" aria-label="Copy what you asked" onClick={() => void navigator.clipboard.writeText(text).then(() => toast("Copied"))}><Icon.copy /></button>
+    <button className="icon-b" aria-pressed={saved} title={saved ? "Remove from project templates" : "Save as a project template"} onClick={async () => {
+      await lathe.template(text, !saved);
+      toast(saved ? "Template removed" : "Saved in this project. Search for Templates to reuse it.");
+    }}><Icon.star /></button>
     {again && <button className="icon-b" title="Edit and ask again" aria-label="Edit and ask again" onClick={() => setDraft(text)}><Icon.pencil /></button>}
   </div></div>;
   const send = () => { if (draft.trim()) { setDraft(null); again(draft.trim()); } };

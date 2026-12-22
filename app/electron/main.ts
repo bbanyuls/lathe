@@ -204,6 +204,8 @@ handle("openProject", async (dir?: string, startAt?: string) => {
 handle("addFact", (text: string) => { need().learn(text, "you"); });
 handle("editFact", (id: string, text: string) => need().editFact(id, text));
 handle("forgetFact", (id: string) => need().forget(id));
+handle("messages", () => need().messages());
+handle("template", (text: string, save: boolean) => need().template(text, save));
 handle("figures", () => need().figures());
 handle("article", () => need().article.show());
 // Typing can still be on its way when you switch projects, so it says which one it belongs to.
