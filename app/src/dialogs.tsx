@@ -5,7 +5,7 @@ import { Icon } from "./icons";
 import { LEVELS } from "./Permissions";
 import { printTheme } from "./Results";
 import type { Pane } from "./Panel";
-import { IS_MAC, Kbd, MODELS, Seg, Toggle, home, lathe, num, toast } from "./ui";
+import { IS_MAC, Kbd, MODELS, Seg, Toggle, fileUrl, home, lathe, num, toast } from "./ui";
 import { sqlName } from "./sqlName";
 
 function Modal({ title, close, className = "", children }: { title: string; close: () => void; className?: string; children: React.ReactNode }) {
@@ -356,7 +356,7 @@ export type PaletteActions = {
 export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; s: State; close: () => void; a: PaletteActions }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
-  type Cmd = { detail?: string; group: string; text: string; sub?: string; key?: string; run: () => void };
+  type Cmd = { plot?: Figure; detail?: string; group: string; text: string; sub?: string; key?: string; run: () => void };
   const ws = s.workspace;
   const [figures, setFigures] = useState<Figure[]>([]);
   useEffect(() => {
@@ -388,12 +388,12 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Write", text: "Open the scratchpad", sub: "try code without adding a step", key: "⌘ ⇧ J", run: () => a.open({ kind: "scratch" }) },
     { group: "View", text: "Project notes", sub: "definitions and units shared across threads", run: () => a.open({ kind: "projectNotes" }) },
     { group: "View", text: "Step map", sub: "which steps build on which", run: () => a.open({ kind: "map" }) },
-    ...(q.trim() ? figures.map((f) => ({ group: "Plots", text: f.title, sub: `${f.from} · step ${f.n}`, run: () => a.openFigure(f) })) : []),
+    ...(q.trim() ? figures.map((f) => ({ group: "Plots", plot: f, text: f.title, sub: `Step ${f.n}`, run: () => a.openFigure(f) })) : []),
     { group: "Threads", text: "Find in this thread", key: "⌘ F", run: a.find },
     { group: "Threads", text: "Project overview", sub: "every thread, model and table", key: "⌘ ⇧ H", run: a.home },
     { group: "Threads", text: "New thread", key: "⌘ N", run: () => lathe.newThread() },
     { group: "Threads", text: "Open a notebook…", sub: "Rmd, Quarto, Jupyter, Markdown", run: a.openNotebook },
-    ...ws.threads.filter((t) => t.id !== ws.active).map((t) => ({ group: "Threads", text: t.title, sub: `${t.steps} steps`, run: () => lathe.openThread(t.id) })),
+    ...ws.threads.filter((t) => t.id !== ws.active).map((t) => ({ group: "Threads", text: t.title, sub: `${t.steps} step${t.steps === 1 ? "" : "s"}`, run: () => lathe.openThread(t.id) })),
     ...(q.trim() ? s.project.files.map((f) => ({ group: "Files", text: f.name, run: () => a.open({ kind: "table", view: { kind: "file", name: f.name } }) })) : []),
     ...Object.values(s.tables).map((t) => ({ group: "Tables", text: t.name, sub: `${num(t.rows)} × ${t.cols}`, run: () => a.openTable(t.name) })),
     ...ws.connections.flatMap((c) => c.tables.map((t) => ({ group: "Databases", text: `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`, sub: t.rows != null ? `${num(t.rows)} rows` : `${t.columns.length} columns`, run: () => a.openDb(c.id, t.schema, t.name) }))),
@@ -426,6 +426,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     const label = normalize(`${c.text} ${c.group} ${c.group === "Plots" ? "" : c.sub ?? ""}`);
     return words.every((w) => label.includes(w));
   }).slice(0, 60);
+  const preview = shown[sel]?.plot;
   const go = (c?: Cmd) => { if (c) { close(); c.run(); } };
   let last = "";
   return (
@@ -438,7 +439,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
             if (e.key === "ArrowUp") { e.preventDefault(); setSel((x) => Math.max(0, x - 1)); }
             if (e.key === "Enter") go(shown[sel]);
           }} /></div>
-        <div className="plist">
+        <div className={shown.some((c) => c.plot) ? "plist with-plots" : "plist"}>
           {shown.map((c, i) => {
             const head = c.group !== last ? <div className="pg">{c.group}</div> : null;
             last = c.group;
@@ -451,6 +452,11 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
           })}
           {shown.length === 0 && <div className="pg">{projectsOnly ? "No matching projects" : "Nothing matches"}</div>}
         </div>
+        {preview && <button className="search-preview" onClick={() => go(shown[sel])}>
+          <img key={preview.key} src={fileUrl(preview.file)} alt={preview.title} />
+          <span className="ell">{preview.thread === ws.active ? "This thread" : `Thread · ${preview.from}`}</span>
+          <Kbd k="↵" /> Open plot
+        </button>}
       </div>
     </>
   );
