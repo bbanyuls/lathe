@@ -283,9 +283,9 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 /* composer */
 .composer-wrap { flex: none; padding: 6px 28px 16px; }
 .composer { max-width: 764px; margin: 0 auto; border-radius: 16px; background: var(--raised); box-shadow: var(--lift); padding: 12px 10px 8px 14px; }
-.composer textarea { width: 100%; border: 0; background: none; resize: none; outline: none; line-height: 1.5; margin-bottom: 8px; display: block; max-height: 260px; }
+.composer textarea { width: 100%; border: 0; background: none; resize: none; outline: none; line-height: 1.5; margin-bottom: 8px; display: block; field-sizing: content; max-height: 260px; }
 .composer textarea::placeholder { color: var(--text3); }
-.composer.code-mode textarea { font: var(--t-sm)/1.6 var(--mono); }
+.composer.code-mode textarea { font: var(--t-sm)/1.6 var(--mono); min-height: calc(3lh + 4px); }
 .cbar { display: flex; align-items: center; gap: 8px; }
 .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; padding: 2px; background: var(--code); font-size: var(--t-md); gap: 1px; }
 .seg button { padding: 3px 11px; border-radius: 6px; color: var(--text2); display: inline-flex; align-items: center; gap: 5px; transition: background .12s, color .12s; white-space: nowrap; }

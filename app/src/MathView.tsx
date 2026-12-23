@@ -124,7 +124,7 @@ export function Answer({ text, from, suggest, show, names, go, last, brief }: { 
     {preview && <SourcePreview {...preview} close={closePreview} />}
     <AnswerTables within={body} html={html} />
     {(!brief || lost.length > 0) && <div className="answer-foot">{nums.length > 0 && <p className="traced">
-      {lost.length === 0 ? <><Icon.check />{nums.length === 1 ? "The number appears" : `All ${nums.length} numbers appear`} in the results above.</>
+      {lost.length === 0 ? <><Icon.check />{nums.length === 1 ? "The number appears" : nums.length === 2 ? "Both numbers appear" : `All ${nums.length} numbers appear`} in the results above.</>
         : <><span>No step above printed <b>{lost.slice(0, 4).join(", ")}</b>{lost.length > 4 ? ` and ${lost.length - 4} more` : ""}.</span>
           <button onClick={() => suggest(`No step printed ${lost.join(", ")} from your answer. Work ${lost.length === 1 ? "it" : "them"} out in a step so I can see where ${lost.length === 1 ? "it comes" : "they come"} from, and correct the answer if needed.`)}>Ask to show the working</button></>}
     </p>}
