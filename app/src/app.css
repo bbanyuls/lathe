@@ -121,12 +121,11 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .speed > svg { display: none; }
 .speed code { font-size: var(--t-sm); color: var(--text); }
 .speed .btn { margin-top: 0; }
-.side-do { padding: 4px 10px 2px; }
 .side .kbds { margin-left: auto; opacity: 0; transition: opacity .12s; } .side .item:hover .kbds, .side .item:focus-visible .kbds { opacity: 1; }
 .side .kbds kbd { border: 0; background: none; min-width: 0; padding: 0 1px; }
-.side-foot { padding: 6px 10px 10px; }
-.side-set { display: flex; align-items: center; gap: 4px; } .side-set .item { flex: 1; }
-.kernels { display: flex; flex-wrap: wrap; margin-bottom: 2px; } .side .kernels .item { width: auto; flex: 0 1 auto; gap: 7px; font-size: var(--t-sm); color: var(--text3); } .kernels .job-i { flex-basis: 100%; }
+.side-foot { padding: 6px 8px 8px 12px; }
+.side-set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.kernels { display: flex; flex-wrap: wrap; } .side .kernels .well .meta { display: none; } .side .kernels .item { width: auto; flex: 0 1 auto; gap: 7px; font-size: var(--t-sm); color: var(--text3); } .kernels .job-i { flex-basis: 100%; }
 /* projects and their threads */
 .sec-b { display: inline-flex; gap: 2px; }
 .proj + .proj { margin-top: 2px; }
@@ -249,7 +248,6 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .btns { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
 .working { display: flex; align-items: center; gap: 10px; color: var(--text2); padding: 4px 2px; }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
-.shimmer { color: var(--text2); }
 @keyframes pulse { 50% { opacity: .3; } }
 .ghost-b { color: var(--text3); font-size: var(--t-sm); display: inline-flex; gap: 6px; align-items: center; }
 .ghost-b:hover { color: var(--text); }
@@ -282,11 +280,13 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 
 /* composer */
 .composer-wrap { flex: none; padding: 6px 28px 16px; }
-.composer { max-width: 764px; margin: 0 auto; border-radius: 16px; background: var(--raised); box-shadow: var(--lift); padding: 12px 10px 8px 14px; }
-.composer textarea { width: 100%; border: 0; background: none; resize: none; outline: none; line-height: 1.5; margin-bottom: 8px; display: block; field-sizing: content; max-height: 260px; }
+.composer { max-width: 764px; margin: 0 auto; border-radius: 18px; background: color-mix(in srgb, var(--raised2) 55%, var(--surface)); box-shadow: var(--lift); }
+.composer textarea { width: 100%; border: 0; background: none; resize: none; outline: none; line-height: 1.5; display: block; field-sizing: content; max-height: 260px; }
 .composer textarea::placeholder { color: var(--text3); }
 .composer.code-mode textarea { font: var(--t-sm)/1.6 var(--mono); min-height: calc(3lh + 4px); }
-.cbar { display: flex; align-items: center; gap: 8px; }
+/* What you write is on the raised part. How it is answered is in the band under it. */
+.c-in { display: flex; align-items: flex-end; gap: 8px; padding: 9px; border-radius: 18px; background: var(--raised); box-shadow: 0 1px 0 var(--line); } .c-in textarea { flex: 1; min-width: 0; } .c-in .compose-tools { margin-bottom: 1px; }
+.cbar { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; }
 .seg { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; padding: 2px; background: var(--code); font-size: var(--t-md); gap: 1px; }
 .seg button { padding: 3px 11px; border-radius: 6px; color: var(--text2); display: inline-flex; align-items: center; gap: 5px; transition: background .12s, color .12s; white-space: nowrap; }
 .seg button:hover { color: var(--text); }
@@ -696,7 +696,7 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .stale-l code { color: var(--text); }
 .stale-bar { position: sticky; bottom: 8px; display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 9px 10px 9px 14px; border-radius: 10px; font-size: var(--t-md); color: var(--text2); background: var(--raised); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line2)); box-shadow: 0 6px 20px color-mix(in srgb, #000 14%, transparent); }
 .stale-bar { flex-wrap: wrap; } .stale-bar > span:first-child { flex: 1 1 150px; } .stale-bar .grow { flex-grow: 0; }
-.scroll:has(.stale-bar) + .latest-wrap button { bottom: 68px; }
+.scroll:has(.stale-bar) + .latest-wrap button { margin-bottom: 66px; }
 .stale-bar b { color: var(--text); font-weight: 500; }
 .uniq { margin: 0; font-size: var(--t-sm); color: var(--text3); line-height: 1.5; }
 
@@ -904,11 +904,12 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 /* The panel and conversation share one set of surfaces and controls. */
 .origin { color: var(--text3); font-size: var(--t-sm); }
 .origin:hover { color: var(--accent); }
-.latest-wrap { position: relative; height: 0; flex: none; z-index: 1; }
-.latest-wrap button { display: flex; gap: 5px; align-items: center; position:absolute; left:50%; transform:translateX(-50%); bottom:12px; padding:6px 13px; border:1px solid var(--line2); border-radius:20px; font-size:var(--t-sm); background:var(--raised); color:var(--text); box-shadow:0 3px 14px #0002; }
+.latest-wrap { position: relative; height: 0; flex: none; z-index: 1; display: flex; justify-content: center; align-items: flex-end; gap: 8px; }
+.latest-wrap > * { flex: none; margin-bottom: 10px; }
+.latest-wrap button { display: flex; gap: 5px; align-items: center; padding:6px 13px; border:1px solid var(--line2); border-radius:20px; font-size:var(--t-sm); background:var(--raised); color:var(--text); box-shadow:0 3px 14px #0002; }
 .composer .seg { background: none; border: 0; padding: 0; }
 .composer .seg button.on { box-shadow: none; }
-.composer textarea { font-size: 1.06em; padding: 2px 0; margin-bottom: 14px; }
+.composer textarea { font-size: 1.06em; padding: 4px 0; }
 .composer-wrap { padding-top: 10px; }
 .compose-menu { top: auto; bottom: calc(100% + 10px); min-width: 196px; }
 .compose-tools { border-radius: 50%; color: var(--text2); }
@@ -1192,7 +1193,7 @@ svg.down { transform: rotate(180deg); }
 /* Sized and placed by the message box, which can be narrow beside an open panel. */
 .composer { container-type: inline-size; position: relative; }
 .menu-anchor:has(> .perm) { position: static; }
-.menu.perms { width: 330px; max-width: 100%; right: 0; bottom: calc(100% + 8px); }
+.menu.perms { width: 330px; max-width: 100%; left: 0; right: auto; bottom: calc(100% + 8px); }
 @container (max-width: 480px) { .perm > span { display: none; } }
 .perm-i { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border-radius: 7px; text-align: left; }
 .perm-i:hover, .perm-i:focus-visible { background: var(--raised2); }
@@ -1344,7 +1345,7 @@ svg.down { transform: rotate(180deg); }
 
 /* Pictures that go with a question. */
 .pics { display: flex; flex-wrap: wrap; gap: 8px; } .pics img { display: block; max-width: 260px; max-height: 180px; border: 1px solid var(--line2); border-radius: 12px; } .you-w > .pics { justify-content: flex-end; margin-bottom: 4px; }
-.composer .pics { padding: 2px 0 10px; } .composer .pics span { position: relative; } .composer .pics img { height: 58px; max-width: 120px; object-fit: cover; border-radius: 9px; } .composer .pics button { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--line2); border-radius: 50%; background: var(--pop); color: var(--text2); } .composer .pics button svg { width: 10px; height: 10px; } .composer .pics button:hover { color: var(--text); }
+.composer > .pics { padding: 12px 12px 8px; } .composer .pics span { position: relative; } .composer .pics img { height: 58px; max-width: 120px; object-fit: cover; border-radius: 9px; } .composer .pics button { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--line2); border-radius: 50%; background: var(--pop); color: var(--text2); } .composer .pics button svg { width: 10px; height: 10px; } .composer .pics button:hover { color: var(--text); }
 main.thread[hidden] { display: none; }
 
 /* The side panel: one heading for every screen, and tabs that slide instead of pushing the buttons out. */
@@ -1373,4 +1374,8 @@ main.thread[hidden] { display: none; }
 .glance button > span { flex: 1; min-width: 0; white-space: nowrap; } .glance button > b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; } .glance small { font-size: inherit; font-weight: 400; color: var(--text3); }
 .glance .left { width: 34px; height: 4px; border-radius: 2px; background: var(--raised2); overflow: hidden; } .glance .left i { display: block; height: 100%; border-radius: 2px; background: var(--text3); }
 .glance .low > b { color: var(--amber); } .glance .low .left i { background: var(--amber); }
-.carded > .scroll { padding-right: 260px; } .carded > .composer-wrap { padding-right: 288px; } .carded > .latest-wrap { margin-right: 232px; } .glance-b[aria-pressed="true"] { background: var(--raised2); color: var(--text); }
+.carded > .scroll { padding-right: 260px; } .carded > .composer-wrap { padding-right: 288px; } .carded > .latest-wrap { margin-right: 260px; } .glance-b[aria-pressed="true"] { background: var(--raised2); color: var(--text); }
+.side-top .icon-b.on { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
+/* What the AI is doing, floating over the end of the thread. */
+.at-work { gap: 9px; max-width: min(420px, 80%); padding: 6px 14px 6px 11px; border-radius: 20px; background: var(--raised); box-shadow: var(--lift); font-size: var(--t-md); color: var(--text); animation: fade .15s; } .at-work time { color: var(--text3); font-variant-numeric: tabular-nums; } .at-work .spin { flex: none; }
+.scroll:has(+ .latest-wrap .at-work) .col { padding-bottom: 64px; }

@@ -22,6 +22,8 @@ await ask(py("Make a table", "d = pd.DataFrame({'x': [1, 2, 3]})\nd"), { say: "T
 ok("nothing to list while only this thread is in use", await w.locator(".inbox").count() === 0);
 await fresh(); const slow = await here(); await L("renameThread", slow, "Slow one");
 await ask(py("Wait a little", "import time\ntime.sleep(4)\nprint(1)"), { say: "**All** done, it is 1." });
+await w.waitForFunction(() => /^Working\s*[2-9]s$/.test(document.querySelector<HTMLElement>(".at-work")?.innerText ?? ""), null, { timeout: 4000 }).catch(() => {});
+ok("while it works, a label over the message box counts the seconds", await w.locator(".at-work").evaluate((e: Element) => { const r = e.getBoundingClientRect(), c = document.querySelector(".composer")!.getBoundingClientRect(); return Math.abs(r.left + r.right - c.left - c.right) < 3 && r.bottom <= c.top && c.top - r.bottom < 40 && /Working\s*[2-9]s/.test((e as HTMLElement).innerText); }));
 await L("openThread", home); await group("Working").getByText("Wait a little").waitFor({ timeout: 4000 }).catch(() => {});
 ok("a thread at work elsewhere is listed with the step it is running", (await group("Working").innerText()).includes("Wait a little"));
 await group("Needs you").waitFor({ timeout: 20000 });

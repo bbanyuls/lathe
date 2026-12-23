@@ -112,7 +112,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
           <div className="ins" data-position={at}><button tabIndex={-1} onClick={() => lathe.addNote(at)}><Icon.plus />Note</button></div>
           {folded.length ? <Work steps={stepsIn(folded)} spot={spot?.step}>{folded.map((n) => <div key={keyOf(n)} data-at={n}>{item(s.items[n], n)}</div>)}</Work> : item(s.items[at], at)}
         </Fragment>)}
-        {working && !waiting && <Now s={s} quiet={lastStep?.status === "running" || order.some(fixing)} names={a.names} grew={() => { if (following.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight; }} />}
+        {working && !waiting && <Now s={s} names={a.names} grew={() => { if (following.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight; }} />}
         {s.paper.status !== "idle" && <button className="thread-paper" onClick={a.paper}>
           {s.paper.status === "building" ? <span className="spin" /> : <Icon.doc />}
           <span className="ell">{s.paper.status === "building" ? "Preparing your paper…" :
@@ -142,7 +142,10 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
 
       </div>
     </div>
-    {away && <div className="latest-wrap"><button onClick={latest}><Icon.down />Latest</button></div>}
+    <div className="latest-wrap">
+      {away && <button onClick={latest}><Icon.down />Latest</button>}
+      {working && !waiting && <Working s={s} />}
+    </div>
     </>
   );
 }
@@ -166,16 +169,27 @@ function You({ text, again, saved, pictures }: { pictures?: string[]; saved: boo
   </div>;
 }
 
-/** What the AI is doing now: its answer as it writes it, or a line that names the step it is preparing. */
-function Now({ s, quiet, names, grew }: { s: State; quiet: boolean; names: Names; grew: () => void }) {
+/** What the AI is writing right now. Once it's in the thread, the thread is longer than it was when this was written, and this copy is over. */
+function useLive(s: State) {
   const [live, setLive] = useState<Live | null>(null);
   useEffect(() => lathe.onLive(setLive), []);
+  return live && live.thread === s.workspace.active && live.at === s.items.length ? live : null;
+}
+
+/** Its answer, as it writes it. */
+function Now({ s, names, grew }: { s: State; names: Names; grew: () => void }) {
+  const live = useLive(s);
   useLayoutEffect(grew, [live?.text]);
-  // Once it's in the thread, the thread is longer than it was when this was written, and this copy is over.
-  const now = live && live.thread === s.workspace.active && live.at === s.items.length ? live : null;
-  if (now?.text) return <Writing text={now.text} names={names} />;
-  if (quiet) return null;
-  return <div className="working"><span className="pulse" /><span className="shimmer ell">{s.agent.loading ? "Bringing back the tables from last time" : now?.doing || "Thinking"}</span></div>;
+  return live?.text ? <Writing text={live.text} names={names} /> : null;
+}
+
+/** What the AI is doing and for how long, over the end of the thread: in view wherever you have scrolled to. */
+function Working({ s }: { s: State }) {
+  const live = useLive(s), [now, tick] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => tick(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const running = Object.values(s.steps).some((x) => x.status === "running"), secs = Math.max(0, Math.floor((now - (s.agent.since ?? now)) / 1000));
+  return <div className="working at-work"><span className="spin" /><span className="ell">{s.agent.loading ? "Bringing back the tables from last time" : running ? "Working" : live?.doing || (live?.text ? "Writing" : "Thinking")}</span>
+    <time>{secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m ${secs % 60}s`}</time></div>;
 }
 
 function Welcome({ s, a }: { s: State; a: ThreadActions }) {
@@ -492,7 +506,21 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
           </button>}
         <Picks options={options} at={at} choose={choose} above />
         {pictures.length > 0 && mode === "ai" && <div className="pics">{pictures.map((p, i) => <span key={p}><img src={fileUrl(p)} alt={`Picture ${i + 1} to send`} /><button aria-label={`Remove picture ${i + 1}`} onClick={() => setPictures((all) => all.filter((x) => x !== p))}><Icon.x /></button></span>)}</div>}
-        <textarea ref={inputRef} value={draft} placeholder={placeholder} spellCheck={mode === "ai"}
+        <input ref={file} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => { add([...e.target.files ?? []].filter(isPicture)); e.target.value = ""; }} />
+        <div className="c-in">
+          <Menu className="compose-menu" button={(open, shown) => (
+            <button className="icon-btn compose-tools" title="Add data or write code" aria-label="Message tools" aria-expanded={shown} onClick={open}><Icon.plus /></button>
+          )}>{close => <>
+            <button className="m-i" onClick={async () => { close(); await lathe.addFiles(); }}><Icon.upload />Add data files…</button>
+            {mode === "ai" && <button className="m-i" disabled={pictures.length >= MAX_PICTURES} onClick={() => { close(); file.current?.click(); }}><Icon.plot />Show it a picture…</button>}
+            <button className="m-i" onClick={() => { close(); openNotebook(); }}><Icon.doc />Open a notebook…</button>
+            <button className="m-i" onClick={() => { close(); void lathe.addNote(); }}><Icon.pencil />Write a note</button>
+            <div className="m-sep" />
+            <div className="m-h">Write code yourself</div>
+            {(["sql", "r", "python"] as const).map(lang =>
+              <button className="m-i" key={lang} onClick={() => { close(); setMode(lang); inputRef.current?.focus(); }}>{LANG[lang]}</button>)}
+          </>}</Menu>
+          <textarea ref={inputRef} value={draft} placeholder={placeholder} spellCheck={mode === "ai"}
           onChange={(e) => type(e.currentTarget)} onBlur={() => setMention(null)}
           onPaste={(e) => { const files = [...e.clipboardData.files].filter(isPicture); if (files.length && mode === "ai") { e.preventDefault(); add(files); } }}
           onKeyDown={(e) => {
@@ -509,24 +537,15 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
             if (e.key === "ArrowUp" && !draft && mode === "ai" && asked?.kind === "you") { e.preventDefault(); caret.current = asked.text.length; setDraft(asked.text); return; }
             if (!e.nativeEvent.isComposing && e.key === "Enter" && (mode === "ai" ? !e.shiftKey : modKey(e))) { e.preventDefault(); send(); }
           }} />
-        <input ref={file} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => { add([...e.target.files ?? []].filter(isPicture)); e.target.value = ""; }} />
+          {mode === "ai" && working && !draft.trim()
+            ? <button className="send stop" onClick={() => lathe.stop()} title="Stop  Esc"><Icon.stop /></button>
+            : <button className="send" onClick={send} disabled={!draft.trim()} title={mode === "ai" ? (working && !waiting ? "Send when it’s done  ↵" : "Send  ↵") : keys("Run  ⌘↵")}><Icon.send /></button>}
+        </div>
         <div className="cbar">
-          <Menu className="compose-menu" button={(open, shown) => (
-            <button className="icon-btn compose-tools" title="Add data or write code" aria-label="Message tools" aria-expanded={shown} onClick={open}><Icon.plus /></button>
-          )}>{close => <>
-            <button className="m-i" onClick={async () => { close(); await lathe.addFiles(); }}><Icon.upload />Add data files…</button>
-            {mode === "ai" && <button className="m-i" disabled={pictures.length >= MAX_PICTURES} onClick={() => { close(); file.current?.click(); }}><Icon.plot />Show it a picture…</button>}
-            <button className="m-i" onClick={() => { close(); openNotebook(); }}><Icon.doc />Open a notebook…</button>
-            <button className="m-i" onClick={() => { close(); void lathe.addNote(); }}><Icon.pencil />Write a note</button>
-            <div className="m-sep" />
-            <div className="m-h">Write code yourself</div>
-            {(["sql", "r", "python"] as const).map(lang =>
-              <button className="m-i" key={lang} onClick={() => { close(); setMode(lang); inputRef.current?.focus(); }}>{LANG[lang]}</button>)}
-          </>}</Menu>
           {mode !== "ai" &&
             <button className="mode-off" onClick={() => { setMode("ai"); inputRef.current?.focus(); }} title="Return to chat">{LANG[mode]} <Icon.x /></button>}
-          <span className="grow" />
           {mode === "ai" && <Permissions s={s} privacy={privacy} />}
+          <span className="grow" />
           {mode === "ai" && (
             <label className="model">
               <select value={s.settings.model} onChange={(e) => lathe.settings({ model: e.target.value })}>
@@ -535,9 +554,6 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
               <Icon.down />
             </label>
           )}
-          {mode === "ai" && working && !draft.trim()
-            ? <button className="send stop" onClick={() => lathe.stop()} title="Stop  Esc"><Icon.stop /></button>
-            : <button className="send" onClick={send} disabled={!draft.trim()} title={mode === "ai" ? (working && !waiting ? "Send when it’s done  ↵" : "Send  ↵") : keys("Run  ⌘↵")}><Icon.send /></button>}
         </div>
       </div>
     </div>

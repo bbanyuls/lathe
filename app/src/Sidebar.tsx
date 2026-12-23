@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { Connection, Figure, Outline, State } from "./types";
 import { Icon } from "./icons";
 import { UpdateRow } from "./Updates";
-import { Dot, Kbd, Menu, ago, bytes, fileUrl, home, keys, lathe, num, toast, useLocal } from "./ui";
+import { Dot, Menu, ago, bytes, fileUrl, home, keys, lathe, num, toast, useLocal } from "./ui";
 
 /** What a project has besides its threads, each a page of its own. */
 export type Page = "home" | "dashboard" | "article";
@@ -39,14 +39,12 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
     <aside className="side">
       <div className="side-top">
         <button className="lathe-brand" title={keys(a.page === "home" ? "Back to thread  ⌘⇧H" : "Project overview  ⌘⇧H")} aria-label={a.page === "home" ? "Lathe — back to thread" : "Lathe — project overview"} onClick={() => a.show(a.page === "home" ? null : "home")}>
-          <img alt="" src={new URL("./lathe.png", import.meta.url).href} />Lathe
+          <img alt="" src={new URL("./lathe.png", import.meta.url).href} />
         </button>
         <span className="grow" />
+        <button className="icon-b" title={keys("Search or run a command  ⌘K")} aria-label="Search or run a command" onClick={a.search}><Icon.search /></button>
+        <button className={`icon-b ${blank && !a.page ? "on" : ""}`} title={keys("New thread  ⌘N")} aria-label="New thread" onClick={() => { a.show(null); if (!blank) void lathe.newThread(); }}><Icon.compose /></button>
         <button className="icon-b" title={keys("Sidebar  ⌘B")} onClick={a.hide}><Icon.sidebar /></button>
-      </div>
-      <div className="side-do">
-        <button className={`item ${blank && !a.page ? "on" : ""}`} onClick={() => { a.show(null); if (!blank) void lathe.newThread(); }}><Icon.compose />New thread<Kbd k="⌘ N" /></button>
-        <button className="item" title="Search or run a command" aria-label="Search or run a command" onClick={a.search}><Icon.search />Search<Kbd k="⌘ K" /></button>
       </div>
       <div className="side-scroll">
         <Inbox s={s} a={a} />
@@ -62,10 +60,12 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
       </div>
       <UpdateRow s={s} />
       <div className="side-foot">
-        {!hidden.includes("Environment") && <Environment s={s} a={a} />}
         <div className="side-set">
-          <button className="item" title={keys("Settings  ⌘,")} onClick={() => a.settings()}><Icon.gear />Settings</button>
-          <button className="icon-b" title={keys("Switch light and dark  ⌘⇧L")} onClick={a.flipMode}>{document.documentElement.dataset.mode === "dark" ? <Icon.sun /> : <Icon.moon />}</button>
+          <button className="icon-b" title={keys("Settings  ⌘,")} aria-label="Settings" onClick={() => a.settings()}><Icon.gear /></button>
+          <button className="icon-b" title="Usage: what is left of your plan" aria-label="Usage" onClick={() => a.settings("usage")}><Icon.models /></button>
+          <button className="icon-b" title={keys("Switch light and dark  ⌘⇧L")} aria-label="Switch light and dark" onClick={a.flipMode}>{document.documentElement.dataset.mode === "dark" ? <Icon.sun /> : <Icon.moon />}</button>
+          <span className="grow" />
+          {!hidden.includes("Environment") && <Environment s={s} a={a} />}
         </div>
       </div>
     </aside>
@@ -155,7 +155,7 @@ function Environment({ s, a }: { s: State; a: SideActions }) {
       const k = s.kernels[l], c = ws.env.config;
       const where = l === "python" ? (c.python.mode === "uv" ? "uv" : "system") : c.r.mode === "project" ? "project library" : "shared";
       return (
-        <button className="item kernel" key={l} onClick={() => a.env(l)} title={`${l === "r" ? "R" : "Python"} ${k.version ?? ""}: its packages and where they come from`}>
+        <button className={`item kernel ${k.problem || k.status === "stopped" ? "" : "well"}`} key={l} onClick={() => a.env(l)} title={`${l === "r" ? "R" : "Python"} ${k.version ?? ""}: its packages and where they come from (${where})`}>
           <Dot status={k.problem ? "error" : k.status} />{l === "r" ? "R" : "Python"}
           <span className="meta">{k.problem ? k.missing?.length ? "needs packages" : "not found" : k.status === "idle" ? where : k.status}</span>
         </button>

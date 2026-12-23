@@ -231,7 +231,7 @@ export type State = {
   looks?: Look[];
   tables: Record<string, Table>;
   kernels: Record<"r" | "python", { status: string; version: string; packages: string[]; parquet?: boolean; missing?: string[]; problem?: string | null }>;
-  agent: { status: "idle" | "working"; account: string; error: string | null; turns: number; fixing?: string; loading?: boolean }; // fixing: the step you asked it to correct. loading: running the kept steps again first, after reopening
+  agent: { status: "idle" | "working"; account: string; error: string | null; turns: number; fixing?: string; loading?: boolean; since?: number }; // since: when it started. fixing: the step you asked it to correct. loading: running the kept steps again first, after reopening
   settings: Settings;
   check: { status: "idle" | "running" | "same" | "different" | "failed"; detail: string };
   paper: Paper;
