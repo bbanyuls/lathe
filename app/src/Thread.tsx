@@ -470,7 +470,6 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
     setDraft("");
   };
   const back = (q: Queued) => { void lathe.unqueue(q.id); if (q.pictures) setPictures((p) => [...q.pictures!, ...p]); const t = draft.trim() ? `${q.text}\n${draft}` : q.text; caret.current = t.length; setDraft(t); };
-  useEffect(() => { const el = inputRef.current; if (el) { el.style.height = "auto"; el.style.height = Math.min(260, el.scrollHeight) + "px"; } }, [draft, mode]);
   const placeholder = mode === "ai"
     ? working ? (waiting ? "Say what to do instead, or run the step above" : "Write what to do next. Esc stops the AI") : s.items.length ? "Ask a follow-up. @ points at a table, step or file" : "Ask about your data. @ points at a table or file"
     : `Write ${LANG[mode]} · ${keys("⌘↵")} runs it in this thread`;
@@ -492,7 +491,7 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
           </button>}
         <Picks options={options} at={at} choose={choose} above />
         {pictures.length > 0 && mode === "ai" && <div className="pics">{pictures.map((p, i) => <span key={p}><img src={fileUrl(p)} alt={`Picture ${i + 1} to send`} /><button aria-label={`Remove picture ${i + 1}`} onClick={() => setPictures((all) => all.filter((x) => x !== p))}><Icon.x /></button></span>)}</div>}
-        <textarea ref={inputRef} value={draft} placeholder={placeholder} spellCheck={mode === "ai"} rows={mode === "ai" ? 1 : 3}
+        <textarea ref={inputRef} value={draft} placeholder={placeholder} spellCheck={mode === "ai"}
           onChange={(e) => type(e.currentTarget)} onBlur={() => setMention(null)}
           onPaste={(e) => { const files = [...e.clipboardData.files].filter(isPicture); if (files.length && mode === "ai") { e.preventDefault(); add(files); } }}
           onKeyDown={(e) => {
