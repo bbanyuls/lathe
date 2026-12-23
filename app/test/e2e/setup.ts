@@ -22,7 +22,7 @@ ok("signed out: the first screen offers to sign in", /Sign in to Claude/.test(aw
 ok("nothing else is asked for when Python works", await w.locator(".setup-row").count() === 1);
 await w.click('[aria-label="Search or run a command"]');
 await w.fill(".palette input", "privacy rows"); await w.keyboard.press("Enter");
-await w.waitForSelector(".s-body:has-text('A sample of 20 rows')");
+await w.waitForSelector(".s-body:has-text('Summaries and sample rows')");
 const search = w.getByLabel("Search settings");
 await search.fill("tokens");
 ok("tokens finds usage", await w.locator(".s-nav button.on").innerText() === "Usage");
@@ -44,8 +44,8 @@ ok("nothing counted yet", /Nothing yet/.test(await w.locator(".s-body").innerTex
 await w.keyboard.press("Escape"); if (await w.locator(".modal").count()) await w.click(".modal-x");
 
 await w.fill(".composer textarea", Q); await w.press(".composer textarea", "Enter");
-await w.waitForSelector(".answer .used", { timeout: 60000 }); await shot("2-answer");
-ok("an answer says what it took", await w.locator(".answer .used").innerText() === "18.2k tokens" && /Read 2.1k new, 15.4k again/.test(await w.locator(".answer .used").getAttribute("title")));
+await w.waitForSelector(".answer-acts", { timeout: 60000 }); await shot("2-answer");
+ok("an answer doesn't count tokens at you", !/tokens/.test(await w.locator(".answer").innerText()));
 const log = readFileSync(U + "/usage.jsonl", "utf8").trim().split("\n");
 ok("the AI gets Lathe's tools and nothing from your Claude account", readFileSync(S + "/setup-told.txt", "utf8").includes("--strict-mcp-config"));
 ok("one line is kept for it, without the question", log.length === 1 && !log[0].includes("countries") && JSON.parse(log[0]).wrote === 700);

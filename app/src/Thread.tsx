@@ -68,7 +68,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   const brief = (n: number) => { const next = s.items.slice(n + 1).find((i) => i.kind !== "note" && i.kind !== "learned" && i.kind !== "wrote"); return next ? next.kind === "say" || (next.kind === "step" && s.steps[next.id].by === "ai") : working; };
   const item = (it: Item, n: number) => {
     if (it.kind === "you") return <You pictures={it.pictures} saved={s.workspace.templates.includes(it.text)} text={it.text} again={it.at !== undefined && !working ? (text) => void lathe.askAgain(n, text) : undefined} />;
-    if (it.kind === "say") return <Answer last={n === lastSay} brief={brief(n)} suggest={a.suggest} text={it.text} used={it.used} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
+    if (it.kind === "say") return <Answer last={n === lastSay} brief={brief(n)} suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
     if (it.kind === "note") return <Note id={it.id} text={it.text} from={whole} names={a.names} go={a.go} show={show} />;
     if (it.kind === "learned") {
       const f = s.workspace.facts.find((x) => x.id === it.id);
