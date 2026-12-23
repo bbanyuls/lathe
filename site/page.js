@@ -114,22 +114,51 @@ function show({ step, number }) {
   const hit = find ? text.search(new RegExp("(?<![\\d.])" + find.replace(".", "\\.") + "(?!\\d)")) : -1, mark = make("mark", { textContent: find ?? "" });
   const part = (from, to) => (hit < from || hit >= to ? [text.slice(from, to)] : [text.slice(from, hit), mark, text.slice(hit + find.length, to)]);
   // A long last line wraps, so nothing hides at its end.
-  printed.append(...(sentence ? [...part(0, sentence), make("span", { className: "sentence" }, ...part(sentence, text.length))] : part(0, text.length)));
+  // Keep the last column clear of the scroll edge, including in WebKit.
+  printed.append(make("span", { className: "rows" }, ...part(0, sentence || text.length)));
+  if (sentence) printed.append(make("span", { className: "sentence" }, ...part(sentence, text.length)));
   printed.style.setProperty("--chars", Math.max(...(sentence ? text.slice(0, sentence) : text).split("\n").map((l) => l.length)));
   list.children[step].append(printed);
-  if (find) printed.scrollLeft = Math.max(0, mark.offsetLeft + mark.offsetWidth + 3 - printed.clientWidth);
+  if (find) printed.scrollLeft = Math.max(0, mark.offsetLeft + mark.offsetWidth + 9 - printed.clientWidth);
 }
 function pin(state) {
   pinned = state;
   press($$(".answer button"), state.number);
   show(state);
 }
+// Where there is no room beside the answer, the steps come up from the bottom, and the number you tapped stays in view.
+const source = $(".source"), narrow = matchMedia("(max-width: 960px)");
+let trigger;
+function sheet(open, under) {
+  source.classList.toggle("open", open && narrow.matches);
+  if (!open || !narrow.matches) return;
+  trigger = under;
+  source.scrollTop += $("#printed").parentElement.getBoundingClientRect().top - $(".grip").getBoundingClientRect().bottom;
+  const mark = $("#printed mark"), below = mark ? mark.getBoundingClientRect().bottom + 16 - source.getBoundingClientRect().top - source.clientHeight : 0;
+  if (below > 0) source.scrollTop += below;
+  const hidden = under.getBoundingClientRect().bottom + 28 - (innerHeight - source.offsetHeight);
+  if (under.matches(":focus-visible")) $(".grip button").focus({ preventScroll: true });
+  if (hidden > 0) scrollBy({ top: hidden, behavior: still.matches ? "instant" : "smooth" });
+}
+document.addEventListener("click", (e) => { if (!e.target.closest(".source, .answer button, .ran")) sheet(false); });
+function closeSheet() {
+  sheet(false);
+  trigger?.focus({ preventScroll: true });
+}
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && source.classList.contains("open")) closeSheet(); });
+$(".grip button").onclick = closeSheet;
+narrow.addEventListener("change", () => sheet(false));
+new IntersectionObserver(([e]) => { if (!e.isIntersecting) sheet(false); }).observe($(".threads"));
+for (const b of $$(".ran")) b.onclick = () => { pin({ step: 0 }); sheet(true, b); };
 const from = (number) => ({ number, step: number.dataset.step.slice(1) - 1 });
 function setSteps(key) {
   thread = key;
   list.replaceChildren(...steps[key].map(([title, language], step) => {
     const b = make("button", {}, make("span", { textContent: step + 1 }), make("b", { textContent: title }), language);
-    b.onclick = () => pin({ step });
+    b.onclick = () => {
+      pin({ step });
+      if (narrow.matches) source.scrollTop += b.getBoundingClientRect().top - $(".grip").getBoundingClientRect().bottom;
+    };
     return make("li", {}, b);
   }));
 }
@@ -139,8 +168,7 @@ for (const b of $$(".answer button")) {
   b.onfocus = () => show(from(b));
   b.onclick = () => {
     pin(from(b));
-    // On a phone the steps are under the answer, and may be off the screen.
-    if (matchMedia("(max-width: 960px)").matches) $("#printed").parentElement.scrollIntoView({ block: "center", behavior: still.matches ? "instant" : "smooth" });
+    sheet(true, b);
   };
 }
 
@@ -212,6 +240,27 @@ function open(ask) {
 asks.forEach((b) => { b.onclick = () => open(b); });
 open(asks[0]);
 
+// Keep the chart counter in sync with both swipes and arrow presses.
+const gallery = $(".same"), charts = $$("figure", gallery);
+const [back, next] = $$(".gallery-controls button");
+function chartIndex() {
+  const stride = charts[1].offsetLeft - charts[0].offsetLeft;
+  return stride ? Math.round(gallery.scrollLeft / stride) : 0;
+}
+function updateCounter() {
+  const count = (chartIndex() + 1) + " of " + charts.length;
+  const label = $(".gallery-controls span");
+  if (label.textContent !== count) label.textContent = count;
+}
+function moveChart(delta) {
+  const index = (chartIndex() + delta + charts.length) % charts.length;
+  gallery.scrollTo({ left: charts[index].offsetLeft - charts[0].offsetLeft, behavior: still.matches ? "instant" : "smooth" });
+}
+back.onclick = () => moveChart(-1);
+next.onclick = () => moveChart(1);
+gallery.onscroll = updateCounter;
+new ResizeObserver(updateCounter).observe(gallery);
+
 // The dashboard. Every number is worked out from the survey beforehand, one set for each pair of filters.
 const regions = ["Andalusia", "Catalonia", "Galicia", "Madrid"], kinds = ["Employed", "Self-employed", "Retired", "Student"];
 const picked = [undefined, undefined], [byYear, byRegion, bySize] = $$(".card svg"), svgNS = "http://www.w3.org/2000/svg";
@@ -262,10 +311,23 @@ function filter() {
   step(began);
 }
 $$(".by").forEach((group, i) => {
-  for (const name of [undefined, ...(i ? regions : kinds)]) {
-    const b = make("button", { textContent: name ?? "All", onclick: () => { picked[i] = name; press($$("button", group), b); filter(); } });
-    b.setAttribute("aria-pressed", String(!name)); group.append(b);
+  const choices = [undefined, ...(i ? regions : kinds)];
+  const select = make("select", {});
+  select.setAttribute("aria-label", group.getAttribute("aria-label"));
+  function choose(index) {
+    picked[i] = choices[index];
+    select.selectedIndex = index;
+    const buttons = $$("button", group);
+    press(buttons, buttons[index]);
+    filter();
   }
+  choices.forEach((name, index) => {
+    const b = make("button", { textContent: name ?? "All", onclick: () => choose(index) });
+    b.setAttribute("aria-pressed", String(!name)); group.append(b);
+    select.add(new Option(name ?? "All"));
+  });
+  select.onchange = () => choose(select.selectedIndex);
+  group.append(select);
 });
 filter();
 new ResizeObserver(paint).observe($(".board"));
@@ -299,3 +361,16 @@ appearance.onclick = () => {
 systemDark.addEventListener("change", applyTheme);
 applyTheme();
 appearance.hidden = false;
+
+// On a phone the links fold into a menu, and the bar is part of the first screen until you scroll past it.
+const bar = $("header"), menu = $(".menu");
+const unfold = (on) => { bar.classList.toggle("unfolded", on); menu.setAttribute("aria-expanded", String(on)); };
+menu.onclick = () => {
+  unfold(!bar.classList.contains("unfolded"));
+  if (bar.classList.contains("unfolded") && menu.matches(":focus-visible")) $("nav a").focus();
+};
+bar.addEventListener("focusout", (e) => { if (e.relatedTarget && !bar.contains(e.relatedTarget)) unfold(false); });
+narrow.addEventListener("change", () => unfold(false));
+document.addEventListener("click", (e) => { if (!e.target.closest(".menu, .appearance")) unfold(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && bar.classList.contains("unfolded")) { unfold(false); menu.focus(); } });
+new IntersectionObserver(([e]) => bar.classList.toggle("over", e.isIntersecting || e.boundingClientRect.top > 0), { rootMargin: "-56px 0px 0px" }).observe($(".asks"));
