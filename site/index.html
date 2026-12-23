@@ -19,7 +19,9 @@ try {
 </script>
 <link rel="icon" href="lathe.png">
 <link rel="stylesheet" href="page.css">
+<link rel="preload" href="fonts/schibsted.woff2" as="font" type="font/woff2" crossorigin>
 <script defer src="growth.js"></script>
+<script defer src="survey.js"></script>
 <script defer src="page.js"></script>
 </head>
 <body>
@@ -27,7 +29,7 @@ try {
 <header>
   <div class="wrap">
     <a class="brand" href="#main"><img src="lathe.png" alt="" width="28" height="28">Lathe</a>
-    <nav aria-label="Main"><a href="#check">Check a number</a><a href="#graphs">Graphs</a><a href="#keep">Dashboards</a><a href="#example">Example</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a></nav>
+    <nav aria-label="Main"><a href="#graphs">Graphs</a><a href="#dashboard">Dashboards</a><a href="#write">Papers</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a></nav>
     <button class="appearance" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
     </button>
@@ -35,98 +37,134 @@ try {
 </header>
 
 <main id="main">
-<section class="hero wrap">
+<section class="stage">
+  <svg class="paths" preserveAspectRatio="none" aria-hidden="true"><path class="every"/><path class="one"/></svg>
   <h1>Ask your data a question. <br>Check the answer.</h1>
-  <div>
-    <p>Lathe is a desktop app for data analysis. You ask in plain words. It runs the SQL, R or Python on your computer and links the numbers it tells you to the step that produced them.</p>
-    <p class="actions"><a class="button" href="#check">Check a number</a><a class="button quiet" href="lathe-example.pdf">Read a sample paper</a></p>
+  <p class="lede">Lathe is a desktop app for data analysis. You ask in plain words. It runs the SQL, R or Python on your computer and links the numbers it tells you to the step that produced them.</p>
+  <div class="asks" role="group" aria-label="Pick a question">
+    <button aria-pressed="true" aria-controls="t1">Which countries grew fastest?</button>
+    <button aria-pressed="false" aria-controls="t2">Did poorer countries catch up?</button>
+    <button aria-pressed="false" aria-controls="t3">Is Madrid’s income gap real?</button>
+  </div>
+  <div class="app">
+    <div class="threads">
+      <article id="t1">
+        <p class="you">Which countries grew fastest from 1970 to 2003? Show me the top ten.</p>
+        <details><summary>4 steps in SQL and Python</summary><ol><li>Load the GDP file</li><li>Check coverage, gaps and duplicates</li><li>Growth 1970 to 2003 by country</li><li>Top ten growers, 1970 to 2003</li></ol></details>
+        <figure class="graph">
+          <figcaption><b>China, Equatorial Guinea and Maldives grew fastest, near 7% a year</b>Average annual GDP per person growth, 1970–2003</figcaption>
+          <ol class="bars">
+          <li data-country="China" style="--v:7.21"><span>China</span><i></i><b>7.2%</b></li>
+          <li data-country="Equatorial Guinea" style="--v:7.08"><span>Equatorial Guinea</span><i></i><b>7.1%</b></li>
+          <li data-country="Maldives" style="--v:6.59"><span>Maldives</span><i></i><b>6.6%</b></li>
+          <li data-country="Taiwan" style="--v:6.04"><span>Taiwan</span><i></i><b>6.0%</b></li>
+          <li data-country="Botswana" style="--v:5.98"><span>Botswana</span><i></i><b>6.0%</b></li>
+          <li data-country="Korea, Republic of" style="--v:5.94"><span>Korea, Republic of</span><i></i><b>5.9%</b></li>
+          <li data-country="Malta" style="--v:5.7"><span>Malta</span><i></i><b>5.7%</b></li>
+          <li data-country="Malaysia" style="--v:4.81"><span>Malaysia</span><i></i><b>4.8%</b></li>
+          <li data-country="Macao" style="--v:4.55"><span>Macao</span><i></i><b>4.6%</b></li>
+          <li data-country="Thailand" style="--v:4.42"><span>Thailand</span><i></i><b>4.4%</b></li>
+          </ol>
+        </figure>
+        <div class="answer">
+          <p>China grew fastest from 1970 to 2003, at <button data-step="a4" data-find="7.21">7.2%</button> a year in GDP per person (about <button data-step="a3" data-find="9.940364">9.9</button> times its 1970 level). Equatorial Guinea <span>(<button data-step="a4" data-find="7.08">7.1%</button>)</span> and the Maldives <span>(<button data-step="a4" data-find="6.59">6.6%</button>)</span> follow, then Taiwan, Botswana, South Korea, Malta, Malaysia, Macao and Thailand, at <button data-step="a4" data-find="4.42">4.4%</button> to <button data-step="a4" data-find="6.04">6.0%</button> a year. Growth was not simply a catch-up effect: across all <button data-step="a4" data-find="152">152</button> countries the correlation between starting GDP and growth is about zero <span>(<button data-step="a4" data-find="-0.02">−0.02</button>).</span> The ranking rests on two single years, 1970 and 2003, so a different pair of endpoints could reorder the list, and I haven’t tested that.</p>
+        </div>
+        <p class="checked">All 8 numbers appear in the results above.</p>
+      </article>
+      <article id="t2" class="away" inert>
+        <p class="you">Did poorer countries catch up? Use R.</p>
+        <details><summary>6 steps in R</summary><ol><li>Load and inspect the GDP file</li><li>Check duplicates and country coverage</li><li>Growth against starting income</li><li>Check convergence by sub-period</li><li>Test the later-period result for outliers</li><li>Growth 1986–2003 against 1986 income</li></ol></details>
+        <figure class="graph">
+          <figcaption><b>Poorer countries grew more slowly from 1986 to 2003</b>Average annual growth, 1986–2003</figcaption>
+          <div class="field">
+            <ul class="ticks" aria-hidden="true"><li style="top:10%">10%</li><li style="top:32.5%">5%</li><li style="top:55%">0%</li><li style="top:77.5%">−5%</li></ul>
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="band"/><path class="fit"/></svg>
+            <div class="points" aria-hidden="true"></div>
+            <input type="range" min="0" max="151" aria-label="Country, ordered by GDP per person in 1986">
+            <output></output>
+          </div>
+          <p class="scale"><span>Poorer</span><span>GDP per person in 1986, log scale</span><span>Richer</span></p>
+        </figure>
+        <div class="answer">
+          <p>No, not on average. Across all <button data-step="b4" data-find="152">152</button> countries, starting income in 1970 has essentially no relation to growth from 1970 to 2003 (slope <button data-step="b4" data-find="-0.00038">−0.0004</button> per log unit, 95% CI <button data-step="b4" data-find="-0.00334">−0.0033</button> to <span><button data-step="b4" data-find="0.00258">0.0026</button>).</span> Poorer countries did not catch up overall.</p>
+          <p>The pattern shifted after 1986. From 1986 to 2003, the poorer half grew about <button data-step="b5" data-find="0.80">0.8%</button> a year against <button data-step="b5" data-find="1.74">1.7%</button> for the richer half, and the slope is positive <span>(<button data-step="b4" data-find="0.00383">0.0038</button></span> per log unit, 95% CI <button data-step="b4" data-find="0.00036">0.0004</button> to <span><button data-step="b4" data-find="0.00730">0.0073</button>).</span></p>
+        </div>
+        <p class="checked">Every number appears in the results above.</p>
+      </article>
+      <article id="t3" class="away" inert>
+        <p class="you">Is the income gap between Madrid and Andalusia real? Use R.</p>
+        <details><summary>4 steps in SQL and R</summary><ol><li>Load household file</li><li>Check duplicates and raw gap</li><li>Adjust gap for composition</li><li>Gap by year</li></ol></details>
+        <figure class="graph">
+          <figcaption><b>Households in Madrid earn more in every year</b>Madrid minus Andalusia, average income in euros, with 95% intervals</figcaption>
+          <ol class="gaps">
+          <li style="--v:6944;--lo:5568;--hi:8319"><i></i><b>6,944</b><span>2015</span></li>
+          <li style="--v:6555;--lo:5170;--hi:7940"><i></i><b>6,555</b><span>2016</span></li>
+          <li style="--v:7344;--lo:5870;--hi:8818"><i></i><b>7,344</b><span>2017</span></li>
+          <li style="--v:6737;--lo:5316;--hi:8157"><i></i><b>6,737</b><span>2018</span></li>
+          <li style="--v:7616;--lo:6291;--hi:8941"><i></i><b>7,616</b><span>2019</span></li>
+          <li style="--v:7354;--lo:6059;--hi:8650"><i></i><b>7,354</b><span>2020</span></li>
+          <li style="--v:6798;--lo:5489;--hi:8107"><i></i><b>6,798</b><span>2021</span></li>
+          <li style="--v:7724;--lo:6296;--hi:9151"><i></i><b>7,724</b><span>2022</span></li>
+          <li style="--v:7201;--lo:5792;--hi:8610"><i></i><b>7,201</b><span>2023</span></li>
+          <li style="--v:8681;--lo:7415;--hi:9947"><i></i><b>8,681</b><span>2024</span></li>
+          </ol>
+        </figure>
+        <div class="answer">
+          <p>Yes, in this file the gap is large and stable. Madrid’s mean household income is about <button data-step="c2" data-find="28094.878">€28,100</button> against <button data-step="c2" data-find="20722.425">€20,700</button> in Andalusia, a difference of <button data-step="c3" data-find="7372">€7,370</button> (95% CI <button data-step="c3" data-find="6930">€6,930</button> to <span><button data-step="c3" data-find="7815">€7,815</button>).</span> Adjusting for work status, age, household size and survey year leaves it at <button data-step="c3" data-find="7514">€7,510</button> (CI <button data-step="c3" data-find="7153">€7,150</button> to <span><button data-step="c3" data-find="7876">€7,880</button>),</span> and Madrid is higher in all ten survey years, by <button data-step="c4" data-find="6555">€6,600</button> to <span><button data-step="c4" data-find="8681">€8,700</button>.</span></p>
+        </div>
+        <p class="checked">Every number appears in the results above.</p>
+      </article>
+    </div>
+    <aside class="source"><p class="hint">Pick a number in the answer to see what the code printed.</p><p id="where" aria-live="polite"></p><pre id="printed" tabindex="0"></pre><p class="small">A match means the value was printed. The sentence around it can still be wrong, so read the step before you rely on it.</p></aside>
   </div>
 </section>
+<p class="wrap small note">Three real answers, two of them shortened. The charts are redrawn so you can use them here. The lines behind are the 152 countries in the file, each from its income in 1970; point at a country to light up its path.</p>
 
-<figure class="wide">
-  <a class="window" href="answer.webp"><picture>
-    <source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="answer-small-dark.webp" width="1120" height="2480">
-    <source data-dark media="(prefers-color-scheme: dark)" srcset="answer-dark.webp" width="2880" height="2160">
-    <source media="(max-width: 640px)" srcset="answer-small.webp" width="1120" height="2480">
-    <img src="answer.webp" width="2880" height="2160" fetchpriority="high" alt="A thread in Lathe. Someone asks which countries grew fastest from 1970 to 2003. Lathe replies with a bar chart of the top ten, led by China at 7.2% a year, and a short written answer with its numbers underlined.">
-  </picture></a>
-  <figcaption>A real thread about GDP per person in 152 countries. Lathe is coming to macOS and Windows, and works with your own Claude plan.</figcaption>
-</figure>
+<section class="wrap lost">
+  <h2>If no step printed it, Lathe says so</h2>
+  <blockquote>
+    <p>China was the steadiest: it had growth in 97% of years (positive in <mark>33</mark> of 34 year-on-year changes).</p>
+    <p class="said">No step above printed <b>33</b>.</p>
+  </blockquote>
+  <p class="small">From another thread about the same file. The right count is 32 of 33.</p>
+</section>
 
-<section class="wrap" id="check">
-  <div class="head">
-    <h2>Click a number to see where it came from</h2>
-    <p>Lathe looks for each number in what the code printed. Try it on the answer above.</p>
-  </div>
-  <div class="demo">
-    <blockquote>
-      <p>China grew fastest from 1970 to 2003, at <button data-find="7.21">7.2%</button> a year in GDP per person (about <button data-find="9.940364" data-step="3">9.9</button> times its 1970 level). Equatorial Guinea <span>(<button data-find="7.08">7.1%</button>)</span> and the Maldives <span>(<button data-find="6.59">6.6%</button>)</span> follow, then Taiwan, Botswana, South Korea, Malta, Malaysia, Macao and Thailand, at <button data-find="4.42">4.4%</button> to <button data-find="6.04">6.0%</button> a year. Growth was not simply a catch-up effect: across all <button data-find="152">152</button> countries the correlation between starting GDP and growth is about zero <span>(<button data-find="-0.02">−0.02</button>).</span> The ranking rests on two single years, 1970 and 2003, so a different pair of endpoints could reorder the list, and I haven’t tested that.</p>
-    </blockquote>
-    <div class="source" aria-live="polite" aria-atomic="true"><p id="where"></p><pre id="printed" tabindex="0"></pre></div>
-  </div>
-  <div class="caught">
-    <div>
-      <h3>It marks the ones it can’t find</h3>
-      <p>In another thread about the same data, the AI got a number wrong. No step had printed 33, so Lathe marked it. The right count is 32 of 33.</p>
-    </div>
-    <blockquote>
-      <p>China was the steadiest: it had growth in 97% of years (positive in <mark>33</mark> of 34 year-on-year changes).</p>
-      <p class="said">No step above printed <b>33</b>. <span>Ask to show the working</span></p>
-    </blockquote>
-  </div>
-  <p class="small">A match means the value was printed. It doesn’t prove that the sentence around it is right.</p>
+<section class="wrap" id="app">
+  <div class="mid"><h2>One window for the whole project</h2><p>Threads, tables, plots, notes and data are in the sidebar, next to the conversation they came from.</p></div>
+  <a class="window" href="answer.webp"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="answer-small-dark.webp" width="1120" height="2480"><source data-dark media="(prefers-color-scheme: dark)" srcset="answer-dark.webp"><source media="(max-width: 640px)" srcset="answer-small.webp" width="1120" height="2480"><img src="answer.webp" width="2880" height="2160" loading="lazy" alt="Lathe with a project open. The sidebar lists its threads, tables, plots and data. In the middle, a question about growth, a bar chart of the top ten countries and a short answer."></picture></a>
 </section>
 
 <section class="wrap" id="graphs">
-  <div class="head">
-    <h2>Graphs you can show as they are</h2>
-    <p>The finding on top, names beside the lines, and colour only where it matters. The code stays plain matplotlib or ggplot2.</p>
-  </div>
+  <div class="side"><h2>Graphs you can show as they are</h2><p>The finding on top, names beside the lines, and colour only where it matters. The code stays plain matplotlib or ggplot2.</p></div>
   <div class="same">
-    <figure>
-      <figcaption>Plain matplotlib</figcaption>
-      <img src="graph-plain.webp" width="1240" height="930" loading="lazy" alt="A default matplotlib line chart in a black box, with five countries in a legend and four of them in the same grey">
-    </figure>
-    <figure>
-      <figcaption>The same code in Lathe</figcaption>
-      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lathe-dark.webp"><img src="graph-lathe.webp" width="1240" height="756" loading="lazy" alt="The same chart drawn by Lathe. China is in colour and ends near ten times its 1970 income; Botswana, Indonesia, India and the United States are grey, each named at the end of its line"></picture>
-    </figure>
+    <figure><figcaption>Plain matplotlib</figcaption><img src="graph-plain.webp" width="1240" height="930" loading="lazy" alt="A default matplotlib line chart in a black box, with five countries in a legend and four of them in the same grey"></figure>
+    <figure><figcaption>The same code in Lathe</figcaption><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lathe-dark.webp"><img src="graph-lathe.webp" width="1240" height="756" loading="lazy" alt="The same chart drawn by Lathe. China is in colour and ends near ten times its 1970 income; Botswana, Indonesia, India and the United States are grey, each named at the end of its line"></picture></figure>
+    <figure><figcaption>ggplot2, lines</figcaption><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lines-dark.webp"><img src="graph-lines.webp" width="1240" height="812" loading="lazy" alt="Four lines in ggplot2, median household income by region from 2015 to 2024, with Madrid on top every year"></picture></figure>
+    <figure><figcaption>ggplot2, tiles</figcaption><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-tiles-dark.webp"><img src="graph-tiles.webp" width="1240" height="812" loading="lazy" alt="A ggplot2 heat map of median income by region and work, where students earn least in every region"></picture></figure>
   </div>
-  <div class="more">
-    <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lines-dark.webp"><img src="graph-lines.webp" width="1240" height="812" loading="lazy" alt="Four lines in ggplot2, median household income by region from 2015 to 2024, with Madrid on top every year"></picture>
-    <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-tiles-dark.webp"><img src="graph-tiles.webp" width="1240" height="812" loading="lazy" alt="A ggplot2 heat map of median income by region and work, where students earn least in every region"></picture>
-  </div>
-  <p class="small">Both are ggplot2, from a made-up survey of 4,000 households.</p>
 </section>
 
-<section id="keep">
-  <div class="wrap head">
-    <h2>One filter changes every chart</h2>
-    <p>Pin the charts you want to keep, or ask for a dashboard. They read every row of your data, and each one opens with what it found.</p>
+<section class="wrap" id="dashboard">
+  <div class="mid"><h2>One filter changes every chart</h2><p>Pin a chart from any answer, or ask for a dashboard. Try the filters.</p></div>
+  <div class="board">
+    <div class="by" role="group" aria-label="Work"><span aria-hidden="true">Work</span></div>
+    <div class="by" role="group" aria-label="Region"><span aria-hidden="true">Region</span></div>
+    <figure class="card"><figcaption>Average income by year<b></b></figcaption><svg role="img" aria-label="Average income by year"></svg></figure>
+    <figure class="card"><figcaption>Typical income by region<b></b></figcaption><svg role="img" aria-label="Median income by region"></svg></figure>
+    <figure class="card"><figcaption>Average income by household size<b></b></figcaption><svg role="img" aria-label="Average income by household size"></svg></figure>
+    <p class="small" role="status"></p>
   </div>
-  <figure class="wide">
-    <a class="window" href="dashboard.webp"><picture>
-    <source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="dashboard-small-dark.webp" width="1120" height="1800">
-    <source data-dark media="(prefers-color-scheme: dark)" srcset="dashboard-dark.webp" width="2880" height="2000">
-    <source media="(max-width: 640px)" srcset="dashboard-small.webp" width="1120" height="1800">
-    <img src="dashboard.webp" width="2880" height="2000" loading="lazy" alt="A dashboard in Lathe with filters for region and work above three charts: income by year, typical income by region and income by household size, all for people in work.">
-  </picture></a>
-    <figcaption>Made-up survey of 4,000 households.</figcaption>
-  </figure>
 </section>
 
-<section class="wrap pair">
+<section class="wrap pair" id="write">
   <div>
     <h2>Write next to the analysis</h2>
     <p>Put a figure or a table in the text. When its step runs again, the article follows.</p>
-    <a class="window" href="article.webp"><picture>
-      <source data-dark media="(prefers-color-scheme: dark)" srcset="article-small-dark.webp">
-      <img src="article-small.webp" width="1120" height="1280" loading="lazy" alt="An article in Lathe titled Which countries grew fastest, with the bar chart placed in the text">
-    </picture></a>
+    <a class="window" href="article.webp"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="article-small-dark.webp"><img src="article-small.webp" width="1120" height="1280" loading="lazy" alt="An article in Lathe titled Which countries grew fastest, with the bar chart placed in the text"></picture></a>
   </div>
   <div>
     <h2>Hand it in as a paper</h2>
-    <p>The steps you keep become a PDF, a web page or LaTeX with its figures. <a href="lathe-example.zip" download>Download the LaTeX</a> of this one.</p>
+    <p>The steps you keep become a PDF, a web page or LaTeX. <a href="lathe-example.pdf">Read this one</a> or <a href="lathe-example.zip" download>download its LaTeX</a>.</p>
     <a class="papers" href="lathe-example.pdf" aria-label="Read the sample paper, PDF">
       <img src="paper.webp" width="800" height="1036" loading="lazy" alt="">
       <img src="paper2.webp" width="800" height="1036" loading="lazy" alt="">
@@ -137,43 +175,18 @@ try {
 <section class="wrap allow" id="allow">
   <div>
     <h2>You decide what runs</h2>
-    <p>Read a step before it runs, change it, or skip it. When you trust it with more, say so under the message box.</p>
-    <dl>
-      <div><dt>Talk only</dt><dd>Answers in words. No code runs.</dd></div>
-      <div><dt>Ask every time</dt><dd>You approve each step. This is the default.</dd></div>
-      <div><dt>Ask when it matters</dt><dd>Analysis runs. Writing files and going online wait for you.</dd></div>
-      <div><dt>Full access</dt><dd>Runs everything without asking.</dd></div>
+    <p>Read a step before it runs, change it, or skip it. Pick how much you want to be asked.</p>
+    <div class="modes" role="group" aria-label="How much Lathe asks">
+      <button aria-pressed="false">Talk only</button><button aria-pressed="true">Ask every time</button><button aria-pressed="false">Ask when it matters</button><button aria-pressed="false">Full access</button>
+    </div>
+    <dl aria-live="polite">
+      <div><dt>Answer in words</dt><dd></dd></div>
+      <div><dt>Run an analysis</dt><dd></dd></div>
+      <div><dt>Write a file</dt><dd></dd></div>
+      <div><dt>Go online</dt><dd></dd></div>
     </dl>
   </div>
-  <a class="window" href="approve.webp"><picture>
-    <source data-dark media="(prefers-color-scheme: dark)" srcset="approve-dark.webp">
-    <img src="approve.webp" width="1400" height="1040" loading="lazy" alt="Lathe shows the R code for a t test and waits, with buttons to run, edit, change or skip it">
-  </picture></a>
-</section>
-
-<section class="wrap" id="example">
-  <div class="head">
-    <h2>Did poorer countries catch up?</h2>
-    <p>Another question for the same file. Each dot is a country, placed by its income in 1970 and how fast it grew after. Pick one to see its path.</p>
-  </div>
-  <div class="plot" hidden>
-    <div class="scatter">
-      <p class="finding"><b>Where a country started says little about how fast it grew</b>Growth in GDP per person a year, 1970 to 2003</p>
-      <div class="field">
-        <ul class="ticks" aria-hidden="true"><li>8%</li><li>6%</li><li>4%</li><li>2%</li><li>0%</li><li>−2%</li><li>−4%</li><li>−6%</li></ul>
-        <div class="points" aria-hidden="true"></div>
-        <input type="range" min="0" max="151" aria-label="Country, ordered by GDP per person in 1970" aria-describedby="hint">
-        <output></output>
-      </div>
-      <div class="scale"><span>Poorer</span><span id="hint">GDP per person in 1970, log scale</span><span>Richer</span></div>
-    </div>
-    <div class="history">
-      <select aria-label="Country"></select>
-      <p class="rate"><strong></strong> a year</p>
-      <svg viewBox="0 0 300 92" role="img" aria-label="GDP per person, 1970 to 2003" preserveAspectRatio="none"><path class="area"/><path class="trend"/></svg>
-      <dl><div><dt>1970</dt><dd></dd></div><div><dt>2003</dt><dd></dd></div></dl>
-    </div>
-  </div>
+  <a class="window" href="approve.webp"><picture><source data-dark media="(prefers-color-scheme: dark)" srcset="approve-dark.webp"><img src="approve.webp" width="1400" height="1040" loading="lazy" alt="Lathe shows the R code for a t test and waits, with buttons to run, edit, change or skip it"></picture></a>
 </section>
 
 <section class="wrap works">
@@ -188,16 +201,16 @@ try {
   </dl>
 </section>
 
-<section class="wrap" id="privacy">
-  <div class="head">
+<section class="dark" id="privacy">
+  <div class="wrap">
     <h2>What leaves your computer</h2>
     <p>The code runs on your machine. To answer you, the AI has to see part of the work.</p>
-  </div>
-  <div class="sides">
+    <div class="sides">
     <div><h3>Sent to the AI</h3><ul><li>Your questions, notes and any picture you add</li><li>Names of tables and columns</li><li>What the steps print, and their first plot</li><li>20 sample rows of a table it looks at, unless you turn that off</li></ul></div>
     <div><h3>Stays with you</h3><ul><li>Your data files, apart from what a step prints</li><li>Your databases. Lathe can’t write to them</li><li>Database passwords, encrypted by your system</li><li>Threads, figures and papers, in the project folder</li></ul></div>
+    </div>
+    <p class="small">Lathe reads the code to find risky steps. It has no sandbox, so code that hides what it does can get past this check.</p>
   </div>
-  <p class="small">Lathe reads the code to find risky steps. It has no sandbox, so code that hides what it does can get past this check.</p>
 </section>
 
 <section class="wrap faq" id="questions">
@@ -210,6 +223,7 @@ try {
   <details><summary>Where does the example data come from?</summary><p>Penn World Table 6.2, with 152 countries from 1970 to 2003. Growth is the constant yearly rate that takes a country from its first value to its last. The household survey is made up.</p></details>
   </div>
 </section>
+<section class="wrap soon"><img src="lathe.png" alt="" width="72" height="72"><h2>Coming to macOS and Windows</h2><p>Works with your own Claude plan. <a href="#main">Try the three questions again</a></p></section>
 </main>
 <footer class="wrap"><p>Lathe is made by Bernard Banyuls.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006.</p></footer>
 </body>
