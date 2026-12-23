@@ -177,7 +177,7 @@ function setSteps(key) {
   }));
 }
 for (const b of $$(".answer button")) {
-  b.onpointerenter = (e) => { if (e.pointerType === "mouse") show(from(b)); };
+  b.onpointerenter = (e) => { if (hovers(e)) show(from(b)); };
   b.onpointerleave = b.onblur = () => show(pinned);
   b.onfocus = () => show(from(b));
   b.onclick = () => {
@@ -235,6 +235,11 @@ tour.forEach((button, i) => {
   };
 });
 
+// Browsers follow a tap with a made-up mouse move at the same spot. Only a real mouse hovers.
+let touched = -Infinity;
+for (const type of ["pointerdown", "pointerup", "pointercancel"]) addEventListener(type, (e) => { if (e.pointerType === "touch") touched = e.timeStamp; }, true);
+const hovers = (e) => e.pointerType !== "touch" && !e.buttons && e.timeStamp - touched > 500;
+
 // A native range handles taps, dragging and arrow keys. Hover previews the year under the pointer.
 function trackYears(input, draw, discrete = false) {
   function update() {
@@ -243,7 +248,7 @@ function trackYears(input, draw, discrete = false) {
   }
   input.oninput = update;
   input.onpointermove = (e) => {
-    if (e.pointerType === "mouse" && !e.buttons) {
+    if (hovers(e)) {
       const span = input.max - input.min, x = e.offsetX / input.clientWidth;
       input.value = Number(input.min) + (discrete ? Math.floor((span + 1) * x) : Math.round(span * x));
       update();
@@ -287,6 +292,9 @@ trackYears($(".history input"), (i) => {
   return amount;
 }, true);
 
+// On a phone, the number in the first answer opens the view that checks it.
+$(".said button").onclick = () => { selectPanel(tour, tour[1]); tour[1].focus({ preventScroll: true }); };
+
 const views = $$(".views button");
 for (const view of views) view.onclick = () => selectPanel(views, view);
 
@@ -317,7 +325,7 @@ function setupScatter(field) {
     const far = ({ x, y }) => (left(x) / 100 * box.width - px) ** 2 + (top(y) / 100 * box.height - py) ** 2;
     return rows.reduce((best, row, i) => (far(row) < far(rows[best]) ? i : best), 0);
   };
-  field.onpointermove = (e) => { if (e.pointerType !== "touch") select(nearest(e)); };
+  field.onpointermove = (e) => { if (hovers(e)) select(nearest(e)); };
   field.onpointerleave = () => select(chosen);
   field.onclick = (e) => { slider.focus({ preventScroll: true }); choose(nearest(e)); };
   slider.oninput = () => choose(slider.valueAsNumber);
@@ -342,12 +350,12 @@ open(asks[0]);
 
 // Return to the GDP example even if the visitor has explored another question.
 for (const link of $$('.screens a[href="#examples"]')) link.onclick = () => {
-  open(asks[0]);
+  open(asks[2]);
   selectPanel(views, link.closest("#analysis") ? views[1] : views[0]);
 };
 
 // Keep the chart counter in sync with both swipes and arrow presses.
-const gallery = $(".same"), charts = $$("figure", gallery);
+const gallery = $(".kinds"), charts = $$("figure", gallery);
 const [back, next] = $$(".gallery-controls button");
 function chartIndex() {
   const stride = charts[1].offsetLeft - charts[0].offsetLeft;
@@ -468,8 +476,18 @@ new ResizeObserver(paint).observe($(".board"));
 // What each level of trust lets through without a question.
 const levels = { "Talk only": "ynnn", "Ask every time": "yaaa", "Ask when it matters": "yyaa", "Full access": "yyyy" }, says = { y: "Goes ahead", a: "Asks you first", n: "Doesn’t" };
 const modes = $$(".modes button"), results = $$(".allow dd");
+const [run, skip] = $$(".decide button"), again = $(".again");
+function stage(state, asked) {
+  for (const part of $$("[data-in]")) part.hidden = !part.dataset.in.split(" ").includes(state);
+  again.hidden = !asked;
+}
+// The button that was pressed goes away, so the keyboard continues from the one that replaces it.
+run.onclick = () => { stage("ran", true); again.focus({ preventScroll: true }); };
+skip.onclick = () => { stage("skip", true); again.focus({ preventScroll: true }); };
+again.onclick = () => { stage("ask"); run.focus({ preventScroll: true }); };
 function trust(mode) {
   press(modes, mode);
+  stage({ y: "ran", a: "ask", n: "talk" }[levels[mode.textContent][1]]);
   results.forEach((dd, i) => { const k = levels[mode.textContent][i]; dd.className = k; dd.textContent = says[k]; });
 }
 modes.forEach((b) => { b.onclick = () => trust(b); });
