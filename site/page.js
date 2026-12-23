@@ -1,6 +1,15 @@
 // What the steps behind the three answers printed, cut to the lines the numbers come from.
 const steps = {
-  a3: ["Growth 1970 to 2003 by country", "Step 3, SQL output", `                country           g0           g1     ratio  cagr_pct
+  a: [
+    ["Load the GDP file", "SQL", `       country  year        gdp
+0  Afghanistan  1970  1731.1103
+1  Afghanistan  1971  1748.3821
+2  Afghanistan  1972  2119.6253
+3  Afghanistan  1973  2119.4362
+4  Afghanistan  1974  2148.0198`],
+    ["Check coverage, gaps and duplicates", "SQL", `   rows_total  countries    y0    y1  non_missing_gdp  ...
+0        5168        152  1970  2003             5168  ...`],
+    ["Growth 1970 to 2003 by country", "SQL", `                country           g0           g1     ratio  cagr_pct
 0                 China    500.02714   4970.45200  9.940364  7.207289
 1     Equatorial Guinea   1212.51400  11600.34600  9.567185  7.083050
 2              Maldives    626.64875   5153.89850  8.224541  6.593484
@@ -8,7 +17,7 @@ const steps = {
 4              Botswana   1184.10900   8053.53840  6.801349  5.981522
 5    Korea, Republic of   2621.30980  17595.13700  6.712345  5.939226
 ..                  ...          ...          ...       ...       ...`],
-  a4: ["Top ten growers, 1970 to 2003", "Step 4, Python output", `           country      g0       g1  cagr_pct
+    ["Top ten growers, 1970 to 2003", "Python", `           country      g0       g1  cagr_pct
           Thailand 1748.07  7275.02      4.42
              Macao 7004.75 30419.53      4.55
           Malaysia 2571.76 12130.75      4.81
@@ -20,26 +29,58 @@ Korea, Republic of 2621.31 17595.14      5.94
  Equatorial Guinea 1212.51 11600.35      7.08
              China  500.03  4970.45      7.21
 Correlation of log 1970 GDP with growth rate, all 152 countries: -0.02`],
-  b4: ["Check convergence by sub-period", "Step 4, R output", `       period   n    slope   ci_low ci_high
+  ],
+  b: [
+    ["Load and inspect the GDP file", "R", `...
+rows: 5168
+country missing: 0
+year missing: 0
+gdp missing: 0`],
+    ["Check duplicates and country coverage", "R", `dup country-year: 0
+
+ 34
+152
+[1] 1970 2003
+...`],
+    ["Growth against starting income", "R", `...
+countries: 152
+corr(growth, log start): -0.021
+                Estimate  Std. Error    t value  Pr(>|t|)
+(Intercept)  0.018171769 0.012232834  1.4854914 0.1395124
+loggdp0     -0.000381625 0.001499518 -0.2544985 0.7994590
+slope 95% CI: -0.0033 0.0026
+...`],
+    ["Check convergence by sub-period", "R", `       period   n    slope   ci_low ci_high
 l0  1970-1986 152 -0.00235 -0.00602 0.00132
 l01 1986-2003 152  0.00383  0.00036 0.00730
 l02 1970-2003 152 -0.00038 -0.00334 0.00258`],
-  b5: ["Test the later-period result for outliers", "Step 5, R output", `Spearman rho 1986-2003: 0.234
+    ["Test the later-period result for outliers", "R", `Spearman rho 1986-2003: 0.234
 Trimmed (5-95% growth) slope: 0.00257  CI: 0.00031 0.00483  n= 136
                   grp    g
 1 Poorer half in 1986 0.80
 2 Richer half in 1986 1.74
 ...`],
-  c2: ["Check duplicates and raw gap", "Step 2, R output", `...
+    ["Growth 1986–2003 against 1986 income", "R", `...
+  10%   50%   90%
+-1.20  1.42  3.93`],
+  ],
+  c: [
+    ["Load household file", "SQL", `      year     region           work  age  household_size  income
+0     2015  Andalusia        Retired   38               1    <NA>
+1     2016     Madrid        Retired   51               3   27892
+2     2017  Catalonia       Employed   62               1   22484
+3     2018    Galicia        Student   42               1   16026
+...    ...        ...            ...  ...             ...     ...`],
+    ["Check duplicates and raw gap", "R", `...
      region  income.n income.mean income.median income.sd
 1 Andalusia   979.000   20722.425     20831.000  4857.036
 2    Madrid   964.000   28094.878     27899.500  5082.436
 ...`],
-  c3: ["Adjust gap for composition", "Step 3, R output", `...
+    ["Adjust gap for composition", "R", `...
 Madrid vs Andalusia: 7372 EUR, 95% CI [6930, 7815]
 Madrid vs Andalusia: 7514 EUR, 95% CI [7153, 7876]
 ...`],
-  c4: ["Gap by year", "Step 4, R output", `     year n_and n_mad  gap   lo   hi
+    ["Gap by year", "R", `     year n_and n_mad  gap   lo   hi
 2015 2015   100    94 6944 5568 8319
 2016 2016   101    88 6555 5170 7940
 2017 2017    98    86 7344 5870 8818
@@ -51,6 +92,7 @@ Madrid vs Andalusia: 7514 EUR, 95% CI [7153, 7876]
 2023 2023    82   106 7201 5792 8610
 2024 2024    96   115 8681 7415 9947
 Years where Madrid > Andalusia: 10 of 10`],
+  ],
 };
 const $ = (selector, within = document) => within.querySelector(selector), $$ = (selector, within = document) => [...within.querySelectorAll(selector)];
 const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
@@ -59,35 +101,46 @@ const comma = (value) => Math.round(value).toLocaleString("en-US");
 const percent = (value) => value.toFixed(1).replace("-", "−") + "%";
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-// A number in an answer opens what its step printed.
-const where = $("#where"), printed = $("#printed");
-let pinned;
-function show(number) {
-  const { find, step } = number.dataset, [title, by, text] = steps[step], hit = text.search(new RegExp("(?<![\\d.])" + find.replace(".", "\\.") + "(?!\\d)"));
+// Beside the answer are the steps it rests on. One is open; a number opens the step that printed it.
+const where = $("#where"), list = $(".steps");
+let thread, pinned;
+function show({ step, number }) {
+  const [title, language, text] = steps[thread][step], find = number?.dataset.find;
   $$(".answer button").forEach((b) => b.classList.toggle("current", b === number));
-  where.replaceChildren(make("b", { textContent: title }), by);
-  const mark = make("mark", { textContent: find }), sentence = text.lastIndexOf("\nCorr");
-  printed.replaceChildren(text.slice(0, hit), mark, text.slice(hit + find.length));
-  if (sentence > 0) { // a long last line wraps, so nothing hides at its end
-    const line = make("span", { className: "sentence" });
-    if (hit > sentence) line.append(text.slice(sentence + 1, hit), mark, text.slice(hit + find.length)); else line.append(text.slice(sentence + 1));
-    printed.replaceChildren(...(hit > sentence ? [text.slice(0, sentence + 1)] : [text.slice(0, hit), mark, text.slice(hit + find.length, sentence + 1)]), line);
-  }
-  printed.scrollLeft = Math.max(0, mark.offsetLeft + mark.offsetWidth + 3 - printed.clientWidth);
+  where.textContent = `Step ${step + 1}, ${title}, ${language} output`;
+  $$("button", list).forEach((b, i) => b.setAttribute("aria-expanded", String(i === step)));
+  $("#printed")?.remove();
+  const printed = make("pre", { id: "printed", tabIndex: 0 }), sentence = text.lastIndexOf("\nCorr") + 1;
+  const hit = find ? text.search(new RegExp("(?<![\\d.])" + find.replace(".", "\\.") + "(?!\\d)")) : -1, mark = make("mark", { textContent: find ?? "" });
+  const part = (from, to) => (hit < from || hit >= to ? [text.slice(from, to)] : [text.slice(from, hit), mark, text.slice(hit + find.length, to)]);
+  // A long last line wraps, so nothing hides at its end.
+  printed.append(...(sentence ? [...part(0, sentence), make("span", { className: "sentence" }, ...part(sentence, text.length))] : part(0, text.length)));
+  printed.style.setProperty("--chars", Math.max(...(sentence ? text.slice(0, sentence) : text).split("\n").map((l) => l.length)));
+  list.children[step].append(printed);
+  if (find) printed.scrollLeft = Math.max(0, mark.offsetLeft + mark.offsetWidth + 3 - printed.clientWidth);
 }
-function pin(number) {
-  pinned = number;
-  press($$(".answer button"), number);
-  show(number);
+function pin(state) {
+  pinned = state;
+  press($$(".answer button"), state.number);
+  show(state);
+}
+const from = (number) => ({ number, step: number.dataset.step.slice(1) - 1 });
+function setSteps(key) {
+  thread = key;
+  list.replaceChildren(...steps[key].map(([title, language], step) => {
+    const b = make("button", {}, make("span", { textContent: step + 1 }), make("b", { textContent: title }), language);
+    b.onclick = () => pin({ step });
+    return make("li", {}, b);
+  }));
 }
 for (const b of $$(".answer button")) {
-  b.onpointerenter = (e) => { if (e.pointerType === "mouse") show(b); };
+  b.onpointerenter = (e) => { if (e.pointerType === "mouse") show(from(b)); };
   b.onpointerleave = b.onblur = () => show(pinned);
-  b.onfocus = () => show(b);
+  b.onfocus = () => show(from(b));
   b.onclick = () => {
-    pin(b);
-    // On a phone the source is under the answer, and may be off the screen.
-    if (matchMedia("(max-width: 960px)").matches) $(".source").scrollIntoView({ block: "nearest", behavior: still.matches ? "instant" : "smooth" });
+    pin(from(b));
+    // On a phone the steps are under the answer, and may be off the screen.
+    if (matchMedia("(max-width: 960px)").matches) $("#printed").parentElement.scrollIntoView({ block: "center", behavior: still.matches ? "instant" : "smooth" });
   };
 }
 
@@ -151,14 +204,13 @@ function open(ask) {
   for (const t of threads) {
     const on = t.id === ask.getAttribute("aria-controls");
     t.classList.toggle("away", !on); t.inert = !on;
-    if (on) pin($(".answer button", t));
+    if (on) { const first = $(".answer button", t); setSteps(first.dataset.step[0]); pin(from(first)); }
   }
   if (ask === asks[0]) light("China");
   if (ask === asks[1]) scatter();
 }
 asks.forEach((b) => { b.onclick = () => open(b); });
-light("China");
-pin($(".answer button"));
+open(asks[0]);
 
 // The dashboard. Every number is worked out from the survey beforehand, one set for each pair of filters.
 const regions = ["Andalusia", "Catalonia", "Galicia", "Madrid"], kinds = ["Employed", "Self-employed", "Retired", "Student"];
