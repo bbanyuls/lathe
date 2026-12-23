@@ -55,10 +55,13 @@ function ordinary(v: number, decimals: number, percent: boolean) {
 
 export function trace(text: string, from: Source[]): Num[] {
   const out: Num[] = [];
+  // "33 years" beside 1970 and 2003 is a sum the reader can do.
+  const years = [...text.matchAll(/(?<![\d.,])(?:1[89]|20)\d\d(?![\d%]|[.,]\d)/g)].map((m) => Number(m[0]));
+  const span = (v: number, after: string) => /^[\s-]years?\b/i.test(after) && years.some((a) => years.some((b) => b > a && (b - a === v || b - a + 1 === v)));
   for (const m of text.matchAll(TOKEN)) {
     const [whole, , int, frac = "", pct, unit] = m;
     const v = Number(int.replace(/,/g, "") + frac), decimals = Math.max(0, frac.length - 1);
-    if (ordinary(v, decimals, !!pct) && !unit) continue;
+    if (!unit && (ordinary(v, decimals, !!pct) || (!pct && span(v, text.slice(m.index + whole.length))))) continue;
     const half = 0.5 * 10 ** -decimals * (1 + 1e-9) + 1e-12;
     const scale = unit ? UNIT[unit.trim().toLowerCase()] : 1;
     // Signs are ignored: "fell by 3.2%" reports a value of -3.2.

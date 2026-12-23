@@ -958,7 +958,8 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .nref.lost { text-decoration:underline wavy var(--amber); text-decoration-thickness:1px; cursor:help; }
 .nref.lost:hover { color:inherit; }
 .traced { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:0; font-size:var(--t-sm); color:var(--text3); }
-.traced svg { color:var(--green); flex:none; }
+.traced:not(:has(button)) { flex-wrap:nowrap; align-items:baseline; } .nobr { white-space:nowrap; }
+.traced svg { color:var(--green); flex:none; align-self:center; }
 .traced b { font-weight:500; color:var(--text2); }
 .traced button { color:var(--accent); font-size:var(--t-sm); white-space:nowrap; }
 .traced button:hover { text-decoration:underline; }
@@ -1113,11 +1114,12 @@ svg.down { transform: rotate(180deg); }
 /* Under a result: what was left out, and what to take with you. */
 .rt-f, .fig-f { display: flex; align-items: center; gap: 2px; min-height: 26px; margin: 4px 0 0; font-size: var(--t-sm); color: var(--text3); } .rt-f > span:first-child:not(.rt-a) > button { margin-left: 10px; color: var(--accent); } .rt-f > span > button:hover { text-decoration: underline; }
 .rt-a { display: flex; align-items: center; gap: 2px; margin-left: auto; } .say-acts { display: flex; margin: -4px 0 8px; font-size: var(--t-sm); line-height: 1.4; }
-.add { padding: 3px 8px; border-radius: 6px; color: var(--text3); white-space: nowrap; transition: color .12s, background .12s; } .add:hover { color: var(--text); background: var(--raised2); }
+.add { padding: 3px 8px; border-radius: 6px; color: var(--text3); white-space: nowrap; transition: color .12s, background .12s; } .add:hover, .add[aria-expanded="true"] { color: var(--text); background: var(--raised2); }
 .fig-f { flex-wrap: wrap; margin-top: 6px; } .fig-f > .ell { margin-right: auto; } .menu.take { min-width: 0; width: max-content; font-size: var(--t-md); }
 /* One figure: what to do with it shares the line that says where it came from. */
 .talk .plots:not(.many) .fig-f { position: absolute; right: 0; top: 100%; z-index: 1; margin: 8px 0 0; min-height: 24px; } .talk .plots:not(.many) .fig-f:has(.menu) { z-index: 5; } .talk .plots:not(.many) .fig-f > .ell { display: none; }
-.talk:has(.plots:not(.many)) > .card-h { padding-right: 290px; } .talk:has(.plots:not(.many)) > .card-h .acts { right: 290px; }
+.talk:has(.plots:not(.many)) > .card-h { padding-right: 360px; } .talk:has(.plots:not(.many)) > .card-h .acts { right: 360px; }
+@media (max-width: 760px) { .talk .plots:not(.many) .fig-f { position: static; } .talk:has(.plots:not(.many)) > .card-h { padding-right: 0; } .talk:has(.plots:not(.many)) > .card-h .acts { right: 0; } }
 .answer .say:has(.say-acts) { overflow: visible; } .say .rt-s table { margin-bottom: 0; }
 
 .link-menu.above { bottom: calc(100% + 8px); left: 0; right: 0; } .composer { position: relative; }

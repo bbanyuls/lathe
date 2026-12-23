@@ -25,6 +25,8 @@ const cases: [string, string, string, string][] = [
   ["millions", "About 1.4 million people.", "1384221", "yes"],
   ["scientific notation", "The slope is 0.0012.", "1.2e-03", "yes"],
   ["years, small counts and 95% are left alone", "In 1970, 5 countries had a 95% interval at p < 0.05.", "", ""],
+  ["the years between two years are a sum anyone can do", "From 1970 to 2003 it grew. Over 33 years that adds up.", "", ""],
+  ["other counts of years still need a source", "From 1970 to 2003 it grew. Over 21 years that adds up.", "", "no"],
   ["both ends of a range", "Between 0.21 and 0.33 (0.21–0.33).", "0.2100 0.3300", "yes,yes,yes,yes"],
   ["names and versions aren't numbers", "Use HC3, x12 and R 4.6.1.", "", ""],
 ];

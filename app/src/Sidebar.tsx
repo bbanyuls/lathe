@@ -165,12 +165,13 @@ function Environment({ s, a }: { s: State; a: SideActions }) {
 }
 
 const FEW = 3;
-/** The open thread's newest tables, under the thread that made them. The rest are one click away. */
+/** The open thread's newest tables, under the thread that made them. The rest, and working ones such as `g` or `df`, are one click away. */
 function Tables({ s, a }: { s: State; a: SideActions }) {
   const [all, setAll] = useState(false);
-  const ws = s.workspace, tables = Object.values(s.tables);
+  const ws = s.workspace, tables = Object.values(s.tables), named = tables.filter((t) => t.name.length > 2);
+  const few = (named.length ? named : tables).slice(-FEW), more = tables.length - few.length;
   return <>
-    {(all ? tables : tables.slice(-FEW)).map((t) => {
+    {(all ? tables : few).map((t) => {
       const kept = ws.saved.find((x) => x.name === t.name && x.thread === ws.active);
       return (
         <div className="item tbl-i" key={t.name} onClick={() => a.openTable(t.name)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) a.openTable(t.name); }} role="button" tabIndex={0}>
@@ -181,7 +182,7 @@ function Tables({ s, a }: { s: State; a: SideActions }) {
         </div>
       );
     })}
-    {tables.length > FEW && <button className="item t-sub more" onClick={() => setAll(!all)}>{all ? "Show fewer" : `${tables.length - FEW} more tables`}</button>}
+    {more > 0 && <button className="item t-sub more" onClick={() => setAll(!all)}>{all ? "Show fewer" : `${more} more table${more > 1 ? "s" : ""}`}</button>}
   </>;
 }
 

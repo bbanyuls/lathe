@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Figure, State, StepLang } from "./types";
 import { applyTheme, plotTheme } from "./theme";
 import { Icon } from "./icons";
-import { Dot, IS_MAC, Kbd, Toasts, revealInThread, fileUrl, keys, lathe, modKey, plain, toast, useLocal } from "./ui";
+import { Dot, IS_MAC, Kbd, Toasts, revealInThread, fileUrl, keys, lathe, modKey, plain, toast, useLocal, unfold } from "./ui";
 import { Sidebar, type Page } from "./Sidebar";
 import { ProjectHome } from "./ProjectHome";
 import { Dashboard } from "./Dashboard";
@@ -96,9 +96,10 @@ export function App() {
     if (!jump || threadKey !== jump.key || page) return;
     const frame = requestAnimationFrame(() => {
       const item = s?.items[jump.at];
-      const target = document.querySelector<HTMLElement>(`.thread .ins[data-position="${jump.at}"]`)?.nextElementSibling;
+      const target = document.querySelector(`.thread [data-at="${jump.at}"]`) ?? document.querySelector(`.thread .ins[data-position="${jump.at}"]`)?.nextElementSibling;
       if (target && item && "text" in item && item.text === jump.text) {
-        target.scrollIntoView({ block: "center" });
+        unfold(target);
+        requestAnimationFrame(() => target.scrollIntoView({ block: "center" }));
         target.animate([{ backgroundColor: "var(--soft)" }, { backgroundColor: "transparent" }], 1800);
       } else toast("This message changed. Search again to find it.");
       setJump(null);

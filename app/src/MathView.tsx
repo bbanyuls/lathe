@@ -43,7 +43,10 @@ export function response(text: string, from: Source[] | null, names?: Names, out
       at = n.end; nums.push(n);
     }
     return out + part.slice(at);
-  }).join("").replace(/\uE000(\d+)\uE000/g, (_, n) => fragments[Number(n)]);
+  }).join("")
+    // A number is a button, and a line can break beside a button: keep "$" and "(" or "%" and ")" on its line.
+    .replace(/([$€£(]*)(<button type="button" class="nref[^>]*>[^<]*<\/button>)([%).,;:]*)/g, (all, before, number, after) => before || after ? `<span class="nobr">${all}</span>` : number)
+    .replace(/\uE000(\d+)\uE000/g, (_, n) => fragments[Number(n)]);
   return { html, nums };
 }
 

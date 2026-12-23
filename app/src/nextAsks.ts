@@ -29,9 +29,9 @@ export function nextAsks(s: State): Ask[] {
     if (newest.m.coefs?.length) out.push({ label: "Explain the estimates", text: `Explain the estimates of “${newest.m.name}” in plain words: how big each effect is in real units, how sure we are, and what they can't tell us.` });
   }
   const table = done.flatMap(results).filter((t) => s.tables[t.name] && t.rows > 1).at(-1);
-  if (table && !done.some((x) => x.plots.length)) out.push({ label: `Plot ${table.name}`, text: `Draw the plot that best shows what matters in ${table.name}, and say what it shows.` });
+  if (table && !done.some((x) => x.plots.length)) out.push({ label: "Show it in a chart", text: `Draw the plot that best shows what matters in ${table.name}, and say what it shows.` });
   if (!newest) {
-    if (table) out.push({ label: `Check ${table.name} for problems`, text: `Check ${table.name} for missing values, duplicates and odd values, and tell me which could change the results.` });
+    if (table) out.push({ label: "Check the data for problems", text: `Check ${table.name} for missing values, duplicates and odd values, and tell me which could change the results.` });
     if (s.items.some((i) => i.kind === "say")) out.push({ label: "How sure is this?", text: "How sure can we be of your last answer? Give the uncertainty (a 95% interval where it makes sense) and what could make it wrong." });
   }
   return out.slice(0, 3);
