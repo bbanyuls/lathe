@@ -25,7 +25,7 @@ export function Usage({ s }: { s: State }) {
   const here = used.filter((u) => u.thread === s.workspace.active), last = here.at(-1);
   return <>
     <h2>Usage</h2>
-    <p className="lead">Your questions use your own Claude plan or key. Lathe adds nothing to it.</p>
+    <p className="lead">Your questions use your own Claude account. Lathe adds no charge.</p>
     <h3>Your plan</h3>
     {!r ? <p className="lead">Asking Claude Code…</p> : !r.plan ? <p className="lead">Claude Code didn’t say how much of a plan is left. With an API key there is no plan: you pay for what you use.</p>
       : <div className="plan">{r.plan.map((w) => <div key={w.name}><div><b>{w.name}</b><span>{Math.round(w.percent)}% used{w.resets ? ` · starts again ${until(w.resets)}` : ""}</span></div>

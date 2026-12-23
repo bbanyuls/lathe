@@ -21,10 +21,10 @@ export function useClaude(): ClaudeState | null {
 export function ClaudeRow({ c }: { c: ClaudeState }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => { await navigator.clipboard.writeText(INSTALL); setCopied(true); setTimeout(() => setCopied(false), 1500); };
-  if (!c.installed) return <div className="setup-row"><div className="rt"><b>Install Claude Code</b><small>Lathe uses it to answer you, with your own plan or key. Paste this in {IS_WIN ? "PowerShell" : "Terminal"}, then come back.</small>
+  if (!c.installed) return <div className="setup-row"><div className="rt"><b>Install Claude Code</b><small>Lathe uses it to answer you, with your own account. Paste this in {IS_WIN ? "PowerShell" : "Terminal"}, then come back.</small>
     <div className="setup-cmd"><code>{INSTALL}</code><button onClick={copy}>{copied ? <><Icon.check />Copied</> : "Copy"}</button></div></div>
     <button className="btn sm ghost" onClick={() => lathe.openLink("https://claude.com/claude-code")}>Read the guide</button></div>;
-  if (!c.signedIn) return <div className="setup-row"><div className="rt"><b>Sign in to Claude</b><small>Claude Code is installed. Signing in opens a terminal and your browser. Lathe never sees your password.</small></div>
+  if (!c.signedIn) return <div className="setup-row"><div className="rt"><b>Sign in to Claude</b><small>Claude Code is installed. Signing in opens a terminal and your browser. Lathe never sees your password. Anthropic asks apps like this one to use an API key.</small></div>
     <button className="btn sm pri" onClick={() => lathe.signIn().catch((e) => toast(plain(e)))}>Sign in</button></div>;
   return null;
 }

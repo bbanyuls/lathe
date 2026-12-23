@@ -112,7 +112,7 @@ export function SettingsPage({ s, section, setSection, close, systemDark }: { s:
         {current === "ai" && (
           <>
             <h2>AI</h2>
-            <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this computer, signed in to your own plan or key.</p>
+            <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this computer, with your own account.</p>
             <ClaudeStatus account={s.agent.account} />
             <div className="models">{MODELS.map(([id, name, sub]) => (
               <button key={id} className={st.model === id ? "on" : ""} onClick={() => set({ model: id })}><b>{name}</b><small>{sub}</small>{st.model === id && <Icon.check />}</button>
