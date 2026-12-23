@@ -5,7 +5,6 @@ import { lathe, modelName } from "./ui";
 
 /** 1,234 → "1.2k", 5,600,000 → "5.6M" */
 export const short = (n: number) => n < 1000 ? String(n) : n < 999_500 ? `${(n / 1000).toFixed(n < 99_500 ? 1 : 0).replace(/\.0$/, "")}k` : `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M`;
-export const spent = (u: { read: number; again: number; wrote: number }) => `Read ${short(u.read)} new, ${short(u.again)} again from what it kept (about a tenth of the price), and wrote ${short(u.wrote)}`;
 const all = (u: Used) => u.read + u.again + u.wrote;
 const sum = (us: Used[], f: (u: Used) => number) => us.reduce((n, u) => n + f(u), 0);
 const DAY = 864e5;

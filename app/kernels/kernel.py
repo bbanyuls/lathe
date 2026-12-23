@@ -665,6 +665,15 @@ def handle(msg):
             return {"ok": True, **chart(CON, msg["source"], msg.get("spec"), msg.get("columns"))}
         except Exception as e:
             return {"ok": False, "error": str(e).split("\n")[0]}
+    if op == "read":  # a file as it is, without making a table of it
+        try:
+            df = CON.sql(f"SELECT * FROM {msg['source']}").df()
+        except Exception as e:
+            return {"ok": False, "error": str(e).split("\n")[0]}
+        repeated = None
+        with contextlib.suppress(TypeError):  # lists in a column can't be compared
+            repeated = int(df.duplicated().sum())
+        return {"ok": True, "rows": int(df.shape[0]), "repeated": repeated, "columns": profile(df)}
     if op == "profile":
         df = frames().get(msg["name"])
         if df is None:

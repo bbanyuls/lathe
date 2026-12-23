@@ -1294,7 +1294,6 @@ svg.down { transform: rotate(180deg); }
 .setup-cmd button { display: flex; align-items: center; gap: 5px; flex: none; padding: 3px 9px; border-radius: 6px; font-size: var(--t-sm); color: var(--text2); } .setup-cmd button:hover { background: var(--line2); color: var(--text); }
 
 /* What was used of your plan. */
-.used { padding: 3px 8px; font-size: var(--t-sm); color: var(--text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .s-body h3 { margin: 24px 0 4px; } .plan { display: grid; gap: 14px; margin-top: 10px; } .plan > div > div:first-child { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; } .plan b { font-weight: 500; } .plan span { color: var(--text3); font-variant-numeric: tabular-nums; }
 .meter { height: 6px; border-radius: 3px; background: var(--raised2); overflow: hidden; } .meter i { display: block; height: 100%; border-radius: 3px; background: var(--accent); } .meter.high i { background: var(--red); }
 .use-days { display: flex; align-items: stretch; height: 84px; margin-top: 12px; border-bottom: 1px solid var(--line2); } .use-days span { flex: 1; display: flex; align-items: flex-end; padding: 0 1px; } .use-days i { flex: 1; border-radius: 3px 3px 0 0; background: var(--accent); } .use-days span:hover { background: var(--raised2); }

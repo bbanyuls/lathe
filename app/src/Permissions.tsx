@@ -19,6 +19,6 @@ export function Permissions({ s, privacy }: { s: State; privacy: () => void }) {
       <span><b>{name}</b><small>{about}</small></span>{id === now[0] && <Icon.check />}
     </button>)}
     <div className="m-sep" />
-    <button className="m-i" onClick={() => { close(); privacy(); }}>What the AI sees<small>{s.settings.shareRows ? "Columns and 20 rows" : "Columns only"}</small></button>
+    <button className="m-i" onClick={() => { close(); privacy(); }}>What the AI sees<small>{s.settings.shareRows ? "Summaries and 20 rows" : "Columns only"}</small></button>
   </>}</Menu>;
 }

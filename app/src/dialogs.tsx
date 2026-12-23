@@ -132,7 +132,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
             <h2>What the AI can see</h2>
             <p className="lead">Your code runs on this computer. The AI reads what you allow here, plus printed output and plots.</p>
             <div className="s-row"><div className="rt"><b>Column names and types</b><small>Always, so it writes code that runs</small></div><Toggle on set={() => {}} label="Column names" /></div>
-            <div className="s-row"><div className="rt"><b>A sample of 20 rows</b><small>When it asks to look at a table</small></div><Toggle on={st.shareRows} set={(v) => set({ shareRows: v })} label="Sample rows" /></div>
+            <div className="s-row"><div className="rt"><b>Summaries and sample rows</b><small>Counts, ranges and common values of the files a question is about, and 20 rows of a table it looks at</small></div><Toggle on={st.shareRows} set={(v) => set({ shareRows: v })} label="Sample rows" /></div>
             <div className="s-row"><div className="rt"><b>Whole tables</b><small>Never. Only printed output and plots leave this computer</small></div><Toggle on={false} set={() => {}} label="Whole tables" /></div>
             <div className="s-row"><div className="rt"><b>Databases</b><small>Attached read-only. Passwords are encrypted with the macOS Keychain</small></div><Icon.shield className="dim" /></div>
           </>
