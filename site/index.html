@@ -50,7 +50,7 @@ try {
     <div class="threads">
       <article id="t1">
         <p class="you">Which countries grew fastest from 1970 to 2003? Show me the top ten.</p>
-        <details><summary>4 steps in SQL and Python</summary><ol><li>Load the GDP file</li><li>Check coverage, gaps and duplicates</li><li>Growth 1970 to 2003 by country</li><li>Top ten growers, 1970 to 2003</li></ol></details>
+        <p class="ran">4 steps in SQL and Python</p>
         <figure class="graph">
           <figcaption><b>China, Equatorial Guinea and Maldives grew fastest, near 7% a year</b>Average annual GDP per person growth, 1970–2003</figcaption>
           <ol class="bars">
@@ -73,7 +73,7 @@ try {
       </article>
       <article id="t2" class="away" inert>
         <p class="you">Did poorer countries catch up? Use R.</p>
-        <details><summary>6 steps in R</summary><ol><li>Load and inspect the GDP file</li><li>Check duplicates and country coverage</li><li>Growth against starting income</li><li>Check convergence by sub-period</li><li>Test the later-period result for outliers</li><li>Growth 1986–2003 against 1986 income</li></ol></details>
+        <p class="ran">6 steps in R</p>
         <figure class="graph">
           <figcaption><b>Poorer countries grew more slowly from 1986 to 2003</b>Average annual growth, 1986–2003</figcaption>
           <div class="field">
@@ -93,7 +93,7 @@ try {
       </article>
       <article id="t3" class="away" inert>
         <p class="you">Is the income gap between Madrid and Andalusia real? Use R.</p>
-        <details><summary>4 steps in SQL and R</summary><ol><li>Load household file</li><li>Check duplicates and raw gap</li><li>Adjust gap for composition</li><li>Gap by year</li></ol></details>
+        <p class="ran">4 steps in SQL and R</p>
         <figure class="graph">
           <figcaption><b>Households in Madrid earn more in every year</b>Madrid minus Andalusia, average income in euros, with 95% intervals</figcaption>
           <ol class="gaps">
@@ -115,7 +115,7 @@ try {
         <p class="checked">Every number appears in the results above.</p>
       </article>
     </div>
-    <aside class="source"><p class="hint">Pick a number in the answer to see what the code printed.</p><p id="where" aria-live="polite"></p><pre id="printed" tabindex="0"></pre><p class="small">A match means the value was printed. The sentence around it can still be wrong, so read the step before you rely on it.</p></aside>
+    <aside class="source"><p class="hint">Pick a number in the answer, or a step, to see what the code printed.</p><p id="where" aria-live="polite"></p><ol class="steps"></ol><p class="small">A match means the value was printed. The sentence around it can still be wrong, so read the step before you rely on it.</p></aside>
   </div>
 </section>
 <p class="wrap small note">Three real answers, two of them shortened. The charts are redrawn so you can use them here. The lines behind are the 152 countries in the file, each from its income in 1970; point at a country to light up its path.</p>

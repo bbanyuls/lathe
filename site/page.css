@@ -72,12 +72,7 @@ nav a{text-decoration:none;padding-block:10px}
 @keyframes arrive{from{opacity:0;transform:translateY(8px)}}
 .away{visibility:hidden}
 .you{width:fit-content;max-width:88%;margin-left:auto;padding:10px 17px;border-radius:20px;background:var(--panel);font-size:16px;line-height:1.45}
-details{border:0}
-article summary{width:fit-content;margin:16px 0 4px;padding-block:4px;font-size:14px;color:var(--soft);cursor:pointer;list-style:none}
-summary::-webkit-details-marker{display:none}
-article summary::after{content:"";display:inline-block;width:6px;height:6px;margin:0 0 2px 9px;border:solid;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .15s}
-article [open] summary::after{transform:rotate(45deg)}
-article details ol{padding:2px 0 10px;font-size:14px;line-height:1.75;color:var(--soft)}
+.ran{margin:16px 0 4px;padding-block:4px;font-size:14px;color:var(--soft)}
 .graph{margin-block:16px 22px}
 .graph figcaption{font-size:14px;color:var(--soft)}
 .graph figcaption b{display:block;margin-bottom:2px;font-size:clamp(18px,1.6vw,21px);line-height:1.25;font-weight:600;letter-spacing:-.015em;color:var(--ink);text-wrap:balance}
@@ -102,10 +97,18 @@ article details ol{padding:2px 0 10px;font-size:14px;line-height:1.75;color:var(
 .checked{margin-top:14px;font-size:14px;color:var(--soft)}
 .checked::before{content:"";display:inline-block;width:5px;height:10px;margin:0 11px 1px 4px;border:solid light-dark(#1f8a4c,#6cc59b);border-width:0 2px 2px 0;transform:rotate(42deg)}
 .source{scroll-margin-block:76px 12px;display:flex;flex-direction:column;min-width:0;padding:clamp(18px,2.6vw,36px);background:var(--panel)}
-.hint{margin-bottom:28px;font-size:15px;color:var(--soft)}
-#where{padding-bottom:14px;font-size:14px;color:var(--soft)}
-#where b{display:block;font-size:18px;line-height:1.35;font-weight:600;letter-spacing:-.01em;color:var(--ink)}
-pre{font:12.5px/1.85 var(--mono);overflow-x:auto;color:var(--soft)}
+.hint{margin-bottom:20px;font-size:15px;color:var(--soft)}
+#where{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.steps{container-type:inline-size}
+.steps li{position:relative;padding-bottom:6px}
+.steps li:not(:last-child)::before{content:"";position:absolute;left:12.5px;top:38px;bottom:-4px;width:1px;background:var(--line)}
+.steps button{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;min-height:44px;padding:0;border:0;background:none;color:var(--soft);font-size:14px;text-align:left}
+.steps button span{display:grid;place-items:center;height:26px;border-radius:50%;background:var(--card);box-shadow:0 0 0 1px var(--line);font-size:13px;font-weight:500}
+.steps button b{font-size:16px;line-height:1.3;font-weight:500;letter-spacing:-.005em}
+.steps [aria-expanded=true] span{background:var(--chart);box-shadow:none;color:light-dark(#fff,#0a1f38)}
+.steps [aria-expanded=true] b{color:var(--ink);font-weight:600}
+@media(hover:hover){.steps button:hover b{color:var(--ink)}}
+pre{position:relative;margin:4px 0 14px;padding:14px 16px;border-radius:10px;background:var(--card);box-shadow:0 0 0 1px var(--line);font:clamp(10.5px,calc((100cqi - 34px)/(var(--chars)*.605)),12.5px)/1.8 var(--mono);overflow-x:auto;color:var(--soft)}
 pre .sentence{display:block;margin-top:10px;white-space:pre-wrap}
 pre mark{background:var(--found);color:#101114;border-radius:3px;padding:2px 3px;margin:0 -3px}
 .source .small{margin-top:auto;padding-top:28px;max-width:30em}
@@ -239,8 +242,7 @@ footer{margin-top:var(--gap);padding-block:26px 44px;display:flex;flex-wrap:wrap
   .gaps{height:240px;font-size:12px}.gaps b{display:none}.gaps span{writing-mode:initial;font-size:11px}
   .field{height:250px;margin-left:38px}.ticks li{text-indent:-38px;font-size:12px}.scale{padding-left:38px;font-size:12px}
   .points span{width:7px;height:7px}
-  .hint{margin-bottom:16px}
-  pre{font-size:11px}
+  .hint{margin-bottom:12px}
   .card{padding:18px 14px 12px}.card figcaption b{font-size:17px}
   .by{margin-right:-14px}.by span{width:3.9em}
   .modes{width:auto;border-radius:20px;display:grid;grid-template-columns:1fr 1fr}.modes button{padding:0 6px}
