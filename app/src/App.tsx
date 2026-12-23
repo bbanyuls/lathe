@@ -152,7 +152,7 @@ export function App() {
       else if (e.key === "Escape") {
         if (zoom) setZoom(null);
         else if (dialog) setDialog(null);
-        else if (s?.agent.status === "working") void lathe.stop();
+        else if (!e.defaultPrevented && s?.agent.status === "working") void lathe.stop();
       }
     };
     addEventListener("keydown", key);
