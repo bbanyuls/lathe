@@ -45,16 +45,15 @@ try {
   await w.waitForFunction(() => document.querySelector(".tb-thread")?.textContent?.includes("Countries with a full panel"), null, { timeout: 15000 });
   ok("clicking the saved table opens the thread that made it", true);
 
-  // The speed-up hint, and the install it offers (into a scratch R library).
-  await w.waitForSelector(".item.hint >> text=Make R tables faster", { timeout: 10000 });
-  ok("hint shown: R has no nanoparquet", true);
+  // The speed-up offer, with R's packages, and the install it offers (into a scratch R library).
+  await w.locator(".item.kernel").nth(1).click();
+  await w.waitForSelector(".env-warn.faster", { timeout: 10000 });
+  ok("offered: R has no nanoparquet", true);
   await shot(w, "2-hint");
-  await w.locator(".item.hint >> text=Make R tables faster").click();
-  // The hint hides while R is busy installing; wait for the install step itself.
-  await w.waitForSelector(".card.done >> text=Install nanoparquet", { timeout: 240000 });
-  await w.waitForTimeout(300);
-  ok("hint gone after install", !(await w.locator(".item.hint >> text=Make R tables faster").count()));
-  ok("installed; hint gone: " + readdirSync(L).join(","), readdirSync(L).includes("nanoparquet"));
+  await w.locator(".env-warn.faster .btn").click();
+  await w.waitForFunction(() => !document.querySelector(".env-warn.faster") && !document.querySelector(".job-i"), null, { timeout: 240000 });
+  await w.keyboard.press("Escape");
+  ok("installed, and no longer offered: " + readdirSync(L).join(","), readdirSync(L).includes("nanoparquet"));
   const t0 = Date.now();
   await run("r", "# Add a column in R\ngrowth$pct <- growth$g * 100");
   await run("python", "growth.pct.describe()");

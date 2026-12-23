@@ -65,6 +65,13 @@ function Side({ s, lang }: { s: State; lang: Lang }) {
         </div>
       )}
 
+      {lang === "r" && s.kernels.python.parquet && k.status === "idle" && k.parquet === false && (
+        <div className="env-warn faster">
+          <Icon.bolt /><span>Tables reach R as CSV, which is slow for big data. <b>nanoparquet</b> makes it 5 to 15× faster.</span>
+          <button className="btn sm" disabled={running} onClick={() => install(["nanoparquet"])}>Install it</button>
+        </div>
+      )}
+
       <Source s={s} lang={lang} busy={running} />
 
       <section className="pk">

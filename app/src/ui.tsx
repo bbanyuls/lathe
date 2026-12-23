@@ -144,11 +144,16 @@ export function useLocal<T>(key: string, initial: T): [T, (v: T | ((old: T) => T
   return [v, setV];
 }
 
+/** Open what this part of the thread is folded into, if anything. */
+export function unfold(item: Element) {
+  item.closest(".work")?.querySelector<HTMLElement>('.work-h[aria-expanded="false"]')?.click();
+}
+
 /** Reveal a result's origin without changing the open panel or moving the composer. */
 export function revealInThread(id: string) {
   const item = document.getElementById(id);
   if (!item) return;
-  item.closest(".work")?.querySelector<HTMLElement>('.work-h[aria-expanded="false"]')?.click(); // folded with other working steps
+  unfold(item);
   requestAnimationFrame(() => item.scrollIntoView({ block: "center", behavior: "smooth" }));
   item.animate([{ backgroundColor: "color-mix(in srgb, var(--accent) 15%, transparent)" }, { backgroundColor: "transparent" }], { duration: 1300 });
 }

@@ -11,7 +11,7 @@ const w = await app.firstWindow(); await w.setViewportSize({ width: 1440, height
 let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
 w.on("pageerror", (e: Error) => ok("page error: " + e.message, false));
 const shot = (n: string) => w.screenshot({ path: `${SHOTS}/table-${n}.png` });
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 await w.locator(".side .item", { hasText: "people.csv" }).first().click(); await w.waitForSelector(".dt tfoot .calc:not(.old) b");
 const calc = (c: string) => w.locator(".calc", { has: w.getByLabel(`Calculate from ${c}`, { exact: true }) });
 const settled = async () => { await w.waitForTimeout(300); await w.waitForSelector(".dt-wrap:not(.looking) .calc:not(.old)", { timeout: 15000 }); };

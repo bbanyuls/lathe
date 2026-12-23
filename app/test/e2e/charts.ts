@@ -21,7 +21,7 @@ let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(
 w.on("pageerror", (e: Error) => ok("page error: " + e.message, false));
 const shot = (n: string) => w.screenshot({ path: `${SHOTS}/charts-${n}.png` });
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 const open = async (file: string) => { await w.locator(".side .item", { hasText: file }).first().click(); await w.waitForSelector(".dt tbody tr"); await w.click('.t-head >> text="Chart"'); };
 const kind = async (name: string, title: string) => { await w.click(`.chart-kinds >> text="${name}"`); await w.waitForSelector(`.chart-preview:not(.busy) h3:has-text("${title}")`, { timeout: 15000 }); };
 const field = (i: number) => w.locator(".chart-fields select").nth(i);

@@ -34,7 +34,7 @@ let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(
 w.on("pageerror", (e: Error) => ok("page error: " + e.message, false));
 const shot = (n: string) => w.screenshot({ path: `${SHOTS}/share-${n}.png` });
 const L = (f: string, ...a: any[]) => w.evaluate(([f, a]: any) => (window as any).lathe[f](...a), [f, a]);
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 await L("settings", { appearance: "light", ask: "never" });
 if (await app.evaluate(() => process.env.LATHE_CLAUDE) !== FIX + "/claude.mjs") { console.log("FAIL the stand-in for Claude Code isn't used"); await app.close(); process.exit(1); }
 const ask = async (q: string, n: number) => { await w.fill(".composer textarea", q); await w.press(".composer textarea", "Enter"); await w.waitForFunction((n: number) => document.querySelectorAll(".answer:not(.brief)").length === n && !document.querySelector(".working"), n, { timeout: 40000 }); await w.waitForTimeout(400); };

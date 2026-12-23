@@ -1,6 +1,6 @@
-// The library: your projects as folders, then the open one at a glance: every thread with its newest plot, the question it started from and what the AI found,
+// The open project at a glance, then your other projects as folders. For the project: every thread with its newest plot, the question it started from and what the AI found,
 // every model the project has fitted with its checks, and the data with where each saved table came from.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Cover, Shelf, State, ThreadSummary } from "./types";
 import { Icon } from "./icons";
 import { Menu, ago, bytes, fileUrl, home, lathe, num, useLocal } from "./ui";
@@ -45,7 +45,7 @@ function Library({ s, openProject, newProject, stamp }: { s: State; openProject:
   })); return () => { on = false; }; }, [stamp, known]);
   return <section>
     <header className="home-h">
-      <h1>Library</h1>
+      <h2>Library</h2>
       <button className="btn" onClick={() => void lathe.openProject()}><Icon.folder />Open a folder</button>
       <button className="btn pri" onClick={newProject}><Icon.plus />New project</button>
     </header>
@@ -62,14 +62,17 @@ export function ProjectHome({ s, open, openProject, newProject }: { s: State; op
   const stamp = ws.threads.map((t) => `${t.id}:${t.updated}:${t.steps}`).join(",");
   useEffect(() => { let on = true; void lathe.overview().then((l) => on && setList(l)); return () => { on = false; }; }, [s.project.dir, stamp]);
 
+  // Opening another project from its folder, further down, shows that project from the top.
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => { top.current?.parentElement?.scrollTo(0, 0); }, [s.project.dir]);
+
   const files = s.project.files.filter((f) => !f.name.startsWith("data/derived/"));
   const models = (list ?? []).flatMap((t) => t.models.map((m) => ({ ...m, thread: t })));
   return (
-    <div className="home">
-      <Library s={s} openProject={openProject} newProject={newProject} stamp={`${s.project.dir}|${stamp}`} />
+    <div className="home" ref={top}>
       <header className="home-h this">
         <div>
-          <h2>{s.project.name}</h2>
+          <h1>{s.project.name}</h1>
           <p className="dim ell" title={home(s.project.dir)}>{home(s.project.dir)}</p>
         </div>
         <button className="btn" onClick={() => void lathe.newThread()}><Icon.plus />New thread</button>
@@ -124,6 +127,7 @@ export function ProjectHome({ s, open, openProject, newProject }: { s: State; op
           {!files.length && !ws.saved.length && !ws.connections.length && <p className="dim home-empty">No data yet. Drop CSV, Parquet or database files on the window.</p>}
         </div>
       </section>
+      <Library s={s} openProject={openProject} newProject={newProject} stamp={`${s.project.dir}|${stamp}`} />
     </div>
   );
 }

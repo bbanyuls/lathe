@@ -16,7 +16,7 @@ const start = async () => {
   const w = await app.firstWindow();
   await w.setViewportSize({ width: 1440, height: 960 });
   w.on("pageerror", (e: Error) => { bad++; console.log("FAIL page error", e.message); });
-  await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+  await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
   return { app, w };
 };
 let { app, w } = await start();
@@ -104,6 +104,11 @@ saved.items.push({ kind: "you", text: "Which region has the largest share?" }, {
 ({ app, w } = await start()); await w.click(".composer textarea"); await w.keyboard.press("ArrowUp");
 ok("↑ brings back the last question", (await w.locator(".composer textarea").inputValue()) === "Which region has the largest share?");
 await w.setViewportSize({ width: 1440, height: 960 }); await L("settings", { appearance: "light", fontSize: 13 }); await shot("10-answer");
+const box = w.locator(".composer textarea"), spare = () => box.evaluate((e: HTMLElement) => e.scrollHeight - e.clientHeight);
+await L("settings", { fontSize: 16 }); await w.waitForTimeout(300); ok("the message box keeps its text in view when the text size changes", (await spare()) <= 0);
+await box.fill(Array(5).fill("A line of the question").join("\n")); ok("and grows with a long message", (await spare()) <= 0 && (await box.boundingBox())!.height > 100);
+await box.fill(Array(60).fill("A line of the question").join("\n")); ok("up to a limit", (await box.boundingBox())!.height <= 260);
+await box.fill(""); await L("settings", { fontSize: 13 });
 await app.close();
 console.log(bad ? `${bad} FAILED` : "all good");
 process.exit(bad ? 1 : 0);

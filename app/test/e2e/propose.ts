@@ -8,7 +8,7 @@ mkdirSync(P);
 const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env: { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U, LATHE_CLAUDE: FIX + "/claude.mjs", LATHE_CLAUDE_LOG: LOG } });
 const w = await app.firstWindow(); await w.setViewportSize({ width: 1440, height: 900 });
 w.on("pageerror", (e: Error) => { bad++; console.log("FAIL page error", e.message); });
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 const box = w.locator(".composer textarea"), L = (f: string, ...a: any[]) => w.evaluate(([f, a]: any) => (window as any).lathe[f](...a), [f, a]);
 const ask = async (...lines: object[]) => { await box.fill(lines.map((l) => JSON.stringify(l)).join("\n")); await box.press("Enter"); };
 const py = (title: string, code: string) => ({ run_python: { title, code } });

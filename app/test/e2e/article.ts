@@ -26,7 +26,7 @@ const shot = (n: string) => w.screenshot({ path: `${SHOTS}/article-${n}.png` });
 const L = (f: string, ...a: any[]) => w.evaluate(([f, a]: any) => (window as any).lathe[f](...a), [f, a]);
 const disk = () => (existsSync(FILE) ? readFileSync(FILE, "utf8") : "");
 const wait = async (n: string, f: () => unknown, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await w.waitForTimeout(50)) if (await f()) return ok(n, true); ok(n, false); };
-const idle = () => w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+const idle = () => w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 const page = w.locator(".art-page .cm-content"), end = async () => { await page.focus(); await w.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End"); };
 await idle(); await L("settings", { appearance: "light", ask: "never" });
 if (await app.evaluate(() => process.env.LATHE_CLAUDE) !== FIX + "/claude.mjs") { console.log("FAIL the stand-in for Claude Code isn't used"); await app.close(); process.exit(1); }
@@ -39,12 +39,13 @@ await w.waitForSelector(".art-fig img");
 await wait("it saves by itself, as Markdown", () => /^# .+/.test(disk()) && disk().includes("Average GDP per person rose") && (disk().match(/^!\[.*\]\(lathe:/gm) ?? []).length === 2);
 ok("the figure and the table are drawn, numbered", (await w.locator(".art-fig figcaption b").allInnerTexts()).join() === "Figure 1,Table 1" && await w.locator(".art-t td").count() === 8);
 ok("the title reads as a title, without its mark", !(await page.innerText()).includes("# "));
-ok("the sidebar has it now", await w.locator(".art-side").count() === 1);
 await shot("1-started");
 await w.waitForSelector(".art-page .nref"); const cited = w.locator(".art-page .nref", { hasText: "6,827" }).first(); await cited.hover(); await w.waitForSelector(".num-tip");
 ok("a number says where it comes from: " + await w.locator(".num-tip span").innerText(), /step \d/.test(await w.locator(".num-tip").innerText())); await shot("7-number");
 ok("and one that no step made is counted", (await w.innerText(".paper-intro")).includes("1 number isn’t from a step"));
-await w.locator(".num-tip >> text=Show its step").click(); await w.waitForSelector(".step-pane"); await w.locator(".art-side").click(); await w.waitForSelector(".art-fig img");
+await w.locator(".num-tip >> text=Show its step").click(); await w.waitForSelector(".step-pane"); await w.locator(".page-i", { hasText: "Article" }).click(); await w.waitForSelector(".whole .art-fig img");
+ok("the sidebar opens it as a page of its own", await w.locator(".results").count() === 0 && await w.locator(".composer").count() === 0 && await w.locator(".crumb-now").innerText() === "Article");
+await w.click('[title^="Beside the thread"]'); await w.waitForSelector(".results .art-fig img"); ok("and it moves beside the thread", await w.locator(".composer").count() === 1);
 
 // Writing
 await end(); await w.keyboard.type(`\n## Résultats\n\n${WRONG} It **matters**, since $g = \\log(y_1/y_0)$.\n\n/equa`);
@@ -119,6 +120,6 @@ ok("nothing spills sideways in the smallest window " + spill, !spill && await w.
 
 // Leaving with words still unsaved
 await w.setViewportSize({ width: 1440, height: 900 }); await end(); await w.keyboard.type("Last words."); await L("openProject", P2); await idle();
-await wait("the last words are saved in their own project", () => disk().includes("Last words.")); ok("and in no other", !existsSync(P2 + "/article.md") && await w.locator(".art-side").count() === 0);
+await wait("the last words are saved in their own project", () => disk().includes("Last words.")); ok("and in no other", !existsSync(P2 + "/article.md"));
 await app.close();
 console.log(bad ? `${bad} failed` : "all good"); process.exit(bad ? 1 : 0);

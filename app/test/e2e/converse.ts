@@ -8,7 +8,7 @@ mkdirSync(P);
 const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env: { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U, LATHE_CLAUDE: FIX + "/claude.mjs", LATHE_CLAUDE_LOG: LOG } });
 const w = await app.firstWindow(); await w.setViewportSize({ width: 1440, height: 1200 });
 w.on("pageerror", (e: Error) => { bad++; console.log("FAIL page error", e.message); });
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 const using = await app.evaluate(() => process.env.LATHE_CLAUDE);
 if (using !== FIX + "/claude.mjs") { console.log("FAIL the stand-in for Claude Code isn't used: " + using); await app.close(); process.exit(1); }
 const L = (f: string, ...a: any[]) => w.evaluate(([f, a]: any) => (window as any).lathe[f](...a), [f, a]);
@@ -32,10 +32,13 @@ ok("the AI is told how to correct it", readFileSync(LOG, "utf8").includes("with 
 ok("the failure isn't in the conversation", !/regoin|KeyError/.test(await page()));
 ok("working steps fold into one line", (await w.locator(".work-h").allInnerTexts()).join("|") === "Load the survey, check for gaps" && !(await page()).includes("isna"));
 ok("the results stay in view", await w.locator(".card.talk .rt-t:visible").count() === 1 && await w.locator(".inline-plot:visible").count() === 1);
+ok("a figure with nothing printed offers no numbers", await w.locator(".fig-f .add", { hasText: "Numbers" }).count() === 0);
 ok("only the answer has buttons under it", await w.locator(".answer-foot").count() === 1);
 await w.evaluate(() => { document.querySelector(".you")!.textContent = "Do incomes differ between regions?"; });
 await w.waitForTimeout(400); await w.mouse.move(0, 0); await w.screenshot({ path: SHOTS + "/converse-1.png" });
+ok("what it said on the way folds with them once the answer is there", !(await page()).includes("I'll load the survey first") && (await page()).includes("The regions are close"));
 await w.locator(".work-h").click(); ok("and unfold", await w.locator(".work .card:visible").count() === 2);
+ok("with the words in their place", (await page()).includes("I'll load the survey first"));
 await w.locator(".card-t", { hasText: "Mean income" }).click(); await w.locator(".tried summary").click();
 ok("the attempt is kept for who wants it", await w.locator(".diff .del", { hasText: "regoin" }).count() === 1 && await w.locator(".diff .add", { hasText: "region" }).count() === 1);
 await w.screenshot({ path: SHOTS + "/converse-2.png" });
@@ -59,6 +62,15 @@ await w.click(".fix-l"); await w.waitForSelector(".next"); await w.waitForTimeou
 const six = await step(6); ok("running it corrects your step where it is", six.status === "done" && six.typed && six.by === "you" && (await steps()).length === 6 && /^\d\d\.\d$/.test(six.stdout.trim()));
 ok("without a message you didn't write", (await L("state")).items.filter((i: any) => i.kind === "you").length === 2);
 await w.waitForTimeout(300); await w.screenshot({ path: SHOTS + "/converse-4.png" });
+
+// A figure stands for the table it was drawn from, which is one click away.
+await L("settings", { ask: "never" });
+await ask(py("Typical income by region", "by = survey.groupby('region').income.median().round(1).reset_index()\nprint(by)\nby.plot.bar(x='region', y='income'); plt.show()", { show: true }), { say: "They are close." });
+const drawn = w.locator(".card.talk").last();
+ok("a figure comes without its table", await drawn.locator(".inline-plot").count() === 1 && await drawn.locator(".rt-t, .out, .made").count() === 0);
+await drawn.locator(".fig-f .add", { hasText: "Numbers" }).click();
+ok("and shows it when asked", await drawn.locator(".rt-t:visible, .out:visible").count() >= 1);
+
 await L("settings", { appearance: "dark" }); await w.setViewportSize({ width: 980, height: 640 }); await w.waitForTimeout(400);
 await w.locator(".thread > .scroll").evaluate((e: Element) => (e.scrollTop = 0)); await w.waitForTimeout(300); await w.screenshot({ path: SHOTS + "/converse-5-small-dark.png" });
 await app.close(); console.log(bad ? `${bad} FAILED` : "all good"); process.exit(bad ? 1 : 0);

@@ -55,16 +55,27 @@ function ordinary(v: number, decimals: number, percent: boolean) {
 
 export function trace(text: string, from: Source[]): Num[] {
   const out: Num[] = [];
+  // "33 years" beside 1970 and 2003 is a sum the reader can do.
+  const years = [...text.matchAll(/(?<![\d.,])(?:1[89]|20)\d\d(?![\d%]|[.,]\d)/g)].map((m) => Number(m[0]));
+  const span = (v: number, after: string) => /^[\s-]years?\b/i.test(after) && years.some((a) => years.some((b) => b > a && (b - a === v || b - a + 1 === v)));
   for (const m of text.matchAll(TOKEN)) {
     const [whole, , int, frac = "", pct, unit] = m;
     const v = Number(int.replace(/,/g, "") + frac), decimals = Math.max(0, frac.length - 1);
-    if (ordinary(v, decimals, !!pct) && !unit) continue;
-    const half = 0.5 * 10 ** -decimals * (1 + 1e-9) + 1e-12;
+    if (!unit && (ordinary(v, decimals, !!pct) || (!pct && span(v, text.slice(m.index + whole.length))))) continue;
+    // "28,100" for 28,094.88 is rounded to the hundred, which its zeros show. "7,000" could stand for too much.
+    const zeros = !unit && !pct && !frac && v >= 1000 ? /0*$/.exec(int)![0].length : 0, place = v >= 10 * 10 ** zeros ? 10 ** zeros : 1;
     const scale = unit ? UNIT[unit.trim().toLowerCase()] : 1;
     // Signs are ignored: "fell by 3.2%" reports a value of -3.2.
-    const fits = (x: number, by: number) => Math.abs(Math.abs(x) * by - v) <= half;
+    const off = (x: number, by: number) => Math.abs(Math.abs(x) * by - v);
+    let half = 0.5 * 10 ** -decimals * (1 + 1e-9) + 1e-12;
+    const fits = (x: number, by: number) => off(x, by) <= half;
     const by = !pct || from.some((s) => fits(s.value, 1 / scale)) ? 1 / scale : 100; // a percentage may have been printed as a share
-    const source = from.find((s) => fits(s.value, by)) ?? null;
+    let source = from.find((s) => fits(s.value, by)) ?? null;
+    if (!source && place > 1) { // so wide a net can hold several of a step's values: the nearest is meant
+      half = place / 2;
+      const near = from.filter((x) => fits(x.value, by));
+      source = near.filter((x) => x.where === near[0].where).sort((a, b) => off(a.value, by) - off(b.value, by))[0] ?? null;
+    }
     const also = source ? from.filter((s, i) => s.step === source.step && s.raw !== source.raw && fits(s.value, by) && from.findIndex((o) => o.step === s.step && o.raw === s.raw) === i) : [];
     out.push({ start: m.index, end: m.index + whole.length, text: whole, source, also });
   }

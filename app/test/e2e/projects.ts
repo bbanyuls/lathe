@@ -37,7 +37,7 @@ try {
   ok("A's threads listed without opening it: " + other.length, other.length >= 2);
   await shot(w, "0-tree");
   const target = other[1].split("\n")[0].trim();
-  ok("each project shows its own data: " + (await w.locator(".proj:not(.here) .part ~ .thread-o").allInnerTexts()).join(", ").replace(/\n/g, " "), (await w.locator(".proj:not(.here) .part ~ .thread-o").count()) > 0 && await w.locator(".proj.here .part").count() === 2);
+  ok("each project shows its own data: " + (await w.locator(".proj:not(.here) .part ~ .thread-o").allInnerTexts()).join(", ").replace(/\n/g, " "), (await w.locator(".proj:not(.here) .part ~ .thread-o").count()) > 0 && (await w.locator(".proj.here .part").allInnerTexts()).join() === "Threads,Data");
   await w.screenshot({ path: SHOTS + "/projects-data.png" });
   await w.locator(".proj:not(.here) .thread-o").nth(1).click();
   await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 60000 });
@@ -47,7 +47,7 @@ try {
   await shot(w, "1-switched");
 
   // + on the other project starts a new thread there.
-  await w.waitForFunction(() => document.querySelector(".status")?.textContent?.includes("2 of 2 databases"), null, { timeout: 30000 }); // the list moves as they connect
+  await w.waitForFunction(() => document.querySelectorAll(".item.db.ok").length === 2, null, { timeout: 30000 }); // the list moves as they connect
   await w.locator(".proj-i", { hasText: "housing" }).hover();
   await w.locator(".proj-i", { hasText: "housing" }).locator('[title^="New thread"]').click();
   await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("housing"), null, { timeout: 60000 });

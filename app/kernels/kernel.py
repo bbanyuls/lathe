@@ -23,8 +23,7 @@ if _missing:
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.alpha": .25,
-                     "font.size": 10, "axes.titlesize": 11, "axes.titleweight": "bold", "figure.figsize": (7, 4.6)})
+import lathe_figures as figures  # the look of what is drawn
 import duckdb
 import pandas as pd
 import numpy as np
@@ -50,6 +49,7 @@ def one_line_warning(message, category, filename, lineno, line=None):
 
 
 warnings.formatwarning = one_line_warning
+warnings.filterwarnings("ignore", "No artists with labels found")  # a legend with nothing to list is left out
 
 
 FIGURE_FILES: list = []  # what the current step drew
@@ -58,6 +58,8 @@ FIGURE_FILES: list = []  # what the current step drew
 def collect(*_, **__):
     """Save the open figures and close them, as a notebook does, so what is drawn next starts on a clean figure."""
     for num in plt.get_fignums():
+        with contextlib.suppress(Exception):  # looks never stop a step
+            figures.finish(plt.figure(num))
         path = os.path.join(PLOTS, f"{RUN}-{len(FIGURE_FILES)}.{FIGURES}")
         plt.figure(num).savefig(path, dpi=216, bbox_inches="tight")
         FIGURE_FILES.append(path)
@@ -637,16 +639,8 @@ def handle(msg):
         return {"ok": error is None, "stdout": text, "blocks": in_order(blocks, text), "error": error, "plots": list(FIGURE_FILES),
                 "tables": [] if trial else changed_tables(sid), "ms": int((time.time() - t) * 1000), "models": [] if trial else list(MODELS)}
     if op == "style":
-        from cycler import cycler
         FIGURES = msg.get("format", "png")
-        plt.rcParams["pdf.fonttype"] = 42  # TrueType: journals reject the default, Type 3
-        plt.rcParams.update({
-            "figure.facecolor": msg["bg"], "axes.facecolor": msg["bg"], "savefig.facecolor": msg["bg"],
-            "text.color": msg["fg"], "axes.titlecolor": msg["fg"], "axes.labelcolor": msg["fg2"],
-            "xtick.color": msg["fg2"], "ytick.color": msg["fg2"], "axes.edgecolor": msg["line"],
-            "grid.color": msg["grid"], "grid.alpha": 1, "legend.facecolor": msg["bg"], "legend.edgecolor": msg["line"],
-            "axes.prop_cycle": cycler(color=msg["cycle"]), "axes.axisbelow": True,
-        })
+        figures.style(msg)
         return {"ok": True}
     if op == "attach":
         try:
@@ -671,6 +665,15 @@ def handle(msg):
             return {"ok": True, **chart(CON, msg["source"], msg.get("spec"), msg.get("columns"))}
         except Exception as e:
             return {"ok": False, "error": str(e).split("\n")[0]}
+    if op == "read":  # a file as it is, without making a table of it
+        try:
+            df = CON.sql(f"SELECT * FROM {msg['source']}").df()
+        except Exception as e:
+            return {"ok": False, "error": str(e).split("\n")[0]}
+        repeated = None
+        with contextlib.suppress(TypeError):  # lists in a column can't be compared
+            repeated = int(df.duplicated().sum())
+        return {"ok": True, "rows": int(df.shape[0]), "repeated": repeated, "columns": profile(df)}
     if op == "profile":
         df = frames().get(msg["name"])
         if df is None:

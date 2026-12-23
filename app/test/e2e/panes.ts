@@ -31,16 +31,20 @@ const spills = () => w.evaluate(() => {
 });
 const NEW = '[title="Open something"]', tool = (name: string) => async () => { await w.click(NEW); await w.locator(".r-list .tools button", { hasText: name }).first().click(); };
 const row = (text: string | RegExp) => async () => { await w.click(NEW); await w.locator(".r-list button", { hasText: text }).first().click(); };
+const page = (name: string) => async () => w.locator(".page-i", { hasText: name }).click();
 const PANES: [string, () => Promise<unknown>][] = [
   ["list", async () => w.click(NEW)], ["figure", row("Income by region")], ["step", async () => { await tool("Step map")(); await w.locator(".map-rows button", { hasText: "Region, age and work" }).click(); await w.click('text="Open step"'); }], ["table", row("households.csv")],
   ["columns", async () => { await row(/^households/)(); await w.click('.t-head >> text="Columns"'); }], ["chart", async () => w.click('.t-head >> text="Chart"')],
-  ["models", row(/With age and work/)], ["dashboard", tool("Dashboard")], ["article", tool("Article")], ["report", tool("Report")], ["scratch", tool("Scratchpad")], ["github", tool("GitHub")], ["notes", tool("Project notes")], ["map", tool("Step map")]];
+  ["models", row(/With age and work/)], ["dashboard", tool("Dashboard")], ["article", tool("Article")], ["report", tool("Report")], ["scratch", tool("Scratchpad")], ["github", tool("GitHub")], ["notes", tool("Project notes")], ["map", tool("Step map")],
+  // The project's own pages, whole. Last, as they take the panel's place.
+  ["dashboard-page", page("Dashboard")], ["article-page", page("Article")], ["overview-page", page("Overview")]];
 try {
   await until(w, (s) => s.kernels.python.status === "idle" && s.kernels.r.status === "idle"); await L("settings", { appearance: "light", ask: "never" });
   await L("ask", Q); await until(w, (s) => s.agent.status !== "working");
   const only = process.argv[2]?.split(",");
   for (const [mode, width, height] of [["light", 1440, 1000], ["small", 980, 640], ["dark", 1440, 1000]] as const) {
     await L("settings", { appearance: mode === "dark" ? "dark" : "light" }); await w.setViewportSize({ width, height });
+    await w.locator(".thread-i.on, .thread-i").first().click();
     await w.evaluate(() => document.querySelectorAll<HTMLElement>(".tab-x").forEach((b) => b.click())); await w.waitForTimeout(200);
     if (!(await w.locator(".tabs").count())) await w.click('[title^="Side panel"]');
     for (const [name, open] of PANES) {
@@ -50,5 +54,9 @@ try {
       await w.screenshot({ path: `${SHOTS}/panes-${mode}-${name}.png` });
     }
   }
+  await w.locator(".thread-i").first().click(); await w.click(".paper-link"); const doc = w.frameLocator("iframe.report"); await doc.locator("figure img").waitFor();
+  const text = await doc.locator("main").innerText(), at = (s: string) => text.indexOf(s);
+  ok("a report asks its question once, then answers it before the tables: " + text.slice(0, 200), text.split(Q).length === 2 && at("The gap between regions") > 0 && at("The gap between regions") < at("Table 1"));
+  ok("what the AI said it would do isn't a result, so it is left out", !text.includes("I'll load the survey"));
 } catch (e) { ok(String(e).slice(0, 500), false); await w.screenshot({ path: SHOTS + "/panes-failed.png" }); }
 await app.close(); console.log(bad ? `\n${bad} FAILED` : "\nall passed"); process.exit(bad ? 1 : 0);

@@ -13,7 +13,7 @@ w.on("pageerror", (e: Error) => { bad++; console.log("FAIL page error", e.messag
 const shot = async (n: string) => { await w.waitForTimeout(500); await w.screenshot({ path: `${SHOTS}/panel-${n}.png` }); };
 const L = (f: string, ...a: any[]) => w.evaluate(([f, a]: any) => (window as any).lathe[f](...a), [f, a]);
 const steps = async () => Object.values((await L("state")).steps) as any[];
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 await L("settings", { appearance: "light" });
 await L("runCode", "sql", "-- Eight fastest growing countries\nselect country, round(100 * (pow(arg_max(gdp, year) / arg_min(gdp, year), 1.0 / 33) - 1), 2) as growth_pct\nfrom 'gdp.csv' group by country order by growth_pct desc limit 8", "fastest");
 await L("runCode", "sql", "-- Growth in every country\nselect country, arg_min(gdp, year) as start, 100 * (pow(arg_max(gdp, year) / arg_min(gdp, year), 1.0 / 33) - 1) as growth_pct\nfrom 'gdp.csv' group by country order by country", "growth");

@@ -11,7 +11,7 @@
   <a href="https://github.com/bbanyuls/lathe/issues/new/choose">Report a problem</a>
 </p>
 
-<p align="center"><img src="site/answer.webp" width="100%" alt="A written answer in Lathe, with the chart and regression behind it open on the right"></p>
+<p align="center"><img src="site/answer.webp" width="100%" alt="A written answer in Lathe, under a bar chart of the ten countries that grew fastest"></p>
 
 Lathe is an open source desktop app for data analysis. Ask in plain words, and it works out the answer in R, SQL and Python on your computer. Every step stays there for you to open, change or run again.
 
@@ -20,7 +20,7 @@ It opens CSV, Parquet, Excel and JSON files, connects to DuckDB, SQLite, Postgre
 ## What you get
 
 - **Answers you can check.** Numbers in an answer lead to the step that printed them, and numbers no step printed are marked.
-- **Your own plan.** Lathe uses the Claude plan you're signed in to. It sells no tokens and has nothing to buy.
+- **Your own Claude account.** Lathe runs the Claude Code set up on your computer. It sells no tokens and has nothing to buy.
 - **Three languages, one session.** A table made in SQL can be used by name in R or Python, and the other way round.
 - **Something to show for it.** Turn a thread into a dashboard, a report, an article or a LaTeX paper.
 - **A way to take over.** Write a step yourself, edit one the AI wrote, or export the whole analysis as a Quarto script.
@@ -28,7 +28,7 @@ It opens CSV, Parquet, Excel and JSON files, connects to DuckDB, SQLite, Postgre
 
 | Dashboard | Article |
 | --- | --- |
-| ![Three charts on a dashboard in Lathe](site/dashboard.webp) | ![An article in Lathe with a figure in the text](site/article.webp) |
+| ![Three charts on a dashboard in Lathe](docs/dashboard.webp) | ![An article in Lathe with a figure in the text](site/article.webp) |
 
 ## Run it
 
@@ -37,7 +37,7 @@ Lathe is young, and there are no installers yet, so for now you run it from sour
 - [Node.js](https://nodejs.org) 22
 - Python 3 with `pandas`, `duckdb`, `matplotlib` and `pyarrow`
 - [R](https://www.r-project.org) with `jsonlite`
-- [Claude Code](https://claude.com/claude-code), signed in (run `claude` once)
+- [Claude Code](https://claude.com/claude-code), with an API key from the [Claude Console](https://platform.claude.com) in `ANTHROPIC_API_KEY`
 
 ```bash
 git clone https://github.com/bbanyuls/lathe.git
@@ -47,6 +47,8 @@ npm start
 ```
 
 The first time, it opens a small example project with GDP per person for 152 countries. Try asking *"Did poorer countries catch up with richer ones?"*
+
+Lathe uses whatever sign-in your Claude Code has and never sees or stores it. An API key is what Anthropic asks for in apps built on its Agent SDK. Read [its rules on signing in](https://code.claude.com/docs/en/legal-and-compliance) before you use a Claude subscription instead.
 
 ## What the AI sees
 
@@ -71,7 +73,6 @@ By default Lathe asks before it runs each step. You can also let it ask only whe
 | [`app/`](app) | The desktop app, and how to build, test and release it |
 | [`docs/`](docs) | The guide to what Lathe does |
 | [`site/`](site) | The web page: plain HTML, CSS and JavaScript with no build step |
-| [`mockups/`](mockups) | The first design sketches |
 
 To see the web page, open `site/index.html` in a browser. To deploy it, run `npx wrangler deploy` here with your own Cloudflare account, or upload the `site/` folder to any static host.
 
@@ -81,4 +82,4 @@ Bug reports are the most useful thing you can send, above all when Lathe gets a 
 
 ## Licence
 
-Lathe is under the [MIT licence](LICENSE). It relies on Anthropic's Claude Agent SDK, which npm installs separately and which has [its own terms](https://code.claude.com/docs/en/legal-and-compliance). The example data has [its own source](app/demo/README.md).
+Lathe is under the [MIT licence](LICENSE). It relies on Anthropic's Claude Agent SDK, which npm installs separately and which isn't open source: Anthropic's [terms](https://code.claude.com/docs/en/legal-and-compliance) cover it. Lathe isn't made or endorsed by Anthropic. The example data has [its own source](app/demo/README.md).

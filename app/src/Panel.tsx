@@ -17,9 +17,10 @@ export const paneKey = (p: Pane) => p.kind === "step" ? `step:${p.id}` : p.kind 
 
 const NAMES = { dashboard: "Dashboard", models: "Models", scratch: "Scratchpad", map: "Step map", projectNotes: "Project notes", article: "Article", github: "GitHub" };
 
+/** One tab of each kind: another step or table takes the place of the one that was open, so looking around doesn't fill the row. */
 export function openIn(p: PanelState, pane: Pane): PanelState {
-  const k = paneKey(pane), has = p.panes.some((x) => paneKey(x) === k);
-  return { open: true, at: k, panes: has ? p.panes.map((x) => (paneKey(x) === k ? pane : x)) : [...p.panes, pane] };
+  const at = p.panes.findIndex((x) => x.kind === pane.kind);
+  return { open: true, at: paneKey(pane), panes: at < 0 ? [...p.panes, pane] : p.panes.map((x, i) => (i === at ? pane : x)) };
 }
 export function closeIn(p: PanelState, k: string): PanelState {
   const i = p.panes.findIndex((x) => paneKey(x) === k), panes = p.panes.filter((_, j) => j !== i);

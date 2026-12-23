@@ -7,7 +7,7 @@ import { printed, readable, results } from "./cells";
 import { coefRows, factTexts } from "./stats";
 import { STARS, estimates } from "./estimates";
 import { checks, ranking } from "./modelChecks";
-import { pieces } from "./article";
+import { pieces, written } from "./article";
 import type { ArticlePart, Block, Grid, Model, PlotTheme, State, Stats, Step } from "./types";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -64,9 +64,10 @@ export function reportHtml(s: State, o: ReportOptions): string {
     return t?.kind === "step" && keep.has(t.id) ? `<a href="#step-${t.n}">${label}</a>` : label;
   });
   let fig = 0, tab = 0;
-  const body = s.items.map((i, at) => {
-    if (i.kind === "you") return i.text.trim() === "/paper" ? "" : `<p class="q">${esc(i.text)}</p>`;
-    if (i.kind === "say" || i.kind === "note") return `<div class="text" data-item="${at}">${text(i.text)}</div>`;
+  const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.trim();
+  const body = written(s.items, s.steps).map((i) => {
+    if (i.kind === "you") return i.text.trim() === "/paper" || same(i.text, o.title) ? "" : `<p class="q">${esc(i.text)}</p>`;
+    if (i.kind === "say" || i.kind === "note") return `<div class="text">${text(i.text)}</div>`;
     if (i.kind !== "step" || !keep.has(i.id)) return "";
     const x = s.steps[i.id], out: string[] = [];
     if (o.code) out.push(`<h4>${esc(x.title)}</h4><pre class="code">${paint(x.code.trim(), x.lang)}</pre>`);
@@ -99,7 +100,7 @@ function page(title: string, c: PlotTheme, dark: boolean, body: string) {
 html { background: ${c.bg}; scrollbar-width: thin; scrollbar-color: ${c.line} transparent; }
 body { margin: 0; background: ${c.bg}; color: ${c.fg}; font: 16px/1.65 -apple-system, "Segoe UI", system-ui, sans-serif; }
 main { max-width: 700px; margin: 0 auto; padding: 40px 28px 64px; }
-h1 { font-size: 1.9em; line-height: 1.2; letter-spacing: -.02em; margin: 0 0 6px; text-wrap: balance; }
+h1 { font: 400 2em/1.2 ui-serif, "New York", "Iowan Old Style", Constantia, Cambria, Georgia, serif; letter-spacing: -.015em; margin: 0 0 6px; text-wrap: balance; }
 h2, h3, h4 { line-height: 1.3; margin: 1.7em 0 .5em; } h2 { font-size: 1.4em; } h3 { font-size: 1.15em; } h4 { font-size: 1em; }
 p { margin: .7em 0; } .meta, .fine, figcaption { color: ${c.fg2}; font-size: .86em; } .meta { margin: 0 0 2em; }
 .q { font-size: 1.12em; color: ${c.fg2}; margin: 1.6em 0 .6em; } a { color: inherit; text-underline-offset: 3px; }

@@ -11,7 +11,7 @@ await w.setViewportSize({ width: 1440, height: 900 });
 w.on("pageerror", (e: Error) => console.log("ERR", e.message));
 let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
 const shot = (n: string) => w.screenshot({ path: `${SHOTS}/home-${n}.png` });
-const idle = () => w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+const idle = () => w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 await idle();
 const run = async (mode: string, code: string) => {
   const n = (await w.locator(".card").count()) + 1;
@@ -36,7 +36,7 @@ await idle();
 await run("R", "# Mean only\nd <- read.csv('gdp.csv')\nlog_model('mean only', lm(gdp ~ 1, d))");
 await w.waitForTimeout(400);
 
-await w.click(".overview-i");
+await w.locator(".page-i", { hasText: "Overview" }).click();
 await w.waitForSelector(".h-card");
 await w.waitForFunction(() => document.querySelectorAll(".h-card").length === 2);
 ok("threads are a list, the plot on its cover", await w.locator(".h-list .book .print").count() === 1 && await w.locator(".h-list .book svg").count() === 1);
@@ -113,7 +113,7 @@ await w.click(".h-toolbar >> text=List"); await w.mouse.move(0, 0); await w.wait
 await w.evaluate(() => (window as any).lathe.settings({ appearance: "dark", darkTheme: "graphite" })); await w.setViewportSize({ width: 980, height: 640 }); await w.waitForTimeout(500); await shot("folders-small-dark");
 ok("folders fit a small window", await w.locator(".home").evaluate((e: Element) => e.scrollWidth <= e.clientWidth)); await w.setViewportSize({ width: 1440, height: 900 });
 await w.locator(".folder", { hasText: "Penguins" }).locator(".f-open").click(); await w.waitForFunction(() => document.querySelector(".crumb")?.textContent?.includes("Penguins"));
-ok("opening a folder stays in the library", await w.locator(".home-h.this h2").innerText() === "Penguins" && await w.locator(".folder [aria-current]").count() === 1);
+ok("opening a folder stays in the library", await w.locator(".home-h.this h1").innerText() === "Penguins" && await w.locator(".folder [aria-current]").count() === 1);
 await w.locator(".folder", { hasText: "Votes" }).locator(".icon-btn").click(); await w.click('text="Remove from the library"'); await w.waitForFunction(() => document.querySelectorAll(".folder").length === 4);
 ok("removing one leaves its files alone", existsSync(`${S}/library/Votes/votes.csv`));
 console.log(bad, "failures"); await app.close();

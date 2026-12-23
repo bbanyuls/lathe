@@ -259,7 +259,9 @@ export function toLatex(p: PaperInput): string {
   }
 
   out.push("\\section{Analysis}", "");
-  let notes: string[] = [];
+  let notes: string[] = [], said = 0; // `said`: how many of them, from the first, end with the AI speaking
+  // An answer closes the section it is about, before your next question or step opens another.
+  const close = () => { if (out.some((l) => l.startsWith("\\subsection"))) out.push(...notes.splice(0, said).flatMap((n) => [n, ""])); said = 0; };
   // Private-use marks carry a link through the escaping, then become a cross-reference.
   const words = (md: string) => mdToTex(relink(md, names, (t, label) => t.kind === "step" && keep.has(t.id) ? `\uE001${t.n}\uE002` : t.kind === "table" ? `\`${label}\`` : label))
     .replace(/\uE001(\d+)\uE002/g, "Section~\\ref{step:$1}");
@@ -267,12 +269,14 @@ export function toLatex(p: PaperInput): string {
   for (const item of state.items) {
     // What Lathe wrote about a step goes with that step; anything else leads into the next one.
     if (item.kind === "note" && item.made && !notes.length) { out.push(words(item.text), ""); continue; }
-    if (item.kind === "say" || item.kind === "note") { if (item.text.trim()) notes.push(words(item.text)); continue; }
+    if (item.kind === "say" || item.kind === "note") { if (item.text.trim()) notes.push(words(item.text)); if (item.kind === "say") said = notes.length; continue; }
+    if (item.kind === "you") close();
     if (item.kind === "you" && item.text.trim() !== questions[0]) { notes.push(`\\emph{Question:} ${esc(item.text.trim())}`); continue; }
     if (item.kind !== "step" || !keep.has(item.id)) continue;
     const s = state.steps[item.id];
+    if (s.by === "you") close();
     out.push(`\\subsection{${esc(s.title)}}`, `\\label{step:${s.n}}`, "");
-    if (notes.length) { out.push(notes.join("\n\n"), ""); notes = []; }
+    if (notes.length) { out.push(notes.join("\n\n"), ""); notes = []; said = 0; }
     const big = s.made.filter((t) => t.rows > SMALL || t.cols > 12);
     const small = results(s).filter((t) => samples[t.name]);
     const say = [

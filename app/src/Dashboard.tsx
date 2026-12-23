@@ -46,23 +46,26 @@ export function Dashboard({ s, open, ask }: { s: State; open: (v: View) => void;
   }, [found, pins]);
   const active = Object.entries(picked).filter(([name, v]) => v && filters.some(([f]) => f === name));
 
+  // With an odd number of charts one takes the whole row, so none is left alone at the end. A list of groups gains nothing from the width.
+  const wide = pins.length % 2 ? Math.max(0, pins.findIndex((p, n) => n % 2 === 0 && p.spec.kind !== "groups")) : -1;
+
   if (!pins.length) return <div className="board"><h2>Dashboard</h2>
     <p>Charts you want to keep in view, on one page, with filters that change all of them.</p>
     <p>Open a file or a table, choose <b>Chart</b>, then <b>Pin to dashboard</b>. Or let the AI choose:</p>
     <button className="btn sm pri" onClick={() => ask("Make a dashboard of the most useful charts in this project's data.")}>Ask for a dashboard</button></div>;
   return <div className="board">
-    <header className="p-h"><h2>Dashboard</h2><span className="grow" /><button className="icon-btn" title="Read the data again" onClick={() => setFresh((n) => n + 1)}><Icon.refresh /></button></header>
     {filters.length > 0 && <div className="board-by" role="group" aria-label="Filters">
-      {filters.map(([name, x]) => <label key={name} className={picked[name] ? "on" : ""}><span>{name}</span><select aria-label={name} value={picked[name] ?? ""} onChange={(e) => pick({ ...picked, [name]: e.target.value })}><option value="">All</option>{[...x.values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((v) => <option key={v}>{v}</option>)}</select></label>)}
+      {filters.map(([name, x]) => <label key={name} className={picked[name] ? "on" : ""}><span>{name.replace(/_/g, " ")}</span><select aria-label={name} value={picked[name] ?? ""} onChange={(e) => pick({ ...picked, [name]: e.target.value })}><option value="">All</option>{[...x.values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((v) => <option key={v}>{v}</option>)}</select></label>)}
       {active.length > 0 && <button className="btn sm ghost" onClick={() => pick({})}>Clear</button>}
     </div>}
-    <div className="board-grid">{pins.map((p) => {
+    <div className="board-grid">{pins.map((p, n) => {
       const key = placeKey(p.source), src = sources.find((x) => x.key === key), has = new Set(p.fields);
       const mine = active.filter(([f]) => has.has(f)), not = active.filter(([f]) => !has.has(f)).map(([f]) => f);
       const sql = src && (mine.length ? `(select * from ${src.sql} where ${mine.map(([f, v]) => `${quote(f)}::varchar = ${literal(v)}`).join(" and ")})` : src.sql);
-      return <article key={p.id} aria-label={p.title || undefined}>
+      return <article key={p.id} className={n === wide ? "wide" : ""} aria-label={p.title || undefined}>
         <Menu align="right" button={(show, shown) => <button className="icon-btn" title="More" aria-label="More for this chart" aria-expanded={shown} onClick={show}><Icon.more /></button>}>{(close) => <>
           <button className="m-i" disabled={!src} onClick={() => { close(); open(p.source); }}><Icon.table />Open {placeName(p.source)}</button>
+          <button className="m-i" onClick={() => { close(); setFresh((n) => n + 1); }}><Icon.refresh />Read the data again</button>
           <button className="m-i" onClick={() => { close(); void lathe.unpin(p.id); }}><Icon.x />Remove from dashboard</button></>}</Menu>
         {sql ? <ChartPreview key={sql + src!.version + fresh} source={sql} what={placeName(p.source)} pinned={p} /> : <div className="board-gone"><h3>{p.title || p.spec.y || p.spec.x}</h3>
           <p>{p.source.kind === "table" ? <>The table <b>{p.source.name}</b> belongs to another thread, or isn’t loaded yet.</> : <><b>{placeName(p.source)}</b> isn’t in the project now.</>}</p>

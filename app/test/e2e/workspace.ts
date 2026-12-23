@@ -43,7 +43,7 @@ try {
   // A second thread, with SQL against the database.
   await w.keyboard.press(`${MOD}+n`);
   await w.waitForSelector(".welcome", { timeout: 10000 });
-  ok("new thread welcome shows databases", (await w.locator(".welcome").innerText()).includes("growth"));
+  ok("a new thread offers the database to ask about", (await w.locator(".sources").innerText()).includes("growth"));
   await shot(w, "2-new-thread");
   await w.click(".compose-tools");
   await w.click('.compose-menu >> text="SQL"');

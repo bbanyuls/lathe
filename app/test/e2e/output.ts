@@ -8,7 +8,7 @@ mkdirSync(P);
 const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env: { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U } });
 const w = await app.firstWindow(); await w.setViewportSize({ width: 1440, height: 1500 });
 w.on("pageerror", (e: Error) => { bad++; console.log("FAIL page error", e.message); });
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 const L = (f: string, ...a: any[]) => w.evaluate(([f, a]: any) => (window as any).lathe[f](...a), [f, a]);
 await L("settings", { appearance: "light" });
 const run = async (l: string, c: string) => { await L("runCode", l, c); const s = await L("state"); const x = (Object.values(s.steps) as any[]).at(-1); if (x.error) console.log("     ", x.title, x.error); return x; };
@@ -76,6 +76,6 @@ await w.setViewportSize({ width: 1440, height: 1500 }); await L("settings", { ap
 await L("saveLatex"); const dir = readdirSync(P + "/paper").map((x) => `${P}/paper/${x}/main.tex`).at(-1)!, tex = readFileSync(dir, "utf8");
 ok("the LaTeX has the estimates as a table", /Linear regression/.test(tex) && /\\texttt\{wt\} & \$-\$/.test(tex) && /\$<\$ 0\.001/.test(tex));
 await L("buildPaper"); const paper = (await L("state")).paper; ok("and it compiles: " + paper.status + " " + (paper.detail ?? ""), paper.status === "done" || /LaTeX/.test(paper.detail));
-await w.click('.composer .paper-link'); const doc = w.frameLocator("iframe.report").locator("main"); await doc.locator("p.res").first().waitFor();
+await w.click('.titlebar .paper-link'); const doc = w.frameLocator("iframe.report").locator("main"); await doc.locator("p.res").first().waitFor();
 ok("so does the report", (await doc.innerText()).includes("Welch Two Sample t-test")); await w.waitForTimeout(400); await w.screenshot({ path: SHOTS + "/output-report.png" });
 await app.close(); console.log(bad ? `${bad} FAILED` : "all good"); process.exit(bad ? 1 : 0);

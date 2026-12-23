@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./icons";
-import { num } from "./ui";
+import { num, unfold } from "./ui";
 
 const paintWith = (all: Range[], at: Range[]) => { CSS.highlights.set("found", new Highlight(...all)); CSS.highlights.set("found-at", new Highlight(...at)); };
 
@@ -24,10 +24,15 @@ export function Find({ close, changed }: { close: () => void; changed: unknown }
   const here = found.length ? at % found.length : 0;
   useEffect(() => {
     paintWith(found, found.length ? [found[here]] : []);
-    const box = found[here]?.getBoundingClientRect(), area = document.querySelector(".thread > .scroll");
-    if (!box || !area) return;
-    const view = area.getBoundingClientRect();
-    if (box.top < view.top + 60 || box.bottom > view.bottom - 40) area.scrollTop += box.top - view.top - view.height / 2; // no animation: it's a key press
+    const match = found[here], area = document.querySelector(".thread > .scroll");
+    if (!match || !area) return;
+    const parent = match.startContainer.parentElement;
+    const look = () => {
+      const box = match.getBoundingClientRect(), view = area.getBoundingClientRect();
+      if (box.top < view.top + 60 || box.bottom > view.bottom - 40) area.scrollTop += box.top - view.top - view.height / 2; // no animation: it's a key press
+    };
+    if (parent && !match.getClientRects().length) { unfold(parent); const next = requestAnimationFrame(look); return () => cancelAnimationFrame(next); }
+    look();
   }, [found, here]);
   const step = (by: number) => { if (found.length) setAt((here + by + found.length) % found.length); };
   return <div className="find-bar" role="search">

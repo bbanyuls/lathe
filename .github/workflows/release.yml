@@ -1,5 +1,5 @@
 # Packs Lathe for macOS and Windows and leaves a draft release, which nobody sees until it's published by hand.
-# Only a version tag or a person starts it: Mac minutes count ten times on a private repository.
+# Only a version tag or a person starts it.
 name: Release
 on:
   push:

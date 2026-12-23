@@ -37,7 +37,7 @@ const shot = async (n: string) => { await w.waitForTimeout(450); await w.screens
 const L = (f: string, ...a: any[]) => w.evaluate(([f, a]: any) => (window as any).lathe[f](...a), [f, a]);
 const state = async () => await L("state") as any;
 const attempt = async (lang: string, code: string) => await L("tryCode", lang, code) as any;
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 await L("settings", { appearance: "light" });
 await L("runCode", "sql", "-- Growth by country\nselect country, arg_min(gdp, year) as start, 100 * (pow(arg_max(gdp, year) / arg_min(gdp, year), 1.0 / 33) - 1) as growth_pct\nfrom 'gdp.csv' group by country order by country", "growth");
 await L("runCode", "sql", "-- Median income by year\nselect year, median(gdp) as gdp from 'gdp.csv' group by year order by year", "medians");
