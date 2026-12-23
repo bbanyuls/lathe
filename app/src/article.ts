@@ -30,10 +30,25 @@ export function pieces(text: string): ({ md: string } | { ref: string; caption: 
 export const titleIn = (text: string) => /^#\s+(.+)$/m.exec(text)?.[1].trim() ?? "";
 export const wordsIn = (text: string) => (text.replace(/^!\[.*$/gm, "").match(/[\p{L}\p{N}][\p{L}\p{N}'’.,-]*/gu) ?? []).length;
 
+/** The thread in the order a reader wants it: under each question its answer, then what it rests on. What the AI said it would do before
+ *  anything had run is left out, as it holds no result. */
+export function written(items: Item[], steps: Record<string, Step>): Item[] {
+  const out: Item[] = [];
+  for (let from = 0; from < items.length;) {
+    let to = items.findIndex((i, n) => n > from && i.kind === "you"); if (to < 0) to = items.length;
+    const ai = (i: Item) => i.kind === "step" && steps[i.id].by === "ai", part = items.slice(from, to), first = part.findIndex(ai), last = part.findLastIndex(ai);
+    const body = part.filter((i, n) => !(i.kind === "say" && n < first));
+    const answer: Item[] = last < 0 ? [] : part.slice(last).filter((i) => i.kind === "say");
+    out.push(...body.filter((i) => i.kind === "you"), ...answer, ...body.filter((i) => i.kind !== "you" && !answer.includes(i)));
+    from = to;
+  }
+  return out;
+}
+
 /** A first draft made of what the thread already says: its answers, your notes, and the results that belong to them. */
 export function draftFrom(items: Item[], steps: Record<string, Step>, thread: string, title: string): string {
   const out = [`# ${title}`];
-  for (const i of items) {
+  for (const i of written(items, steps)) {
     if (i.kind === "say" || i.kind === "note") { if (i.text.trim()) out.push(i.text.trim().replace(/^# /gm, "## ").replace(/\[\[([^[\]|\n]+)(?:\|([^[\]\n]+))?\]\]/g, (_, a, b) => b ?? a)); continue; }
     const s = i.kind === "step" ? steps[i.id] : undefined;
     if (!s?.kept || s.status !== "done" || s.show === false) continue;
