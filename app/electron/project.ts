@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, readd
 import path from "node:path";
 import { nativeImage, safeStorage, shell } from "electron";
 import { Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
+import { readThread } from "./saved.js";
 import * as env from "./env.js";
 import { MAX_FACTS, tidy } from "../src/projectNotes.js";
 import type { Pin, Used, Article as Shown, ArticleEdit, ArticlePart, ArticleSource, Cover, Fact, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
@@ -201,7 +202,7 @@ export class Project {
     const live = this.sessions.get(threadId);
     if (live) ({ items, steps, paper } = live.state);
     else {
-      try { ({ items = [], steps = {}, paper } = JSON.parse(readFileSync(path.join(this.work(threadId), "thread.json"), "utf8"))); }
+      try { ({ items = [], steps = {}, paper } = readThread(path.join(this.work(threadId), "thread.json"))); }
       catch { /* never saved: a thread with nothing in it */ }
     }
     return { items, order: items.flatMap((i) => (i.kind === "step" && steps[i.id] ? [steps[i.id]] : [])), paper };

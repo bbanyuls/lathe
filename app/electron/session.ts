@@ -9,6 +9,7 @@ import { risks, type Risk } from "../src/risk.js";
 import { Kernel, type Lang, type RunReply, type RawBlock } from "./kernel.js";
 import { CHECKS, notes } from "../src/projectNotes.js";
 import type { Chart, Connection, ChartColumn, ChartSpec, Fact, Block, Trial, Live, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, Pin, Place, Spent, View } from "../src/types.js";
+import { readThread } from "./saved.js";
 import { toQuarto } from "./script.js";
 import { toLatex, compile, table, modelsTable, estimatesTable } from "./paper.js";
 import { paperKey } from "../src/paperKey.js";
@@ -183,7 +184,7 @@ export class Session {
   private restore() {
     if (!existsSync(this.threadFile)) return;
     try {
-      const saved = JSON.parse(readFileSync(this.threadFile, "utf8"));
+      const saved = readThread(this.threadFile);
       this.state.items = (saved.items ?? []).filter((i: Item) => i.kind !== "note" || i.text.trim());
       this.state.steps = saved.steps ?? {};
       this.state.looks = saved.looks;
