@@ -8,11 +8,19 @@ import { pathToFileURL } from "node:url";
 let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
 
 const js = path.join(S, "notebook.mjs");
-await build({ stdin: { contents: `export * from "./src/notebook.ts"; export { prose } from "./src/paint.ts"; export { relink } from "./src/links.ts"; export { written } from "./src/article.ts";`, resolveDir: APP }, outfile: js, bundle: true, format: "esm" });
-const { readNotebook, prose, relink, written } = await import(pathToFileURL(js).href);
+await build({ stdin: { contents: `export * from "./src/notebook.ts"; export { prose } from "./src/paint.ts"; export { relink } from "./src/links.ts"; export { written } from "./src/article.ts"; export { toLatex } from "./electron/paper.ts";`, resolveDir: APP }, outfile: js, bundle: true, format: "esm", platform: "node" });
+const { readNotebook, prose, relink, written, toLatex } = await import(pathToFileURL(js).href);
 // The order a report and an article's first draft are read in. A step is written as its id: "a1" ran by the AI, "u1" by you.
 const order = (...list: string[]) => written(list.map((x) => (/^[au]\d$/.test(x) ? { kind: "step", id: x } : { kind: x.split(":")[0], text: x })), Object.fromEntries(list.map((x) => [x, { by: x[0] === "a" ? "ai" : "you" }]))).map((i: any) => i.id ?? i.text).join(" ");
 ok("the answer comes before what it rests on, the plan is left out", order("you:q", "say:plan", "a1", "say:found", "a2", "say:answer", "note:n") === "you:q say:answer a1 say:found a2 note:n");
+// In a paper, what is said leads into the step after it, but an answer stays with the step it is about.
+const sections = (...list: string[]) => {
+  const items = list.map((x) => (/^[au]\d$/.test(x) ? { kind: "step", id: x } : { kind: x.split(":")[0], text: x.split(":")[1] })), steps = Object.fromEntries(list.filter((x) => /^[au]\d$/.test(x)).map((x, i) => [x, { id: x, n: i + 1, title: x, by: x[0] === "a" ? "ai" : "you", lang: "r", code: "1", stdout: "", plots: [], made: [], blocks: [] }]));
+  const tex: string = toLatex({ state: { items, steps, project: { files: [] }, kernels: { r: {}, python: {} }, check: {} }, kept: Object.values(steps), samples: {}, figures: {}, names: {}, title: "", date: "" });
+  return (tex.slice(tex.indexOf("section{Analysis}"), tex.indexOf("section*{Reprod")).match(/subsection\{\w+\}|\bsaid \w+|\bmine\b/g) ?? []).join(" ").replace(/subsection\{(\w+)\}/g, "$1");
+};
+ok("a paper keeps the answer out of the section you add next", sections("you:q", "say:said plan", "a1", "say:said answer", "note:mine", "u1") === "a1 said plan said answer u1 mine");
+ok("and out of the next question's", sections("you:q", "a1", "say:said one", "you:r", "say:said two", "a2") === "a1 said one a2 said two");
 ok("each question keeps its own answer", order("you:q", "a1", "say:one", "you:r", "a2", "say:two") === "you:q say:one a1 you:r say:two a2");
 ok("an answer that needed no step is kept, also before your own step", order("you:q", "say:answer", "u1") === "you:q say:answer u1");
 ok("so is work without a question, and one cut short", order("note:n", "u1", "u2") === "note:n u1 u2" && order("you:q", "say:plan", "a1") === "you:q a1");
