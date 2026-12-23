@@ -5,6 +5,7 @@ import { Icon } from "./icons";
 import { LEVELS } from "./Permissions";
 import { printTheme } from "./Results";
 import type { Pane } from "./Panel";
+import type { Page } from "./Sidebar";
 import { IS_MAC, Kbd, MODELS, Seg, Toggle, fileUrl, home, lathe, num, toast } from "./ui";
 import { sqlName } from "./sqlName";
 import { ClaudeRow, useClaude } from "./Setup";
@@ -388,7 +389,7 @@ export type PaletteActions = {
   switchProject: () => void;
   mode: (m: "ai" | "sql" | "r" | "python") => void; open: (p: Pane) => void; openNotebook: () => void;
   settings: (x?: SettingsSection) => void; addDb: () => void; newProject: () => void; openDb: (conn: string, schema: string, table: string) => void; openTable: (n: string) => void;
-  find: () => void; toggleSide: () => void; toggleResults: () => void; flipMode: () => void; env: (l: "python" | "r") => void; home: () => void;
+  find: () => void; toggleSide: () => void; toggleResults: () => void; flipMode: () => void; env: (l: "python" | "r") => void; show: (p: Page) => void;
 };
 
 export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; s: State; close: () => void; a: PaletteActions }) {
@@ -443,15 +444,15 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     { group: "Write", text: "Run Python yourself", run: () => a.mode("python") },
     { group: "Write", text: "Write a note", sub: "Markdown", run: () => { a.thread(); void lathe.addNote(); } },
     { group: "Write", text: "Open the scratchpad", sub: "try code without adding a step", key: "⌘ ⇧ J", run: () => a.open({ kind: "scratch" }) },
-    { group: "Write", text: "Article", sub: "the project’s own page, article.md", run: () => a.open({ kind: "article" }) },
-    { group: "View", text: "Dashboard", sub: "Pinned charts", run: () => a.open({ kind: "dashboard" }) },
+    { group: "Write", text: "Article", sub: "the project’s own page, article.md", run: () => a.show("article") },
+    { group: "View", text: "Dashboard", sub: "Pinned charts", run: () => a.show("dashboard") },
     { group: "View", text: "GitHub", sub: "versions of this project: commit, push, publish", run: () => a.open({ kind: "github" }) },
     { group: "View", text: "Project notes", sub: "definitions and units shared across threads", run: () => a.open({ kind: "projectNotes" }) },
     { group: "View", text: "Step map", sub: "which steps build on which", run: () => a.open({ kind: "map" }) },
     ...(q.trim() ? figures.map((f) => ({ group: "Plots", plot: f, text: f.title, sub: `Step ${f.n}`, run: () => a.openFigure(f) })) : []),
     { group: "Threads", text: "Search all messages", sub: "This project", stay: true, run: () => { setQ("messages: "); setSel(0); document.querySelector<HTMLInputElement>(".palette input")?.focus(); } },
     { group: "Threads", text: "Find in this thread", key: "⌘ F", run: a.find },
-    { group: "Threads", text: "Project overview", sub: "every thread, model and table", key: "⌘ ⇧ H", run: a.home },
+    { group: "Threads", text: "Project overview", sub: "every thread, model and table", key: "⌘ ⇧ H", run: () => a.show("home") },
     { group: "Threads", text: "New thread", key: "⌘ N", run: () => lathe.newThread() },
     { group: "Threads", text: "Open a notebook…", sub: "Rmd, Quarto, Jupyter, Markdown", run: a.openNotebook },
     ...ws.threads.filter((t) => t.id !== ws.active).map((t) => ({ group: "Threads", text: t.title, sub: `${t.steps} step${t.steps === 1 ? "" : "s"}`, run: () => lathe.openThread(t.id) })),

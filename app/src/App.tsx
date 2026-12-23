@@ -3,7 +3,7 @@ import type { Figure, State, StepLang } from "./types";
 import { applyTheme, plotTheme } from "./theme";
 import { Icon } from "./icons";
 import { Dot, IS_MAC, Kbd, Toasts, revealInThread, fileUrl, keys, lathe, modKey, plain, toast, useLocal } from "./ui";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, type Page } from "./Sidebar";
 import { ProjectHome } from "./ProjectHome";
 import { Dashboard } from "./Dashboard";
 import { EnvDialog } from "./Environment";
@@ -33,6 +33,8 @@ function useSystemDark() {
   return dark;
 }
 
+const PAGES: Record<Page, string> = { home: "Overview", dashboard: "Dashboard", article: "Article" };
+
 export function App() {
   const [s, setS] = useState<State | null>(null);
   const [panels, setPanels] = useState<Record<string, PanelState>>({}); // what each thread has open on the right
@@ -48,7 +50,7 @@ export function App() {
   const [jump, setJump] = useState<{ key: string; at: number; text: string } | null>(null);
   const [finding, setFinding] = useState(false);
   const stay = useRef(""); // the project being opened from the library, which stays in view
-  const [homeOn, setHome] = useState(false); // the project overview, in place of the thread and its results
+  const [page, setPage] = useState<Page | null>(null); // a page of the project, in place of the thread and its results
   const [side, setSide] = useLocal("lathe.side", { show: true, w: 248 });
   const [res, setRes] = useLocal("lathe.panel", { w: 560 });
   const composer = useRef<HTMLTextAreaElement>(null);
@@ -85,13 +87,13 @@ export function App() {
     }
     editing.current = threadKey;
     const saved = drafts.current.get(threadKey);
-    setHome(!!stay.current && stay.current === s?.project.dir); stay.current = ""; setFinding(false);
+    setPage(stay.current && stay.current === s?.project.dir ? "home" : null); stay.current = ""; setFinding(false);
     setDraft(saved?.draft ?? ""); setMode(saved?.mode ?? "ai");
   }, [threadKey, draft, mode]);
   useEffect(() => { composer.current?.focus(); }, [threadKey]);
 
   useEffect(() => {
-    if (!jump || threadKey !== jump.key || homeOn) return;
+    if (!jump || threadKey !== jump.key || page) return;
     const frame = requestAnimationFrame(() => {
       const item = s?.items[jump.at];
       const target = document.querySelector<HTMLElement>(`.thread .ins[data-position="${jump.at}"]`)?.nextElementSibling;
@@ -102,26 +104,33 @@ export function App() {
       setJump(null);
     });
     return () => cancelAnimationFrame(frame);
-  }, [jump, threadKey, homeOn]);
+  }, [jump, threadKey, page]);
   const panel = panels[threadKey] ?? CLOSED;
   const setPanel = (f: (p: PanelState) => PanelState) => setPanels((all) => ({ ...all, [threadKey]: f(all[threadKey] ?? CLOSED) }));
-  const openPane = (pane: Pane) => { setHome(false); setPanel((p) => openIn(p, pane)); };
+  const openPane = (pane: Pane) => { setPage(null); setPanel((p) => openIn(p, pane)); };
   /** A figure opens beside the thread that drew it, going there first if need be. */
   const openFigure = (f: Pick<Figure, "step" | "thread">) => {
-    setHome(false);
+    setPage(null);
     const key = `${s!.project.dir}#${f.thread}`;
     setPanels((all) => ({ ...all, [key]: openIn(all[key] ?? CLOSED, { kind: "step", id: f.step }) }));
     if (f.thread !== s!.workspace.active) void lathe.openThread(f.thread);
   };
   const openForm = (form: Form) => openPane({ kind: "report", form });
-  const togglePanel = () => { if (panel.open && !homeOn) composer.current?.focus(); setHome(false); setPanel((p) => ({ ...p, open: homeOn || !p.open })); };
+  const togglePanel = () => {
+    if (page === "dashboard" || page === "article") return openPane({ kind: page }); // the page moves beside the thread
+    if (panel.open && !page) composer.current?.focus();
+    setPage(null); setPanel((p) => ({ ...p, open: !!page || !p.open }));
+  };
 
   const suggest = (text: string) => {
     setFull(false);
     if (draft && mode !== "ai") { toast("Finish your code draft before adding a question"); return; }
     setMode("ai");
     setDraft(old => old ? old + "\n" + text : text);
-    composer.current?.focus();
+    if (page === "dashboard" || page === "article") { // asked from there: it stays in view beside the question
+      openPane({ kind: page });
+      requestAnimationFrame(() => composer.current?.focus()); // the question box isn't on screen until then
+    } else composer.current?.focus();
   };
   const openEnv = (l: "python" | "r") => { setEnvLang(l); setDialog("env"); };
   const openSettings = (x?: string) => { if (x) setSection(x as SettingsSection); setDialog("settings"); };
@@ -139,8 +148,8 @@ export function App() {
       else if (m && e.shiftKey && k === "n") { e.preventDefault(); setDialog("project"); }
       else if (m && e.shiftKey && k === "d") { e.preventDefault(); setDialog("db"); }
       else if (m && e.shiftKey && k === "l") { e.preventDefault(); flipMode(); }
-      else if (m && e.shiftKey && k === "h") { e.preventDefault(); setHome((h) => !h); }
-      else if (m && !e.shiftKey && k === "f" && !homeOn) { e.preventDefault(); setFinding(true); dispatchEvent(new Event("lathe-find")); }
+      else if (m && e.shiftKey && k === "h") { e.preventDefault(); setPage((p) => (p === "home" ? null : "home")); }
+      else if (m && !e.shiftKey && k === "f" && !page) { e.preventDefault(); setFinding(true); dispatchEvent(new Event("lathe-find")); }
       else if (m && k === "n") { e.preventDefault(); void lathe.newThread(); }
       else if (m && k === "o") { e.preventDefault(); void lathe.openProject(); }
       else if (m && k === ",") { e.preventDefault(); openSettings(); }
@@ -148,7 +157,7 @@ export function App() {
       else if (m && e.shiftKey && k === "j") { e.preventDefault(); openPane({ kind: "scratch" }); }
       else if (m && k === "j") { e.preventDefault(); togglePanel(); }
       else if (m && k === "l") { e.preventDefault(); setMode("ai"); composer.current?.focus(); }
-      else if (m && !homeOn && /^[1-9]$/.test(k) && panel.panes[+k - 1]) { e.preventDefault(); openPane(panel.panes[+k - 1]); }
+      else if (m && !page && /^[1-9]$/.test(k) && panel.panes[+k - 1]) { e.preventDefault(); openPane(panel.panes[+k - 1]); }
       else if (e.key === "Escape") {
         if (zoom) setZoom(null);
         else if (dialog) setDialog(null);
@@ -159,9 +168,9 @@ export function App() {
     return () => removeEventListener("keydown", key);
   });
 
-  // What is written there is seen there: the page opens when the AI writes, or you add something to it.
-  const openPaneNow = useRef(openPane); openPaneNow.current = openPane;
-  useEffect(() => lathe.onArticle((_, edit) => { if (edit) openPaneNow.current({ kind: "article" }); }), []);
+  // What is written there is seen there: it opens beside the thread when the AI writes, or you add something to it. A page you are on stays.
+  const beside = useRef(setPanel); beside.current = setPanel;
+  useEffect(() => lathe.onArticle((_, edit) => { if (edit) beside.current((p) => openIn(p, { kind: "article" })); }), []);
 
   const building = s?.paper.status === "building";
   useEffect(() => {
@@ -202,21 +211,24 @@ export function App() {
     document.body.classList.add("resizing");
   };
   // Preserve preferred pane widths when a narrow window temporarily constrains them.
-  const resultsOn = panel.open && !homeOn, wide = resultsOn && full;
+  const resultsOn = panel.open && !page, wide = resultsOn && full;
   const sidebar = side.show ? (resultsOn ? `min(${side.w}px, 100% - 780px)` : `${side.w}px`) : "0px";
   const results = `min(${res.w}px, 100% - ${sidebar} - 420px)`;
   const cols = [side.show && sidebar, !wide && "minmax(420px, 1fr)", resultsOn && (wide ? "minmax(0, 1fr)" : results)].filter(Boolean).join(" ");
 
+  /** The project's own pages: whole when you go to them, beside the thread when you want both. */
+  const pageView = (p: "dashboard" | "article") => p === "dashboard"
+    ? <Dashboard s={s} ask={suggest} open={(view) => openPane({ kind: "table", view })} />
+    : <ArticleView s={s} onAsk={suggest} openPart={(x) => openFigure({ step: x.step, thread: x.thread })} />;
   const front = () => {
     const pane = panel.panes.find((p) => paneKey(p) === panel.at);
     if (!pane) return <Launcher s={s} open={openPane} />;
     if (pane.kind === "step") return s.steps[pane.id] && <StepPane step={s.steps[pane.id]} print={printTheme(s)} zoom={setZoom} onAsk={suggest} openTable={openTable} />;
     if (pane.kind === "scratch") return <Scratchpad s={s} id={threadKey} zoom={setZoom} />;
     if (pane.kind === "map") return <MapView s={s} openStep={(id) => openPane({ kind: "step", id })} />;
-    if (pane.kind === "dashboard") return <Dashboard s={s} ask={suggest} open={view => openPane({ kind: "table", view })} />;
+    if (pane.kind === "dashboard" || pane.kind === "article") return pageView(pane.kind);
     if (pane.kind === "projectNotes") return <ProjectNotesView s={s} />;
     if (pane.kind === "github") return <GitHubPane s={s} />;
-    if (pane.kind === "article") return <ArticleView s={s} onAsk={suggest} openPart={(p) => openFigure({ step: p.step, thread: p.thread })} />;
     if (pane.kind === "models") return <ModelsView key={pane.start} s={s} start={pane.start} onAsk={suggest} />;
     if (pane.kind === "table") return <TableView dashboard={() => openPane({ kind: "dashboard" })} s={s} view={pane.view} pick={(view) => openPane({ kind: "table", view })} onSql={(sql) => edit("sql", sql)}
       onLoad={(sql, name, title) => { void lathe.runCode("sql", sql, name, title); toast(`A new step makes ${name}`); }} onAsk={suggest} />;
@@ -246,7 +258,7 @@ export function App() {
       <div className="body" style={{ gridTemplateColumns: cols }}>
         {side.show && (
           <div className="pane-wrap">
-            <Sidebar s={s} a={{ article: () => openPane({ kind: "article" }), projectNotes: () => openPane({ kind: "projectNotes" }), openTable, openFigure, figure: resultsOn && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, openFile: (name) => openPane({ kind: "table", view: { kind: "file", name } }), openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, home: homeOn, showHome: setHome, search: () => setDialog("palette"), hide: () => setSide({ ...side, show: false }), flipMode }} />
+            <Sidebar s={s} a={{ projectNotes: () => openPane({ kind: "projectNotes" }), openTable, openFigure, figure: resultsOn && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, openFile: (name) => openPane({ kind: "table", view: { kind: "file", name } }), openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, page, show: setPage, search: () => setDialog("palette"), hide: () => setSide({ ...side, show: false }), flipMode }} />
             <div className="handle r" onPointerDown={drag("side")} onDoubleClick={() => setSide({ ...side, w: 248 })} />
           </div>
         )}
@@ -255,16 +267,18 @@ export function App() {
             {!side.show && <button className="icon-b" title={keys("Sidebar  ⌘B")} onClick={() => setSide({ ...side, show: true })}><Icon.sidebar /></button>}
             <button className="crumb" title={keys("Switch project  ⌘⇧P")} aria-haspopup="dialog" onClick={() => setDialog("switch")}><b>{s.project.name}</b><Icon.down /></button>
             <span className="sep">/</span>
-            {homeOn ? <span className="crumb-now">Overview</span> : <ThreadTitle id={s.workspace.active} title={thread?.title ?? "New thread"} />}
+            {page ? <span className="crumb-now">{PAGES[page]}</span> : <ThreadTitle id={s.workspace.active} title={thread?.title ?? "New thread"} />}
             <span className="grow" />
             {!side.show && (["r", "python"] as const).filter((l) => s.kernels[l].status === "stopped" || s.kernels[l].problem).map((l) => (
               <button key={l} className="link-b" onClick={() => openEnv(l)}><Dot status="error" />{l === "r" ? "R" : "Python"} needs attention</button>
             ))}
-            {!homeOn && !fresh && <button className="paper-link" title="See this thread as a report" onClick={() => openForm("report")}><Icon.doc />Report</button>}
-            {!resultsOn && <button className="icon-b" title={keys("Side panel  ⌘J")} onClick={togglePanel}><Icon.panel /></button>}
+            {!page && !fresh && <button className="paper-link" title="See this thread as a report" onClick={() => openForm("report")}><Icon.doc />Report</button>}
+            {!resultsOn && <button className="icon-b" title={keys(page === "dashboard" || page === "article" ? "Beside the thread  ⌘J" : "Side panel  ⌘J")} onClick={togglePanel}><Icon.panel /></button>}
           </header>
-          {homeOn ? (
-            <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} openProject={(dir) => { stay.current = dir; void lathe.openProject(dir); }} newProject={() => setDialog("project")} /></main>
+          {page === "home" ? (
+            <main className="thread home-main"><ProjectHome s={s} open={(id) => { setPage(null); if (id !== s.workspace.active) void lathe.openThread(id); }} openProject={(dir) => { stay.current = dir; void lathe.openProject(dir); }} newProject={() => setDialog("project")} /></main>
+          ) : page ? (
+            <main className="thread"><div className="pane whole" key={threadKey + page}>{pageView(page)}</div></main>
           ) : <main className={`thread ${fresh ? "fresh" : ""}`}>
             {finding && <Find changed={s.items} close={() => { setFinding(false); composer.current?.focus(); }} />}
             <Thread key={threadKey} s={s} a={{
@@ -290,14 +304,14 @@ export function App() {
       {dialog === "env" && <EnvDialog s={s} lang={envLang} setLang={setEnvLang} close={() => setDialog(null)} />}
       {dialog === "project" && <NewProject close={() => setDialog(null)} />}
       {(dialog === "palette" || dialog === "switch") && <Palette key={dialog + s.project.dir} projectsOnly={dialog === "switch"} s={s} close={() => setDialog(null)} a={{
-        template: text => { setHome(false); suggest(text); requestAnimationFrame(() => composer.current?.focus()); },
+        template: text => { setPage(null); suggest(text); requestAnimationFrame(() => composer.current?.focus()); },
         message: (id, at, text) => {
-          setFinding(false); setHome(false); setJump({ key: `${s.project.dir}#${id}`, at, text });
+          setFinding(false); setPage(null); setJump({ key: `${s.project.dir}#${id}`, at, text });
           if (id !== s.workspace.active) void lathe.openThread(id);
         },
-        openFigure, find: () => { setHome(false); setFinding(true); }, mode: (m) => { setMode(m); setTimeout(() => composer.current?.focus()); }, open: openPane,
-        thread: () => setHome(false), openNotebook: () => void openNotebook(), settings: openSettings, switchProject: () => setDialog("switch"), addDb: () => setDialog("db"), newProject: () => setDialog("project"), openDb, openTable, env: openEnv,
-        toggleSide: () => setSide((x) => ({ ...x, show: !x.show })), toggleResults: togglePanel, flipMode, home: () => setHome(true),
+        openFigure, find: () => { setPage(null); setFinding(true); }, mode: (m) => { setMode(m); setTimeout(() => composer.current?.focus()); }, open: openPane, show: setPage,
+        thread: () => setPage(null), openNotebook: () => void openNotebook(), settings: openSettings, switchProject: () => setDialog("switch"), addDb: () => setDialog("db"), newProject: () => setDialog("project"), openDb, openTable, env: openEnv,
+        toggleSide: () => setSide((x) => ({ ...x, show: !x.show })), toggleResults: togglePanel, flipMode,
       }} />}
       {zoom && <Lightbox src={fileUrl(zoom)} close={() => setZoom(null)} />}
       <Toasts />

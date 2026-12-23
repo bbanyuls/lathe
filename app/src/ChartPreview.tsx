@@ -84,6 +84,7 @@ export function ChartPreview({ source, what, table, onAsk, pinned, pin }: {
   const swap = (axis: "x" | "y") => (v: string) => setSpec(now.kind === "scatter" && v === now[axis === "x" ? "y" : "x"]
     ? { ...now, x: now.y!, y: now.x, logX: now.logY, logY: now.logX } : { ...now, [axis]: v, ...(axis === "x" ? { logX: false } : { logY: false }) });
   const busy = JSON.stringify(now) !== JSON.stringify(drawn), left = total == null ? 0 : total - d.n, title = titleOf(drawn);
+  const says = d.n ? reading(drawn, d, cols.find((x) => x.name === drawn.x)?.kind === "year") : [], interval = (drawn.agg ?? "avg") === "avg" && !!(d.groups?.some((g) => g.lo != null) || d.line?.some((g) => g.lo != null));
   return <div className={`chart-preview ${busy ? "busy" : ""}`}>
     {!pinned && <>
     <div className="seg mini chart-kinds" role="group" aria-label="Chart">{KINDS.filter(can).map((k) => <button key={k} aria-pressed={now.kind === k} className={now.kind === k ? "on" : ""} onClick={() => k !== now.kind && pick(k)}>{NAMES[k]}</button>)}</div>
@@ -102,13 +103,13 @@ export function ChartPreview({ source, what, table, onAsk, pinned, pin }: {
     </details></>}
     {busy && err && <p className="say err">{err}</p>}
     <h3>{style.title.trim() || title}</h3>
-    {style.title.trim() && <div className="dim">{title}</div>}
+    {!pinned && style.title.trim() && <div className="dim">{title}</div>}
     {!d.n ? <p className="dim">No row has {drawn.y ? "both values" : "a value"}.</p> : <>
-      <p className="chart-summary" aria-live="polite">{reading(drawn, d, cols.find((x) => x.name === drawn.x)?.kind === "year").join(" ")}</p>
-      <div className={style.grid ? "" : "grid-off"} style={style.color ? { "--accent": style.color } as React.CSSProperties : undefined}><Drawing hint={!pinned} key={JSON.stringify(drawn)} s={drawn} d={d} title={title} years={cols.filter((x) => x.kind === "year").map((x) => x.name)} /></div>
+      <p className="chart-summary" aria-live="polite">{pinned ? <><b>{says[0]}</b> {says.slice(1).join(" ")}</> : says.join(" ")}</p>
+      <div className={style.grid ? "" : "grid-off"} style={style.color ? { "--accent": style.color } as React.CSSProperties : undefined}><Drawing note={pinned ? "" : interval ? `${drawn.kind === "trend" ? "The band is" : "Lines are"} the 95% interval of each average` : "Point at it, or use the arrow keys, to read values"} pinned={!!pinned} key={JSON.stringify(drawn)} s={drawn} d={d} title={title} years={cols.filter((x) => x.kind === "year").map((x) => x.name)} /></div>
     </>}
     <div className="chart-foot">
-      <span className="dim">{d.points && d.points.length < d.n ? `${num(d.points.length)} of ${rowsOf(d.n)} drawn, all counted` : `${left > 0 ? "" : "All "}${rowsOf(d.n)}`}{left > 0 && ` · ${num(left)} left out, ${drawn.logX || drawn.logY ? "empty or not above zero" : "empty"}`}</span>
+      <span className="dim">{pinned && `${style.title.trim() ? title : ""}${interval ? `${style.title.trim() ? ", with" : "With"} 95% intervals` : ""}${style.title.trim() || interval ? " · " : ""}`}{d.points && d.points.length < d.n ? `${num(d.points.length)} of ${rowsOf(d.n)} drawn, all counted` : `${left > 0 ? "" : "All "}${rowsOf(d.n)}`}{left > 0 && ` · ${num(left)} left out, ${drawn.logX || drawn.logY ? "empty or not above zero" : "empty"}`}</span>
       {!pinned && now.kind === "scatter" && (["x", "y"] as const).filter((a) => wide(now[a])).map((a) => { const k = a === "x" ? "logX" : "logY"; return <label key={a} className="check"><input type="checkbox" checked={!!now[k]} onChange={(e) => setSpec({ ...now, [k]: e.target.checked })} />Log scale for {now[a]}</label>; })}
     </div>
     {!pinned && <div className="chart-acts">
@@ -120,17 +121,17 @@ export function ChartPreview({ source, what, table, onAsk, pinned, pin }: {
 }
 
 /** The chart itself. One focus stop: the arrow keys walk through its points. */
-function Drawing({ hint, s, d, title, years }: { hint: boolean; s: ChartSpec; d: ChartData; title: string; years: string[] }) {
+function Drawing({ note, pinned, s, d, title, years }: { note: string; pinned: boolean; s: ChartSpec; d: ChartData; title: string; years: string[] }) {
   const [at, setAt] = useState<number | null>(null);
   // Drawn at the width it has, so its text stays the size of the rest in a narrow panel.
   const box = useRef<HTMLDivElement>(null), [width, setWidth] = useState(0);
   useLayoutEffect(() => {
-    const fit = () => setWidth(Math.max(240, Math.min(760, Math.floor(box.current!.clientWidth))));
+    const fit = () => setWidth(Math.max(240, Math.min(pinned ? 1200 : 760, Math.floor(box.current!.clientWidth))));
     fit();
     const o = new ResizeObserver(fit); o.observe(box.current!);
     return () => o.disconnect();
   }, []);
-  const v = useMemo(() => layout(s, d, years, width || 520), [s, d, width]);
+  const v = useMemo(() => layout(s, d, years, width || 520, pinned), [s, d, width]);
   const { marks, W, H, L, R, T, B, xs, ys, px, py } = v;
   const go = (e: React.KeyboardEvent) => {
     const i = at ?? 0, to = ({ ArrowLeft: i - 1, ArrowUp: s.kind === "groups" ? i - 1 : i + 1, ArrowRight: i + 1, ArrowDown: s.kind === "groups" ? i + 1 : i - 1, Home: 0, End: marks.length - 1 } as Record<string, number>)[e.key];
@@ -166,7 +167,7 @@ function Drawing({ hint, s, d, title, years }: { hint: boolean; s: ChartSpec; d:
     {m && <div className="chart-card" aria-hidden style={{ top: 14 + Math.max(0, Math.min(m.y - 30, H - 100)), ...(m.x > W / 2 ? { right: `calc(100% - ${m.x - 14}px)` } : { left: m.x + 14 }) }}>
       <b>{m.big}</b><span>{m.of}</span>{m.more.map(([k, v]) => <div key={k}><small>{k}</small><i>{v}</i></div>)}
     </div>}
-    <div className="chart-detail">{ (s.agg ?? "avg") === "avg" && (d.groups?.some((g) => g.lo != null) || d.line?.some((g) => g.lo != null)) ? `${s.kind === "trend" ? "The band is" : "Lines are"} the 95% interval of each average` : hint && "Point at it, or use the arrow keys, to read values"}</div>
+    {note && <div className="chart-detail">{note}</div>}
   </div>;
 }
 
@@ -178,9 +179,10 @@ function bands(line: NonNullable<ChartData["line"]>) {
 }
 
 type Tick = { at: number; text: string };
-function layout(s: ChartSpec, d: ChartData, years: string[], W: number) {
+function layout(s: ChartSpec, d: ChartData, years: string[], W: number, pinned: boolean) {
   const val = (c: string, v: number, of = c) => `${c} ${years.includes(of) ? v : fmt(v)}`.trim();
-  const groups = d.groups, T = 10, R = 18, B = 28, H = groups ? 48 + 30 * groups.length : Math.round(Math.min(320, W * .62));
+  const groups = d.groups, T = 10, R = 18, B = 28, level = pinned ? Math.round(Math.min(W > 800 ? 300 : 250, W * .5)) : 0; // on the dashboard, charts side by side are the same height
+  const H = groups ? Math.max(level, 48 + 30 * groups.length) : level || Math.round(Math.min(320, W * .62));
   const L = groups ? Math.min(150, W * .42, 26 + 6.6 * Math.max(...groups.map((g) => Math.min(20, g.name.length)))) : 58;
   const around = (v: number[]) => { let lo = Math.min(...v), hi = Math.max(...v); if (lo === hi) { const p = Math.abs(lo) * .1 || 1; lo -= p; hi += p; } return [lo, hi]; };
   const scale = (v: number[], log?: boolean, zero?: boolean, pad = .04): { lo: number; hi: number; log: boolean; ticks: Tick[] } => {
@@ -201,7 +203,7 @@ function layout(s: ChartSpec, d: ChartData, years: string[], W: number) {
   const more = (p: { n: number; lo: number | null; hi: number | null }): [string, string][] => [["Rows", num(p.n)], ...(p.lo != null ? [["95% interval", `${fmt(p.lo)} to ${fmt(p.hi!)}`] as [string, string]] : [])];
   const interval = (p: { lo: number | null; hi: number | null }) => (p.lo != null ? ` · 95% interval ${fmt(p.lo)} to ${fmt(p.hi!)}` : "");
   if (groups) {
-    const x = scale(ends(groups), false, s.agg === "sum"), px = place(x, L, W - R), py = (i: number) => T + 15 + i * 30;
+    const x = scale(ends(groups), false, s.agg === "sum"), px = place(x, L, W - R), row = (H - 48) / groups.length, py = (i: number) => T + row / 2 + i * row;
     return { W, H, L, R, T, B, xs: x.ticks, ys: [] as Tick[], px, py, marks: groups.map((g, i) => ({ x: px(g.value), y: py(i), big: fmt(g.value), of: g.name, more: more(g), say: `${g.name} · ${fmt(g.value)} from ${rowsOf(g.n)}${interval(g)}` })) };
   }
   if (s.kind === "hist") {
