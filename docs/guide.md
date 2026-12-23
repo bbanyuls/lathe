@@ -20,6 +20,8 @@ Everything the app can do, grouped by what you're trying to get done. New here? 
 ## Staying in control
 
 - **You decide what it may do.** Under the message box: **Talk only** (no code runs), **Ask every time** (the default), **Ask when it matters** (analysis runs; writing files, going online, running programs, unknown packages and reading outside the project wait for you) or **Full access**. Lathe judges this by reading the code. It is not a sandbox: code written to hide what it does could get past it.
+- **See what needs you.** Threads that wait for your answer, or have one you haven't read, come first in the sidebar, followed by those still working. A step that waits for you sits just above the message box.
+- **At a glance.** A card beside the thread counts its figures, models, tables and steps, and shows what is left of your usage limits.
 - **Private by default.** Your code runs on your computer. The AI sees column names, what steps print, their first plot, your notes, and 20 sample rows of a table it looks at. Turn the sample rows off in Settings.
 - **Usage.** Each answer says how many tokens it took. **Settings → Usage** shows what your plan has left and what Lathe used in 30 days, by project and model. The AI only gets Lathe's own tools, never the connectors of your Claude account.
 

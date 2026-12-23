@@ -117,6 +117,8 @@ export type ThreadMeta = {
   steps: number;
   live?: boolean; // its R and Python are running
   status?: "idle" | "working" | "waiting";
+  note?: string; // what it waits for, is doing, or answered while you were elsewhere
+  unseen?: boolean; // it finished while you were in another thread
 };
 
 export type DbKind = "duckdb" | "sqlite" | "postgres" | "mysql";
@@ -229,7 +231,7 @@ export type State = {
   looks?: Look[];
   tables: Record<string, Table>;
   kernels: Record<"r" | "python", { status: string; version: string; packages: string[]; parquet?: boolean; missing?: string[]; problem?: string | null }>;
-  agent: { status: "idle" | "working"; account: string; error: string | null; turns: number; fixing?: string; loading?: boolean }; // fixing: the step you asked it to correct. loading: running the kept steps again first, after reopening
+  agent: { status: "idle" | "working"; account: string; error: string | null; turns: number; fixing?: string; loading?: boolean; since?: number }; // since: when it started. fixing: the step you asked it to correct. loading: running the kept steps again first, after reopening
   settings: Settings;
   check: { status: "idle" | "running" | "same" | "different" | "failed"; detail: string };
   paper: Paper;

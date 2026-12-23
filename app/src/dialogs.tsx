@@ -38,7 +38,8 @@ const sections: [SettingsSection, string, React.ReactNode, string, string][] = [
   ["about", "About", <Icon.refresh />, "Version and updates", "download install release"],
 ];
 
-export function SettingsDialog({ s, section, setSection, close, systemDark }: { s: State; section: SettingsSection; setSection: (x: SettingsSection) => void; close: () => void; systemDark: boolean }) {
+/** Settings, in place of the thread: the sidebar stays, so you can go straight back to any thread. */
+export function SettingsPage({ s, section, setSection, close, systemDark }: { s: State; section: SettingsSection; setSection: (x: SettingsSection) => void; close: () => void; systemDark: boolean }) {
   const set = (patch: Partial<Settings>) => lathe.settings(patch);
   const st = s.settings;
   const [query, search] = useState("");
@@ -48,9 +49,9 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
   const choose = (id: SettingsSection) => { setSection(id); search(""); };
   const darkNow = st.appearance === "dark" || (st.appearance === "system" && systemDark);
   return (
-    <Modal title="Settings" close={close} className="settings">
+    <main className="settings" aria-label="Settings">
+      <button className="modal-x" onClick={close} title="Close settings  Esc" aria-label="Close settings"><Icon.x /></button>
       <nav className="s-nav">
-        <div className="s-title">Settings</div>
         <input type="search" aria-label="Search settings" placeholder="Search settings" value={query} onChange={e => search(e.target.value)}
           onKeyDown={e => {
             if (e.key === "Escape" && query) { e.preventDefault(); e.stopPropagation(); search(""); }
@@ -111,7 +112,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
         {current === "ai" && (
           <>
             <h2>AI</h2>
-            <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this computer, signed in to your own plan or key.</p>
+            <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this computer, with your own account.</p>
             <ClaudeStatus account={s.agent.account} />
             <div className="models">{MODELS.map(([id, name, sub]) => (
               <button key={id} className={st.model === id ? "on" : ""} onClick={() => set({ model: id })}><b>{name}</b><small>{sub}</small>{st.model === id && <Icon.check />}</button>
@@ -145,7 +146,7 @@ export function SettingsDialog({ s, section, setSection, close, systemDark }: { 
           </>
         )}
       </div>
-    </Modal>
+    </main>
   );
 }
 

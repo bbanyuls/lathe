@@ -36,6 +36,15 @@ function isDark(file: string) {
   return tones.get(file)!;
 }
 
+type Standing = NonNullable<ThreadMeta["status"]>;
+const standing = (s: Session): Standing => Object.values(s.state.steps).some((x) => x.status === "proposed") ? "waiting" : s.state.agent.status === "working" ? "working" : "idle";
+/** One line about a thread: the step it wants to run or is running, or what it answered. */
+function noteOf(s: Session, is: Standing) {
+  if (is !== "idle") return Object.values(s.state.steps).findLast((x) => x.status === (is === "waiting" ? "proposed" : "running"))?.title ?? (is === "waiting" ? "A step" : "Thinking");
+  const last = s.state.items.findLast((i) => i.kind === "say" || i.kind === "error");
+  return last && "text" in last ? last.text.replace(/```[\s\S]*?```/g, "").replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim().slice(0, 160) : "";
+}
+
 export class Project {
   readonly dir: string;
   private lathe: string;
@@ -132,8 +141,8 @@ export class Project {
   workspace(): Workspace {
     const threads = [...this.meta.threads].sort((a, b) => b.updated - a.updated).map((t) => {
       const s = this.sessions.get(t.id);
-      const status: ThreadMeta["status"] = !s ? "idle" : Object.values(s.state.steps).some((x) => x.status === "proposed") ? "waiting" : s.state.agent.status === "working" ? "working" : "idle";
-      return { ...t, live: !!s, status };
+      const status = s ? standing(s) : "idle", unseen = this.unseen.has(t.id);
+      return { ...t, live: !!s, status, unseen, note: s && status !== "idle" ? noteOf(s, status) : this.unseen.get(t.id) };
     });
     const rt = env.runtime(this.dir, this.envConfig);
     const k = this.active?.state.kernels;
@@ -145,16 +154,16 @@ export class Project {
   push() { if (!this.disposed) this.send(structuredClone({ ...this.active.state, workspace: this.workspace() })); }
 
   /** A thread changed: keep its title and step count in the index, and show it if it's the one open. */
-  private doing = new Map<string, "working" | "waiting" | "idle">();
+  private doing = new Map<string, Standing>();
+  private unseen = new Map<string, string>(); // threads that finished while another was open, and what they answered: their kernels may be stopped by now
   /** Say when a thread stops working, once it stays stopped: a queued question may follow at once. */
   private news(threadId: string, s: Session) {
-    const now = () => Object.values(s.state.steps).some((x) => x.status === "proposed") ? "waiting" as const : s.state.agent.status === "working" ? "working" as const : "idle" as const;
-    const was = this.doing.get(threadId), is = now(); this.doing.set(threadId, is);
+    const was = this.doing.get(threadId), is = standing(s); this.doing.set(threadId, is);
     if (was !== "working" || is === "working") return;
     setTimeout(() => {
-      if (this.disposed || now() !== is) return;
-      const last = s.state.items.findLast((i) => i.kind === "say" || i.kind === "error"), step = Object.values(s.state.steps).find((x) => x.status === "proposed");
-      const text = is === "waiting" ? `Waiting for you: ${step?.title ?? "a step"}` : last && "text" in last ? last.text.replace(/```[\s\S]*?```/g, "").replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim().slice(0, 160) : "Done";
+      if (this.disposed || standing(s) !== is) return;
+      if (is === "idle" && threadId !== this.meta.active) { this.unseen.set(threadId, noteOf(s, is)); this.push(); }
+      const text = is === "waiting" ? `Waiting for you: ${noteOf(s, is)}` : noteOf(s, is) || "Done";
       this.onNews?.({ thread: threadId, title: this.meta.threads.find((t) => t.id === threadId)?.title ?? "Lathe", text });
     }, 400);
   }
@@ -355,6 +364,7 @@ export class Project {
   open(threadId: string) {
     if (!this.meta.threads.some((t) => t.id === threadId)) return;
     this.meta.active = threadId;
+    this.unseen.delete(threadId);
     this.used.set(threadId, Date.now());
     this.active = this.sessions.get(threadId) ?? this.start(threadId);
     this.save();

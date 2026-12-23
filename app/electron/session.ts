@@ -672,7 +672,7 @@ How to work:
     let completed = false;
     if (!fixing) this.state.items.push({ kind: "you", text, ...(pictures?.length ? { pictures } : {}), ...(this.sessionId && !this.said ? {} : { at: this.said }) });
     const from = this.state.items.length, model = this.state.settings.model; // what this answer adds, and who gives it
-    this.state.agent = { ...this.state.agent, status: "working", error: null, fixing: fixing?.id };
+    this.state.agent = { ...this.state.agent, status: "working", error: null, fixing: fixing?.id, since: Date.now() };
     this.changed();
     const abort = this.abort = new AbortController();
     try {
@@ -709,7 +709,7 @@ How to work:
             const file = /^What is in (.+)$/.exec(name)?.[1], looks = this.state.looks ?? [];
             if (file && !looks.some((l) => l.name === file && l.text === text)) this.state.looks = [...looks, { name: file, text, at: from }].slice(-30);
           }
-          this.state.agent.account = m.apiKeySource === "none" ? "your Claude plan" : "API key";
+          this.state.agent.account = m.apiKeySource === "none" ? "your Claude account" : "API key";
         } else if (m.type === "system" && m.subtype === "compact_boundary") {
           this.told.clear(); // a long conversation was shortened, and this may have gone with it
         } else if (m.type === "stream_event") {
