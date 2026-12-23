@@ -1,0 +1,22 @@
+name: Something went wrong
+description: A bug, a wrong number, or an answer the data doesn't support
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What you asked or did, what you got, and what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: step
+    attributes:
+      label: The step, if there is one
+      description: Its code and what it printed. Leave out private data; a few made-up rows work well.
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      placeholder: macOS 15 on Apple silicon, Lathe 1.0.0
+    validations:
+      required: true
