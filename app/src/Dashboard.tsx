@@ -55,7 +55,7 @@ export function Dashboard({ s, open, ask }: { s: State; open: (v: View) => void;
     <button className="btn sm pri" onClick={() => ask("Make a dashboard of the most useful charts in this project's data.")}>Ask for a dashboard</button></div>;
   return <div className="board">
     {filters.length > 0 && <div className="board-by" role="group" aria-label="Filters">
-      {filters.map(([name, x]) => <label key={name} className={picked[name] ? "on" : ""}><span>{name}</span><select aria-label={name} value={picked[name] ?? ""} onChange={(e) => pick({ ...picked, [name]: e.target.value })}><option value="">All</option>{[...x.values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((v) => <option key={v}>{v}</option>)}</select></label>)}
+      {filters.map(([name, x]) => <label key={name} className={picked[name] ? "on" : ""}><span>{name.replace(/_/g, " ")}</span><select aria-label={name} value={picked[name] ?? ""} onChange={(e) => pick({ ...picked, [name]: e.target.value })}><option value="">All</option>{[...x.values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map((v) => <option key={v}>{v}</option>)}</select></label>)}
       {active.length > 0 && <button className="btn sm ghost" onClick={() => pick({})}>Clear</button>}
     </div>}
     <div className="board-grid">{pins.map((p, n) => {

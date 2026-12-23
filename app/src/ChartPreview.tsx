@@ -31,7 +31,7 @@ export function reading(s: ChartSpec, d: ChartData, year: boolean): string[] {
     if (d.count! > g.length) out.push(`Shown: the ${g.length} largest of ${num(d.count!)} groups.`);
   } else {
     const a = d.line![0], b = d.line!.at(-1)!, when = (x: typeof a) => (year || d.unit !== "year" ? x.name : x.name.slice(0, 4));
-    if (a === b) return ["There is only one point in time."];
+    if (a === b) return [`${fmt(a.value)} in ${when(a)}.`, "There is only one point in time."];
     out.push(`From ${fmt(a.value)} in ${when(a)} to ${fmt(b.value)} in ${when(b)}${a.value > 0 && b.value > 0 ? ` (${b.value >= a.value ? "+" : "−"}${Math.abs((b.value / a.value - 1) * 100).toFixed(0)}%)` : ""}.`);
     if (a.lo != null && b.lo != null && a.lo <= b.hi! && b.lo <= a.hi!) out.push("The 95% intervals of those two overlap.");
     const ns = d.line!.map((p) => p.n), lo = Math.min(...ns), hi = Math.max(...ns);
@@ -152,6 +152,7 @@ function Drawing({ note, pinned, s, d, title, years }: { note: string; pinned: b
       {s.kind !== "groups" && ys.map((t) => <g key={`y${t.at}`}><path className="grid" d={`M${L} ${py(t.at)}H${W - R}`} /><text x={L - 8} y={py(t.at) + 4} textAnchor="end">{t.text}</text></g>)}
       {s.kind === "trend" && <>
         {(s.agg ?? "avg") === "avg" && bands(d.line!).map((run, i) => <path key={i} className="band" d={`M${run.map((p) => `${px(p.at)} ${py(p.hi!)}`).join("L")}L${[...run].reverse().map((p) => `${px(p.at)} ${py(p.lo!)}`).join("L")}Z`} />)}
+        {marks.length === 1 && <>{d.line![0].lo != null && <path className="line" d={`M${marks[0].x} ${py(d.line![0].lo)}V${py(d.line![0].hi!)}`} />}<circle className="active" cx={marks[0].x} cy={marks[0].y} r="4.5" /></>}
         <path className="line" d={`M${d.line!.map((p) => `${px(p.at)} ${py(p.value)}`).join("L")}`} />
         {m && <><path className="cross" d={`M${m.x} ${T}V${H - B}`} /><circle className="active" cx={m.x} cy={m.y} r="4" /></>}
       </>}
@@ -215,7 +216,7 @@ function layout(s: ChartSpec, d: ChartData, years: string[], W: number, pinned: 
     const l = d.line!, [lo, hi] = around(l.map((p) => p.at)), x = { lo, hi, log: false }, y = scale(ends(l), false, s.agg === "sum"), px = place(x, L, W - R - 6), py = place(y, H - B, T);
     const yearly = d.unit === "year", every = Math.max(1, Math.ceil(l.length / Math.max(2, Math.floor(W / 95)))), long = hi - lo > 200 * 86400;
     const day = (name: string) => new Date(name.slice(0, 10) + "T00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", month: "short", ...(long ? { year: "numeric" } : { day: "numeric" }) });
-    const xs = l[0].at === +l[0].name ? ticks(lo, hi, 5).filter((t) => t % 1 === 0).map((at) => ({ at, text: String(at) })) : l.filter((_, i) => i % every === 0).map((p) => ({ at: p.at, text: yearly ? p.name.slice(0, 4) : day(p.name) }));
+    const xs = l.length > 1 && l[0].at === +l[0].name ? ticks(lo, hi, 5).filter((t) => t % 1 === 0).map((at) => ({ at, text: String(at) })) : l.filter((_, i) => i % every === 0).map((p) => ({ at: p.at, text: yearly ? p.name.slice(0, 4) : day(p.name) }));
     return { W, H, L, R, T, B, xs, ys: y.ticks, px, py, marks: l.map((p) => ({ x: px(p.at), y: py(p.value), big: fmt(p.value), of: yearly ? p.name.slice(0, 4) : p.name, more: more(p), say: `${yearly ? p.name.slice(0, 4) : p.name} · ${fmt(p.value)} from ${rowsOf(p.n)}${interval(p)}` })) };
   }
   const pts = d.points!, x = scale(pts.map((p) => p[0]), s.logX), y = scale(pts.map((p) => p[1]), s.logY), px = place(x, L, W - R), py = place(y, H - B, T);
