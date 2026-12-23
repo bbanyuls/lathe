@@ -28,11 +28,16 @@ const cases: [string, string, string, string][] = [
   ["the years between two years are a sum anyone can do", "From 1970 to 2003 it grew. Over 33 years that adds up.", "", ""],
   ["other counts of years still need a source", "From 1970 to 2003 it grew. Over 21 years that adds up.", "", "no"],
   ["both ends of a range", "Between 0.21 and 0.33 (0.21–0.33).", "0.2100 0.3300", "yes,yes,yes,yes"],
+  ["rounded to tens and hundreds", "Madrid earns €28,100, which is €7,370 more, by €6,600 to €8,700.", "28094.878 7372 6555 8681", "yes,yes,yes,yes"],
+  ["not to a figure further off", "It is 28,100, or 7,370.", "28161 7376", "no,no"],
+  ["one digit and zeros could stand for too much", "It is about 7,000.", "7372", "no"],
   ["names and versions aren't numbers", "Use HC3, x12 and R 4.6.1.", "", ""],
 ];
 for (const [name, text, out, want] of cases) ok(name, verdict(text, out) === want);
 ok("an earlier answer can't draw on a later step", evidence([], { s1: step(1, "42.5") }).length === 0);
 ok("a failed step is not evidence", evidence([{ kind: "step", id: "s1" }], { s1: step(1, "42.5", { status: "error" }) }).length === 0);
+ok("of several that round to it, the nearest is the source", trace("Up to 8,700.", from("8650 8681"))[0].source.raw === "8681");
+ok("a newer step comes before a nearer number", trace("It is 20,700.", evidence([{ kind: "step", id: "s1" }, { kind: "step", id: "s2" }], { s1: step(1, "20682"), s2: step(2, "20722.425") }))[0].source.step === "s2");
 ok("code and formulas are skipped in the paper's check", trace(proseOnly("`x = 44.4` and $a = 55.5$ but 66.6"), []).length === 1);
 
 const env = { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U };
