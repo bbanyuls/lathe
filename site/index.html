@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
+<link rel="canonical" href="https://lathe.bernardbanyuls.workers.dev/">
 <title>Lathe: ask your data a question and check the answer</title>
 <meta name="description" content="A desktop app for data analysis. Ask in plain words. Lathe runs SQL, R and Python on your computer and links the numbers in its answer to the step that produced them.">
 <meta property="og:title" content="Lathe">
@@ -29,7 +29,7 @@ try {
 <header>
   <div class="wrap">
     <a class="brand" href="#main"><img src="lathe.png" alt="" width="28" height="28">Lathe</a>
-    <nav id="nav" aria-label="Main"><a href="#kinds">Examples</a><a href="#graphs">Graphs</a><a href="#dashboard">Dashboards</a><a href="#write">Papers</a><a href="#privacy">Privacy</a></nav>
+    <nav id="nav" aria-label="Main"><a href="#kinds">Examples</a><a href="#graphs">Graphs</a><a href="#dashboard">Dashboards</a><a href="#write">Papers</a><a href="#privacy">Privacy</a><a href="https://github.com/bbanyuls/lathe">GitHub</a></nav>
     <div class="actions">
       <a href="#examples"><span>Try a demo</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></a>
       <button class="appearance" hidden>
@@ -45,13 +45,13 @@ try {
   <h1>Ask your data. <br>Check the <em>answer.<svg aria-hidden="true" viewBox="0 0 196 14" preserveAspectRatio="none"><path/><circle cx="196" cy="0" r="3.4"/></svg></em></h1>
   <p class="lede">Lathe runs SQL, R and Python on your computer and shows you where each number came from.</p>
   <div id="app">
-    <svg class="ridges" viewBox="0 0 1440 650" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <canvas class="ridges" aria-hidden="true"></canvas>
     <div class="tour" role="group" aria-label="Explore a project in Lathe">
       <button aria-pressed="true" aria-controls="analysis"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16V9m5 7V4m5 12V7m5 9v-5"/></svg>Analyze</button>
       <button aria-pressed="false" aria-controls="trace"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5M6 9l2 2 3-4"/></svg>Verify</button>
       <button aria-pressed="false" aria-controls="draft"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6M15 2a2 2 0 0 1 3 3l-9 9-4 1 1-4Z"/></svg>Write</button>
     </div>
-    <div class="screens" aria-live="polite">
+    <div class="screens stack" aria-live="polite">
       <figure id="analysis">
         <div class="mini">
           <p class="bubble">Which countries grew fastest from 1970 to 2003?</p>
@@ -72,7 +72,7 @@ try {
           <picture>
             <source media="(max-width: 640px)" srcset="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='1'%20height='1'/%3E">
             <source data-dark media="(prefers-color-scheme: dark)" srcset="answer-dark.webp">
-            <img src="answer.webp" width="2200" height="1840" fetchpriority="high" alt="Lathe ranks ten countries by growth in GDP per person. China leads at 7.2% a year.">
+            <img src="answer.webp" width="2200" height="1900" fetchpriority="high" alt="Lathe ranks ten countries by growth in GDP per person. China leads at 7.2% a year.">
           </picture>
         </a>
         <figcaption><a href="#examples">Explore the top ten <span aria-hidden="true">↓</span></a></figcaption>
@@ -96,7 +96,7 @@ try {
           <picture>
             <source media="(max-width: 640px)" srcset="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='1'%20height='1'/%3E">
             <source data-dark media="(prefers-color-scheme: dark)" srcset="trace-dark.webp">
-            <img src="trace.webp" width="2200" height="1840" fetchpriority="low" alt="Lathe highlights 7.21 in the Python output that supports 7.2% in the answer.">
+            <img src="trace.webp" width="2200" height="1900" fetchpriority="low" alt="Lathe highlights 7.21 in the Python output that supports 7.2% in the answer.">
           </picture>
         </a>
         <figcaption><a href="#examples">Check the 7.2% figure <span aria-hidden="true">↓</span></a></figcaption>
@@ -118,7 +118,7 @@ try {
           <picture>
             <source media="(max-width: 640px)" srcset="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='1'%20height='1'/%3E">
             <source data-dark media="(prefers-color-scheme: dark)" srcset="article-dark.webp">
-            <img src="article.webp" width="2200" height="1840" fetchpriority="low" alt="The article editor with the GDP chart inserted below the first paragraph.">
+            <img src="article.webp" width="2200" height="1900" fetchpriority="low" alt="The article editor with the GDP chart inserted below the first paragraph.">
           </picture>
         </a>
         <figcaption><a href="lathe-example.pdf">Read the sample report <span aria-hidden="true">↗</span></a></figcaption>
@@ -127,7 +127,7 @@ try {
   </div>
 </section>
 
-<section class="wrap" id="kinds">
+<section class="tone stone" id="kinds"><div class="wrap">
   <div class="mid"><h2>Bring any question</h2><p>Four more questions typed into Lathe, and what it found.</p></div>
   <div class="gallery-controls" role="group" aria-label="Browse examples">
     <button aria-label="Previous example"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
@@ -157,9 +157,9 @@ try {
     </figure>
   </div>
   <p class="small note">The answers are shortened, and we redrew the graphs in Lathe to show each finding.</p>
-</section>
+</div></section>
 
-<section class="wrap examples" id="examples">
+<section class="tone night examples" id="examples"><div class="wrap">
   <div class="mid"><h2>Follow a number back to its source</h2><p>Choose an underlined number to see the original output and how Lathe rounded it.</p></div>
   <div class="asks" role="group" aria-label="Example analyses">
     <button aria-pressed="true" aria-controls="t3"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v10M10 8v9M16 3v10"/><path stroke-width="4" d="M4 10h.1M10 13h.1M16 8h.1"/></svg>Income gap</button>
@@ -167,7 +167,7 @@ try {
     <button aria-pressed="false" aria-controls="t1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15l5-6 4 3 7-8m-5 0h5v5"/></svg>Growth</button>
   </div>
   <div class="app">
-    <div class="threads">
+    <div class="threads stack">
       <article id="t1" class="away" inert>
         <p class="you">Which countries grew fastest?</p>
         <div class="answer">
@@ -182,6 +182,7 @@ try {
               <button aria-pressed="false" aria-controls="ranking">Top 10</button>
             </div>
           </figcaption>
+          <div class="stack">
           <div id="trend">
             <div class="plot" role="group" aria-label="GDP per person in 152 countries relative to 1970">
               <div class="levels" aria-hidden="true"><span>10×</span><span>5×</span><span>1×</span></div>
@@ -204,6 +205,7 @@ try {
               <li style="--v:4.55"><span>Macao</span><i></i><b>4.6%</b></li>
               <li style="--v:4.42"><span>Thailand</span><i></i><b>4.4%</b></li>
             </ol>
+          </div>
           </div>
         </figure>
         <button class="ran">4 steps in SQL and Python</button>
@@ -279,10 +281,10 @@ try {
       <p class="small">A number can match the output even when the conclusion is wrong. Check the step in context.</p>
     </aside>
   </div>
-</section>
-<p class="wrap small note">Adapted from three Lathe conversations. We shortened the answers and redrew the charts.</p>
+  <p class="small note">Adapted from three Lathe conversations. We shortened the answers and redrew the charts.</p>
+</div></section>
 
-<section class="wrap lost">
+<section class="tone peach"><div class="wrap lost">
   <div>
     <h2>When the AI miscounts</h2>
     <p>The AI reported that China’s GDP per person grew in <span class="mistake">33 of 34</span> years. Lathe flagged 33 because it didn’t appear in the output.</p>
@@ -297,7 +299,7 @@ try {
     </div>
     <div class="years" aria-hidden="true"><span>1971</span><span>1979</span><span>1987</span><span>1995</span><span>2003</span></div>
   </figure>
-</section>
+</div></section>
 
 <section class="wrap" id="graphs">
   <div class="side"><h2>The same code, a clearer graph</h2><p>Write plain ggplot2 or Matplotlib. Lathe names the lines, clears the clutter and follows your theme.</p></div>
@@ -307,7 +309,7 @@ try {
   </div>
 </section>
 
-<section class="wrap" id="dashboard">
+<section class="tone lilac" id="dashboard"><div class="wrap">
   <div class="mid"><h2>One filter changes every chart</h2><p>Pin charts from a conversation to build a dashboard. Try filtering this sample household survey.</p></div>
   <div class="board">
     <div class="by" role="group" aria-label="Work"><span aria-hidden="true">Work</span></div>
@@ -317,7 +319,7 @@ try {
     <figure class="card"><figcaption>Average by household size<b></b><span></span></figcaption><svg role="img" aria-label="Average income by household size"></svg></figure>
     <p class="small" role="status"></p>
   </div>
-</section>
+</div></section>
 
 <section class="wrap publication" id="write">
   <div>
@@ -335,7 +337,7 @@ try {
   </a>
 </section>
 
-<section class="wrap allow" id="allow">
+<section class="tone peach" id="allow"><div class="wrap allow">
   <div>
     <h2>You decide what runs</h2>
     <p>Read a step before it runs, change it, or skip it. Pick how much you want to be asked.</p>
@@ -369,7 +371,7 @@ t.test(income ~ region,
     </div>
     <button class="again" hidden>Start again</button>
   </div>
-</section>
+</div></section>
 
 <section class="wrap works">
   <h2>Works with what you have</h2>
@@ -383,7 +385,7 @@ t.test(income ~ region,
   </dl>
 </section>
 
-<section class="dark" id="privacy">
+<section class="tone stone privacy" id="privacy">
   <div class="wrap">
     <h2>What leaves your computer</h2>
     <p>The code runs on your machine. To answer you, the AI has to see part of the work.</p>
@@ -398,16 +400,17 @@ t.test(income ~ region,
 <section class="wrap faq" id="questions">
   <h2>Questions</h2>
   <div>
-  <details><summary>When can I try it?</summary><p>There’s no download yet. When the macOS and Windows builds are ready, you’ll find them here.</p></details>
-  <details><summary>Which AI does it use?</summary><p>Claude, through the Claude Code already on your computer. You sign in with your own account. Lathe sells no tokens and adds no charge.</p></details>
+  <details><summary>When can I try it?</summary><p>Now, if you’re happy to run it from source on macOS or Windows. The <a href="https://github.com/bbanyuls/lathe#run-it">steps are on GitHub</a>. There’s no installer yet.</p></details>
+  <details><summary>Which AI does it use?</summary><p>Claude, through the Claude Code on your computer, with your own API key. Lathe sells no tokens and adds no charge.</p></details>
+  <details><summary>Is it open source?</summary><p>Yes, under the MIT licence, so you can read it, change it and share your version. The toolkit it uses to talk to Claude belongs to Anthropic and has its own terms.</p></details>
   <details><summary>Can I write the code myself?</summary><p>Yes. Write a step in SQL, R or Python from the + menu, or change one the AI wrote.</p></details>
   <details><summary>What happens when the AI’s code fails?</summary><p>It corrects the step in place and you see the version that works. The failed attempts stay in the step’s details.</p></details>
   <details><summary>Where does the example data come from?</summary><p>Penn World Table 6.2, with 152 countries from 1970 to 2003. Growth is the constant yearly rate that takes a country from its first value to its last. The household survey is made up.</p><p>The airline passengers, the CO₂ record from Mauna Loa and the Palmer penguins come with R. The shop is made up.</p></details>
   </div>
 </section>
-<section class="wrap soon"><img src="lathe.png" alt="" width="72" height="72"><h2>Coming to macOS and Windows</h2><p>Works with your own Claude plan. <a href="#examples">Explore the examples again</a></p></section>
+<section class="tone night soon"><canvas class="ridges" aria-hidden="true"></canvas><div class="wrap"><img src="lathe.png" alt="" width="72" height="72"><h2>Open source, on your computer</h2><p>Run it from source on macOS or Windows.</p><div class="downloads"><a href="https://github.com/bbanyuls/lathe">See the code on GitHub <span aria-hidden="true">↗</span></a><a href="https://github.com/bbanyuls/lathe/blob/main/docs/guide.md">Read the guide <span aria-hidden="true">↗</span></a></div></div></section>
 </main>
-<footer class="wrap"><p>Lathe is made by Bernard Banyuls.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006. Penguins: Gorman, Williams and Fraser, 2014. CO₂: Keeling and Whorf, Scripps.</p></footer>
+<footer class="wrap"><p>Lathe is made by Bernard Banyuls. It isn’t made or endorsed by Anthropic.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006. Penguins: Gorman, Williams and Fraser, 2014. CO₂: Keeling and Whorf, Scripps.</p></footer>
 <dialog class="viewer" aria-labelledby="picture-title">
   <div class="tools">
     <b id="picture-title"></b>

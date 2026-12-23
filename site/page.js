@@ -96,7 +96,11 @@ Years where Madrid > Andalusia: 10 of 10`],
 };
 const $ = (selector, within = document) => within.querySelector(selector), $$ = (selector, within = document) => [...within.querySelectorAll(selector)];
 const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
-const press = (buttons, on) => buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === on)));
+const pills = new Map(); // a group of buttons, and what moves its highlight
+const press = (buttons, on) => {
+  buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === on)));
+  pills.get(on?.parentElement)?.();
+};
 const comma = (value) => Math.round(value).toLocaleString("en-US");
 const percent = (value) => value.toFixed(1).replace("-", "−") + "%";
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -104,7 +108,7 @@ const still = matchMedia("(prefers-reduced-motion: reduce)");
 // Beside the answer are the steps it rests on. One is open; a number opens the step that printed it.
 const where = $("#where"), list = $(".steps");
 let thread, pinned;
-function show({ step, number }) {
+function show({ step, number }, chosen) {
   const [title, language, text] = steps[thread][step], find = number?.dataset.find;
   $$(".answer button").forEach((b) => b.classList.toggle("current", b === number));
   const description = `Step ${step + 1}, ${title}, ${language} output`;
@@ -129,13 +133,17 @@ function show({ step, number }) {
   printed.append(make("span", { className: "rows" }, ...part(0, sentence || text.length)));
   if (sentence) printed.append(make("span", { className: "sentence" }, ...part(sentence, text.length)));
   printed.style.setProperty("--chars", Math.max(...(sentence ? text.slice(0, sentence) : text).split("\n").map((l) => l.length)));
+  if (chosen) printed.className = "swept";
   list.children[step].append(printed);
+  const rounded = $(".rounded");
+  rounded.classList.remove("swept-in");
+  if (chosen && number) { rounded.offsetWidth; rounded.classList.add("swept-in"); }
   if (find) printed.scrollLeft = Math.max(0, mark.offsetLeft + mark.offsetWidth + 9 - printed.clientWidth);
 }
 function pin(state) {
   pinned = state;
   press($$(".answer button"), state.number);
-  show(state);
+  show(state, true);
 }
 // Where there is no room beside the answer, the steps come up from the bottom, and the number you tapped stays in view.
 const source = $(".source"), narrow = matchMedia("(max-width: 960px)");
@@ -197,33 +205,80 @@ $(".paths .one").setAttribute("d", path(china));
 const gain = china.at(-1) - china[0];
 $(".stage em path").setAttribute("d", "M" + china.map((v, i) => `${196 * i / years} ${14 * (china.at(-1) - v) / gain}`).join(" L"));
 
-// A contour for each country. The ridges use the same series as the live chart.
-const contours = incomes.slice().sort((a, b) => ratio(b[1], years) - ratio(a[1], years));
-const ridges = $(".ridges");
-for (const [i, [, series]] of contours.entries()) {
-  const t = i / contours.length;
-  const points = series.map((_, j) => {
-    const x = j / years;
-    const wave = 82 * Math.sin(14 * x - 5 * t + .4);
-    const dip = 265 * Math.sin(Math.PI * x) ** 2;
-    return [Math.round(1440 * x), Math.round(94 + 510 * t + wave + dip - 13 * Math.log(ratio(series, j)))];
-  });
-  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  let d = "M" + points[0];
-  for (let j = 1; j < years; j++) {
-    const [x, y] = points[j], [u, v] = points[j + 1];
-    d += " Q" + points[j] + " " + [(x + u) / 2, (y + v) / 2];
+// A line for each country, from the same series as the live chart. They sway slowly while they are in view.
+const contours = incomes.slice().sort((a, b) => ratio(b[1], years) - ratio(a[1], years)).map(([, series], i) => {
+  const t = i / incomes.length;
+  return { t, heights: series.map((_, j) => 94 + 510 * t + 265 * Math.sin(Math.PI * j / years) ** 2 - 13 * Math.log(ratio(series, j))) };
+});
+const ridges = $$(".ridges").map((canvas) => {
+  const pen = canvas.getContext("2d");
+  let time = 0, drawn = 0, moving = 0, inView = false, last = 0, late = 0;
+  function draw() {
+    const width = canvas.clientWidth, height = canvas.clientHeight, density = Math.min(devicePixelRatio, 1.5);
+    if (canvas.width !== Math.round(width * density) || canvas.height !== Math.round(height * density)) {
+      canvas.width = Math.round(width * density); canvas.height = Math.round(height * density);
+    }
+    pen.setTransform(density, 0, 0, density, 0, 0);
+    pen.clearRect(0, 0, width, height);
+    pen.strokeStyle = getComputedStyle(canvas).color;
+    const sway = .5 * Math.sin(time / 5);
+    for (const { t, heights } of contours) {
+      const x = (j) => width * j / years;
+      const y = (j) => height / 650 * (heights[j] + 82 * Math.sin(14 * j / years - 5 * t + .4 + sway) + 9 * Math.sin(6 * j / years + 4 * t - time / 2.5));
+      pen.globalAlpha = .22 + t * .45;
+      pen.beginPath(); pen.moveTo(0, y(0));
+      for (let j = 1, at = y(1); j < years; j++) { const next = y(j + 1); pen.quadraticCurveTo(x(j), at, (x(j) + x(j + 1)) / 2, (at + next) / 2); at = next; }
+      pen.lineTo(width, y(years)); pen.stroke();
+    }
   }
-  line.setAttribute("d", d + " L" + points[years]);
-  line.setAttribute("opacity", .22 + t * .45);
-  ridges.append(line);
-}
+  function sway(now) {
+    // A computer that can't keep up gets a still background, so the rest of the page stays smooth.
+    late = Math.max(0, late + (now - last > 40 ? 1 : -1)); last = now;
+    if (late > 8) return;
+    moving = requestAnimationFrame(sway);
+    if (now - drawn < 30) return; // 30 pictures a second are enough for something this slow
+    time += Math.min(now - drawn, 100) / 1000; drawn = now;
+    draw();
+  }
+  function set() { cancelAnimationFrame(moving); if (inView && !still.matches && late <= 8) moving = requestAnimationFrame(sway); }
+  new IntersectionObserver(([e]) => { inView = e.isIntersecting; set(); }).observe(canvas);
+  new ResizeObserver(draw).observe(canvas);
+  still.addEventListener("change", set);
+  return draw;
+});
 
+// The four example graphs and the comparison keep their axes in place while the data is drawn over them.
+if (!still.matches) for (const picture of $$(".kinds picture, .same figure:last-child picture")) {
+  const axes = picture.cloneNode(true), bare = (name) => name.replace(/(kind|graph)-/, "axes-");
+  for (const s of $$("source", axes)) s.srcset = bare(s.getAttribute("srcset"));
+  const image = $("img", axes);
+  image.src = bare(image.getAttribute("src")); image.alt = "";
+  axes.className = "axes"; picture.classList.add("drawn"); picture.prepend(axes);
+  $(":scope > img", picture).addEventListener("animationend", () => axes.remove(), { once: true });
+}
+// Graphs draw themselves when a good part of them is in view, not while they are still below the screen.
+const reached = new Map(); // what else to do for some of them
+const arrivals = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) if (isIntersecting) { target.classList.remove("unseen"); reached.get(target)?.(); arrivals.unobserve(target); }
+}, { rootMargin: "0px 0px -6% 0px", threshold: .25 });
+for (const part of $$(".drawn, .examples .app, .changes, .papers, .card")) { part.classList.add("unseen"); arrivals.observe(part); }
+
+const out = "cubic-bezier(.19, 1, .22, 1)";
+// Show one of the views that share a place. The others wait on the side their button is on.
+function stand(views, on) {
+  views.forEach((view, i) => {
+    view.classList.toggle("away", i !== on);
+    view.inert = i !== on; view.hidden = false;
+    view.style.setProperty("--side", Math.sign(i - on));
+  });
+}
+const panels = (buttons) => buttons.map((b) => document.getElementById(b.getAttribute("aria-controls")));
 function selectPanel(buttons, selected) {
   press(buttons, selected);
-  for (const b of buttons) document.getElementById(b.getAttribute("aria-controls")).hidden = b !== selected;
+  stand(panels(buttons), buttons.indexOf(selected));
 }
 const tour = $$(".tour button");
+selectPanel(tour, tour[0]);
 tour.forEach((button, i) => {
   button.onclick = () => selectPanel(tour, button);
   button.onkeydown = (event) => {
@@ -267,6 +322,7 @@ trackYears($(".plot input"), (i) => {
 });
 
 const gaps = $$(".gaps li");
+gaps.forEach((point, i) => point.style.setProperty("--i", i));
 trackYears($(".intervals input"), (i) => {
   const point = gaps[i], amount = "€" + $("b", point).textContent;
   $(".gaps .selected")?.classList.remove("selected");
@@ -277,9 +333,10 @@ trackYears($(".intervals input"), (i) => {
 
 // Compare each year with its predecessor, starting in 1971.
 const changes = china.slice(1).map((value, i) => 100 * (value / china[i] - 1));
-const columns = changes.map((value) => {
+const columns = changes.map((value, i) => {
   const bar = make("i", { className: value < 0 ? "decline" : "" });
   bar.style.height = Math.abs(value) / 16 * 100 + "%";
+  bar.style.setProperty("--i", i);
   return bar;
 });
 $(".columns").append(...columns);
@@ -296,6 +353,7 @@ trackYears($(".history input"), (i) => {
 $(".said button").onclick = () => { selectPanel(tour, tour[1]); tour[1].focus({ preventScroll: true }); };
 
 const views = $$(".views button");
+selectPanel(views, views[0]);
 for (const view of views) view.onclick = () => selectPanel(views, view);
 
 // The scatter plot of the second answer, with the line and interval its figure drew.
@@ -335,15 +393,19 @@ function setupScatter(field) {
 }
 const scatter = setupScatter($(".field"));
 
-const asks = $$(".asks button"), threads = $$(".threads article");
+const asks = $$(".asks button");
+const answers = panels(asks), room = $(".threads");
 function open(ask) {
+  const before = asks.findIndex((b) => b.getAttribute("aria-pressed") === "true"), on = asks.indexOf(ask), tall = room.offsetHeight;
   press(asks, ask);
-  for (const t of threads) {
-    const on = t.id === ask.getAttribute("aria-controls");
-    t.classList.toggle("away", !on); t.inert = !on;
-    if (on) { const first = $(".answer button", t); setSteps(first.dataset.step[0]); pin(from(first)); }
-  }
+  stand(answers, on);
+  const first = $(".answer button", answers[on]);
+  setSteps(first.dataset.step[0]); pin(from(first));
   if (ask === asks[1]) scatter();
+  if (still.matches || on === before) return;
+  // On a phone the answers differ in height, so what follows moves along instead of jumping.
+  if (room.offsetHeight !== tall) room.animate([{ height: tall + "px" }, { height: room.offsetHeight + "px" }], { duration: 400, easing: out });
+  list.animate([{ opacity: 0, transform: `translateX(${Math.sign(on - before) * 28}px)` }, {}], { duration: 500, easing: out });
 }
 asks.forEach((b) => { b.onclick = () => open(b); });
 open(asks[0]);
@@ -382,15 +444,20 @@ const picked = [undefined, undefined], [byYear, byRegion, bySize] = $$(".card sv
 const flat = ([, , trend, , size]) => [trend.flat(), survey[`All|${picked[0] ?? "All"}`][3], size.flat()];
 const draw = (svg, parts) => svg.replaceChildren(...parts.map(([tag, props, text]) => { const e = document.createElementNS(svgNS, tag); for (const k in props) e.setAttribute(k, props[k]); if (text != null) e.textContent = text; return e; }));
 const cell = () => survey[`${picked[1] ?? "All"}|${picked[0] ?? "All"}`];
-let now = flat(cell()), frame;
+let now = flat(cell()), totals, frame;
+const grown = [1, 1, 1]; // how much of each chart is drawn
 function trend(values) {
   const W = byYear.clientWidth, H = byYear.clientHeight, L = 42, B = H - 28, x = (i) => L + 3 + i * (W - L - 21) / 9, y = (v) => 10 + (35000 - v) / 25000 * (B - 10);
   const mid = values.filter((_, i) => i % 2 === 0), half = values.filter((_, i) => i % 2);
+  // The line is drawn from the left, with its dot in front.
+  const at = 9 * grown[0], whole = Math.floor(at), between = (list) => (whole > 8 ? list[9] : list[whole] + (list[whole + 1] - list[whole]) * (at - whole));
+  const upTo = (list) => (whole > 8 ? list : [...list.slice(0, whole + 1), between(list)]), tip = Math.min(9, at);
+  const across = (i) => x(Math.min(i, tip)), line = upTo(mid), spread = upTo(half);
   draw(byYear, [
     ...[10, 15, 20, 25, 30, 35].flatMap((k) => [["line", { x1: L, x2: W, y1: y(k * 1000), y2: y(k * 1000), class: "grid" }], ["text", { x: L - 10, y: y(k * 1000) + 4, "text-anchor": "end" }, "€" + k + "k"]]),
-    ["path", { class: "band", d: `M${mid.map((v, i) => `${x(i)} ${y(v + half[i])}`).join(" L")} L${mid.map((v, i) => `${x(i)} ${y(v - half[i])}`).reverse().join(" L")}Z` }],
-    ["path", { class: "line", d: "M" + mid.map((v, i) => `${x(i)} ${y(v)}`).join(" L") }],
-    ["circle", { cx: x(9), cy: y(mid[9]), r: 4 }],
+    ["path", { class: "band", d: `M${line.map((v, i) => `${across(i)} ${y(v + spread[i])}`).join(" L")} L${line.map((v, i) => `${across(i)} ${y(v - spread[i])}`).reverse().join(" L")}Z` }],
+    ["path", { class: "line", d: "M" + line.map((v, i) => `${across(i)} ${y(v)}`).join(" L") }],
+    ["circle", { cx: x(tip), cy: y(between(mid)), r: 4 }],
     ...mid.flatMap((_, i) => (i % (W < 480 ? 3 : 1) ? [] : [["text", { x: x(i), y: H - 6, "text-anchor": "middle" }, 2015 + i]])),
   ]);
 }
@@ -401,7 +468,7 @@ function compareRegions(values) {
     return [
       ["text", { x: 0, y: top + 14 }, name],
       ["text", { x: width, y: top + 14, "text-anchor": "end", class: active ? "value" : "" }, "€" + comma(values[i])],
-      ["rect", { x: 0, y: top + 22, height: 9, width: width * values[i] / 35000, rx: 3, class: active ? "primary" : "comparison" }],
+      ["rect", { x: 0, y: top + 22, height: 9, width: width * values[i] / 35000 * grown[1], rx: 3, class: active ? "primary" : "comparison" }],
     ];
   }));
 }
@@ -411,7 +478,7 @@ function households(values) {
   draw(bySize, [
     ...[10, 20, 30].flatMap((k) => [["line", { x1: x(k * 1000), x2: x(k * 1000), y1: 0, y2: B, class: "grid" }], ["text", { x: x(k * 1000), y: H - 6, "text-anchor": "middle" }, "€" + k + "k"]]),
     ...[1, 2, 3, 4, 5].flatMap((size, i) => {
-      const v = values[i * 2], half = values[i * 2 + 1];
+      const v = values[i * 2], half = values[i * 2 + 1] * grown[2];
       return [
         ["text", { x: 0, y: y(i) + 4 }, size],
         ["line", { x1: x(v - half), x2: x(v + half), y1: y(i), y2: y(i), class: "line" }],
@@ -437,15 +504,17 @@ function filter() {
   ];
   $$(".card").forEach((card, i) => {
     const [value, caption] = found[i];
-    $("b", card).textContent = "€" + comma(value);
     $("span", card).textContent = caption;
     $("svg", card).setAttribute("aria-label", `${$("figcaption", card).firstChild.textContent}. €${comma(value)}. ${caption}`);
   });
   $(".board [role=status]").textContent = `${comma(answers)} simulated responses with income data. Excluded ${left} missing values. Bands and whiskers show 95% confidence intervals.`;
   cancelAnimationFrame(frame);
+  const goal = found.map(([value]) => value), start = totals ?? goal, heads = $$(".card b");
   const step = (time) => {
     const t = still.matches ? 1 : Math.min(1, Math.max(0, time - began) / 320), ease = 1 - (1 - t) ** 3;
     now = to.map((list, i) => list.map((v, k) => was[i][k] + (v - was[i][k]) * ease));
+    totals = goal.map((v, i) => start[i] + (v - start[i]) * ease);
+    heads.forEach((b, i) => { b.textContent = "€" + comma(totals[i]); });
     paint();
     if (t < 1) frame = requestAnimationFrame(step);
   };
@@ -472,6 +541,21 @@ $$(".by").forEach((group, i) => {
 });
 filter();
 new ResizeObserver(paint).observe($(".board"));
+// Each chart is drawn once, when it comes into view.
+if (!still.matches) {
+  const cards = $$(".card"), began = cards.map(() => 0);
+  let drawing = false;
+  const step = (time) => {
+    began.forEach((start, i) => { if (start) grown[i] = 1 - (1 - Math.min(1, Math.max(0, time - start) / 900)) ** 4; });
+    paint();
+    drawing = began.some((start, i) => start && grown[i] < 1);
+    if (drawing) requestAnimationFrame(step);
+  };
+  cards.forEach((card, i) => {
+    grown[i] = 0;
+    reached.set(card, () => { began[i] = performance.now() + i * 80; if (!drawing) { drawing = true; requestAnimationFrame(step); } });
+  });
+}
 
 // What each level of trust lets through without a question.
 const levels = { "Talk only": "ynnn", "Ask every time": "yaaa", "Ask when it matters": "yyaa", "Full access": "yyyy" }, says = { y: "Goes ahead", a: "Asks you first", n: "Doesn’t" };
@@ -488,7 +572,11 @@ again.onclick = () => { stage("ask"); run.focus({ preventScroll: true }); };
 function trust(mode) {
   press(modes, mode);
   stage({ y: "ran", a: "ask", n: "talk" }[levels[mode.textContent][1]]);
-  results.forEach((dd, i) => { const k = levels[mode.textContent][i]; dd.className = k; dd.textContent = says[k]; });
+  results.forEach((dd, i) => {
+    const k = levels[mode.textContent][i];
+    if (dd.className && dd.className !== k && !still.matches) dd.animate([{ opacity: 0, transform: "translateY(8px)" }, {}], { duration: 320, delay: i * 40, fill: "backwards", easing: out });
+    dd.className = k; dd.textContent = says[k];
+  });
 }
 modes.forEach((b) => { b.onclick = () => trust(b); });
 trust(modes[1]);
@@ -501,14 +589,17 @@ function applyTheme() {
   const dark = isDark();
   for (const source of $$("source[data-dark]")) source.media = !dark ? "not all" : source.dataset.dark || "all";
   for (const link of $$("a.window")) link.href = link.href.replace(/(-dark)?\.webp$/, dark ? "-dark.webp" : ".webp");
+  for (const draw of ridges) draw();
   appearance.title = dark ? "Use the light theme" : "Use the dark theme";
   appearance.setAttribute("aria-label", appearance.title);
 }
-appearance.onclick = () => {
+function changeTheme() {
   root.style.colorScheme = isDark() ? "light" : "dark";
   try { localStorage.setItem("lathe-theme", root.style.colorScheme); } catch {}
   applyTheme();
-};
+}
+// The whole page fades over at once, instead of each part in its own time.
+appearance.onclick = () => (document.startViewTransition && !still.matches ? document.startViewTransition(changeTheme) : changeTheme());
 systemDark.addEventListener("change", applyTheme);
 applyTheme();
 appearance.hidden = false;
@@ -554,3 +645,26 @@ bar.addEventListener("focusout", (e) => { if (e.relatedTarget && !bar.contains(e
 narrow.addEventListener("change", () => unfold(false));
 document.addEventListener("click", (e) => { if (!e.target.closest(".menu, .appearance")) unfold(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && bar.classList.contains("unfolded")) { unfold(false); menu.focus(); } });
+
+// The highlight of each group of buttons glides to the one that was chosen.
+for (const group of $$(".tour, .asks, .views, .modes, .by")) {
+  const inked = group.matches(".modes, .by"), buttons = $$("button", group), pill = make("i", { className: "pill" });
+  const words = inked ? buttons.map((b) => pill.appendChild(make("b", { textContent: b.textContent }))) : [];
+  pill.setAttribute("aria-hidden", "true");
+  group.append(pill);
+  const box = (b) => [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight];
+  const size = (e, width, height) => { e.style.width = width + "px"; e.style.height = height + "px"; };
+  const place = () => {
+    const [x, y, w, h] = box($("[aria-pressed=true]", group));
+    if (!inked) { size(pill, w, h); pill.style.transform = `translate(${x}px, ${y}px)`; return; }
+    const all = buttons.map(box), width = Math.max(...all.map(([x, , w]) => x + w)), height = Math.max(...all.map(([, y, , h]) => y + h));
+    size(pill, width, height);
+    words.forEach((word, i) => { const [x, y, w, h] = all[i]; size(word, w, h); word.style.left = x + "px"; word.style.top = y + "px"; });
+    pill.style.clipPath = `inset(${y}px ${width - x - w}px ${height - y - h}px ${x}px round 22px)`;
+  };
+  group.classList.add("glides"); group.classList.toggle("inked", inked);
+  pills.set(group, place);
+  // The buttons change width on their own when the font arrives.
+  const resized = new ResizeObserver(() => { pill.style.transition = "none"; place(); pill.offsetWidth; pill.style.transition = ""; });
+  for (const part of [group, ...buttons]) resized.observe(part);
+}
