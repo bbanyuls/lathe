@@ -41,7 +41,7 @@ A desktop app for data analysis in **R, SQL and Python**, where the AI works in 
 - **Library.** Projects are folders, each in its own colour with its newest plot printed on the front. Open one to see its threads, its models with their checks, and its data. Removing a project from the library deletes nothing on your computer.
 - **Project notes.** Keep units, definitions and missing-value codes across threads. Open Project notes from the command palette or under Data once a note exists. Use Forget in chat to remove a saved note.
 - **Plots at hand.** The sidebar lists every figure in the project by title. Rest on one to see it, click to open it beside the thread that drew it, and star the ones that matter to keep them first. The **…** menu above picks which parts the sidebar shows.
-- **Plots that look finished.** matplotlib, ggplot2 and base R start from one quiet style: a bold title at the left, light grid lines only where they help, no box around the plot, and the theme's colours. Anything your code sets itself is kept.
+- **Plots that look finished.** matplotlib and ggplot2 figures share one look: the finding as the title, the unit under it, lines named at their ends, and grid lines only where they help. Draw one bar or line in a colour and the rest in grey, and its name turns bold. Base R plots take the same font and colours. What your code sets itself is kept. The font is [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk) (SIL Open Font License, in `kernels/fonts/OFL.txt`); R on Windows uses its own.
 - **Plots your way.** **Settings → Plots** sets the colours R, ggplot2 and Python draw with (Lathe's own, Okabe–Ito for colour blindness, or greys for print), the background and the grid lines.
 - **Drop data in.** Drop CSV, Parquet, Excel or JSON files on the window to copy them into the project's `data/` folder; DuckDB and SQLite files are connected where they are. Lathe never writes to them again.
 - **Save a table to the project.** Any table a thread makes can be saved to `data/derived/` as Parquet. The project remembers which thread and step made it, every thread (and the AI) can read it, and clicking it in the sidebar opens the thread that made it.
@@ -96,6 +96,7 @@ Lathe can only see releases of a public repository. On macOS an app replaces its
 - `electron/main.ts` opens the window, recent projects and settings.
 - `electron/project.ts` holds a project's threads and databases, and keeps at most three threads' kernels running.
 - `electron/session.ts` is one thread: the steps, the shared tables and the AI. The AI uses the Claude Agent SDK with four tools of Lathe's own: `run_sql`, `run_r`, `run_python` and `look_at_table`.
+- `kernels/figures.R` and `kernels/lathe_figures.py` hold the look of the figures.
 - `kernels/kernel.R` and `kernels/kernel.py` keep R and Python running. Each speaks one line of JSON per command and reports plots and changed tables after every step. Python keeps one DuckDB connection, so databases stay attached.
 - `electron/script.ts` writes the Quarto file; `electron/paper.ts` writes the LaTeX paper and compiles it.
 - `electron/platform.ts` holds what differs between macOS, Windows and Linux: finding programs, the virtualenv layout and where R is installed.

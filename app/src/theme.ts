@@ -61,15 +61,15 @@ export function resolveTheme(s: Settings, systemDark: boolean): Theme {
   return THEMES[darkMode ? s.darkTheme : s.lightTheme] ?? THEMES[darkMode ? "graphite" : "paper"];
 }
 
-/** The validated categorical slots (dataviz reference palette), stepped for each mode. */
+/** Colours for plots, checked against each background for colour blindness between neighbours. */
 const CYCLE = {
-  dark: ["#8f86ea", "#d9722e", "#1fa287", "#c08a12", "#d85f93", "#84922c", "#3d92dc", "#dc5a55"],
-  light: ["#5a50c0", "#e2702c", "#1a9c82", "#d08f08", "#d65a92", "#7a8a12", "#2f8fd8", "#cf4540"],
+  dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
+  light: ["#0b84a5", "#f0703a", "#6a4ce2", "#e0a100", "#e4619b", "#1f8a4c", "#2f5fd0", "#c43d3d"],
 };
 
 /** Other colours for plots. Okabe and Ito's set stays apart for every kind of colour blindness; greys survive any printer. */
 export const PLOT_COLORS: Record<Settings["plotColors"], { name: string; about: string; dark: string[]; light: string[] }> = {
-  lathe: { name: "Lathe", about: "The app’s own, calm and well apart", ...CYCLE },
+  lathe: { name: "Lathe", about: "Bright and well apart", ...CYCLE },
   safe: { name: "Okabe–Ito", about: "Safe for colour blindness, asked for by many journals",
     dark: ["#56b4e9", "#e69f00", "#009e73", "#f0e442", "#d55e00", "#cc79a7", "#0072b2", "#b8bcc4"],
     light: ["#0072b2", "#e69f00", "#009e73", "#d55e00", "#cc79a7", "#56b4e9", "#1d1f22", "#8a857c"] },
@@ -93,6 +93,7 @@ export function applyTheme(s: Settings, systemDark: boolean) {
     line: t.line, line2: t.line2, text: t.text, text2: t.text2, text3: t.text3,
     accent, green: t.green, amber: t.amber, red: t.red, r: t.r, py: t.py, sql: t.sql,
     kw: t.kw, st: t.st, nu: t.nu, fn: t.fn, cm: t.cm,
+    chart: PLOT_COLORS[s.plotColors][t.mode][0], // Lathe's own charts match what R and Python draw
     action: classic ? "#346bf1" : accent,
     "action-text": classic ? "#ffffff" : t.mode === "dark" ? t.bg : "#ffffff",
     "ink-on": t.mode === "dark" ? t.bg : t.surface,

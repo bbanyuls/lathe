@@ -78,6 +78,14 @@ ok("Python draws in the chosen colours, without a grid: " + out("Colours").stdou
 ok("so does R: " + out("Colours in R").stdout.trim(), out("Colours in R").stdout.toLowerCase().includes("#e69f00") && !out("Colours in R").error);
 ok("and ggplot2: " + out("Colours in ggplot2").stdout.trim(), /^(#0072b2 #e69f00|no ggplot2)/i.test(out("Colours in ggplot2").stdout));
 ok("more groups than greys still draw", !out("Six greys in R").error);
+// Figures as code really writes them: an empty legend, a missing value, intervals, two axes and thirty more.
+await L("runCode", "python", `exec(open(${JSON.stringify(APP + "/test/fixtures/draw_figures.py")}).read())`, undefined, "All kinds of figures");
+await L("runCode", "r", `if (requireNamespace("ggplot2", quietly = TRUE)) source(${JSON.stringify(APP + "/test/fixtures/draw_figures.R")}, local = TRUE) else cat("no ggplot2")`, undefined, "All kinds of plots");
+await L("runCode", "python", "fig, ax = plt.subplots(); ax.bar(['a', 'b'], [1, 2]); ax.legend(); plt.show()", undefined, "A legend with nothing in it");
+const kinds = Object.values((await L("state")).steps) as any[], ran = (t: string) => { const x = kinds.find((x) => x.title === t); return (x.error ?? x.stdout).trim(); };
+ok("every kind of figure in Python is finished: " + ran("All kinds of figures"), ran("All kinds of figures") === "all finished");
+ok("and every kind of ggplot: " + ran("All kinds of plots"), /^(all finished|no ggplot2)$/.test(ran("All kinds of plots")));
+ok("a legend with nothing in it says nothing", ran("A legend with nothing in it") === "");
 // Bars are redrawn with rounded ends. An axis that starts above zero still has to cut them.
 await py("Marks above fifty", "plt.bar(['a', 'b'], [70, 90], color='#ff0000'); plt.ylim(50, 100)");
 const cut = (Object.values((await L("state")).steps) as any[]).find((x) => x.title === "Marks above fifty");

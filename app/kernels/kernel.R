@@ -15,52 +15,7 @@ seen <- new.env()  # name -> copy of each table after the last step, to spot cha
 pages <- 0  # base and grid graphics both call these hooks once per new page
 setHook("plot.new", function() pages <<- pages + 1)
 setHook("grid.newpage", function() pages <<- pages + 1)
-style <- list(bg = "white", fg = "black", fg2 = "gray30", line = "gray50", grid = "gray90", cycle = grDevices::palette())
-ggplot_print <- NULL
-# An axis of names needs no grid lines, one of numbers does. A plot that sets its own keeps them.
-no_grid_for_names <- function(p) {
-  named <- function(a) {
-    m <- p$mapping[[a]]; if (is.null(m)) for (l in p$layers) if (!is.null(l$mapping[[a]])) { m <- l$mapping[[a]]; break }
-    if (is.null(m)) return(FALSE)
-    v <- rlang::eval_tidy(m, p$data); is.character(v) || is.factor(v) || is.logical(v)
-  }
-  for (a in c("x", "y")) if (named(a)) {
-    side <- if (inherits(p$coordinates, "CoordFlip")) setdiff(c("x", "y"), a) else a
-    if (is.null(p$theme[[paste0("panel.grid.major.", side)]]) && is.null(p$theme$panel.grid.major)) p <- p + do.call(ggplot2::theme, stats::setNames(list(ggplot2::element_blank()), paste0("panel.grid.major.", side)))
-  }
-  # Values written at the end of the longest bar aren't cut by the edge of the plot.
-  drawn <- function(...) any(vapply(p$layers, function(l) inherits(l$geom, c(...)), logical(1)))
-  if (drawn("GeomText") && drawn("GeomBar", "GeomCol") && is.null(p$theme$panel.grid.major)) p <- p + ggplot2::theme(panel.grid.major = ggplot2::element_blank())
-  if (drawn("GeomText") && is.null(p$coordinates$limits$x) && is.null(p$coordinates$limits$y)) p$coordinates$clip <- "off"
-  p
-}
-apply_style <- function(msg) {
-  style <<- msg[c("bg", "fg", "fg2", "line", "grid", "cycle", "format")]
-  grDevices::palette(unlist(msg$cycle))
-  if (requireNamespace("ggplot2", quietly = TRUE)) {
-    blank <- ggplot2::element_blank(); text <- ggplot2::element_text; quiet <- function(...) text(colour = msg$fg2, ...)
-    ggplot2::theme_set(ggplot2::theme_minimal(base_size = 11) + ggplot2::theme(
-      plot.background = ggplot2::element_rect(fill = msg$bg, colour = NA), text = text(colour = msg$fg),
-      panel.grid.major = ggplot2::element_line(colour = msg$grid, linewidth = .35), panel.grid.minor = blank, axis.ticks = blank,
-      axis.text = quiet(), axis.title.x = quiet(size = 10, margin = ggplot2::margin(t = 9)), axis.title.y = quiet(size = 10, angle = 90, margin = ggplot2::margin(r = 9)),
-      plot.title = text(face = "bold", size = 13, margin = ggplot2::margin(b = 5)), plot.subtitle = quiet(size = 11, margin = ggplot2::margin(b = 10)), plot.caption = quiet(size = 9, hjust = 0),
-      plot.title.position = "plot", plot.caption.position = "plot", plot.margin = ggplot2::margin(12, 24, 10, 10),
-      strip.text = text(face = "bold", hjust = 0), legend.title = quiet(size = 10), legend.text = quiet(size = 10), legend.key.size = grid::unit(.9, "lines")))
-    one <- msg$cycle[[1]] # what a mark looks like when no colour is asked for
-    for (d in list(list("bar", list(fill = one, colour = msg$bg, linewidth = .3)), list("col", list(fill = one, colour = msg$bg, linewidth = .3)), list("point", list(colour = one, size = 1.9)),
-                   list("line", list(colour = one, linewidth = .9)), list("smooth", list(colour = msg$cycle[[min(2, length(msg$cycle))]], fill = msg$line, alpha = .3)), list("area", list(fill = one, alpha = .25)),
-                   list("boxplot", list(fill = msg$bg, colour = one)), list("density", list(colour = one, fill = one, alpha = .2)), list("text", list(colour = msg$fg2))))
-      tryCatch(ggplot2::update_geom_defaults(d[[1]], d[[2]]), error = function(e) NULL)
-    shown_as <- class(ggplot2::ggplot())[1]
-    if (is.null(ggplot_print)) {
-      ggplot_print <<- utils::getS3method("print", shown_as)
-      registerS3method("print", shown_as, function(x, ...) ggplot_print(tryCatch(no_grid_for_names(x), error = function(e) x), ...), envir = baseenv())
-    }
-    # ggplot2 has its own colours and ignores palette(). With more groups than these it falls back to its own.
-    options(ggplot2.discrete.colour = unlist(msg$cycle), ggplot2.discrete.fill = unlist(msg$cycle))
-  }
-  list(id = msg$id, ok = TRUE)
-}
+source(file.path(dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])), "figures.R"), encoding = "UTF-8")  # the look of what is drawn
 # 10 significant digits: by default jsonlite keeps 4 decimals, which turns an estimate of 0.00002 into 0.
 reply <- function(x) { cat(toJSON(x, auto_unbox = TRUE, null = "null", force = TRUE, digits = I(10)), "\n", sep = ""); flush(stdout()) }
 
@@ -237,12 +192,6 @@ refit <- function(msg, seconds = 20) {
 }
 
 # A device that keeps text as text and lines as lines, for print. cairo_pdf has every character; pdf() is always there.
-vector_device <- function(pattern) {
-  before <- grDevices::dev.cur()
-  if (capabilities("cairo")) try(suppressWarnings(grDevices::cairo_pdf(pattern, width = 1100 / 144, height = 760 / 144, onefile = FALSE, bg = style$bg)), silent = TRUE)
-  if (identical(grDevices::dev.cur(), before)) grDevices::pdf(pattern, width = 1100 / 144, height = 760 / 144, onefile = FALSE, bg = style$bg, useDingbats = FALSE)
-}
-
 # Remember the session, and return a function that puts it back. R copies a value only when it changes, so this is cheap.
 remember <- function() {
   g <- globalenv(); before <- mget(ls(g, all.names = TRUE), envir = g); packages <- search(); folder <- getwd()
@@ -340,9 +289,9 @@ run <- function(msg) {
   t <- proc.time()[["elapsed"]]
   ext <- if (identical(style$format, "pdf")) "pdf" else "png"
   pattern <- file.path(plots_dir, paste0(msg$id, "-%d.", ext))
-  if (ext == "pdf") vector_device(pattern) else grDevices::png(pattern, width = 1650, height = 1140, res = 216, bg = style$bg)
+  if (ext == "pdf") vector_device(pattern) else picture_device(pattern)
   dev <- grDevices::dev.cur()
-  graphics::par(fg = style$line, col = style$fg, col.axis = style$fg2, col.lab = style$fg2, col.main = style$fg, col.sub = style$fg2, bty = "n", las = 1, tcl = 0, pch = 19, mgp = c(2.6, .6, 0))
+  graphics::par(fg = style$line, col = style$fg, col.axis = style$fg2, col.lab = style$fg2, col.main = style$fg, col.sub = style$fg2, bty = "n", las = 1, tcl = 0, pch = 19, mgp = c(2.6, .6, 0), family = font, font.main = 2, cex.main = 1.35)
   pages <<- 0
   lines <- character(); error <- NULL
   add <- function(x) { force(x); lines <<- c(lines, x) }  # force first: x's own messages also add lines
