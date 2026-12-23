@@ -29,7 +29,7 @@ try {
 <header>
   <div class="wrap">
     <a class="brand" href="#main"><img src="lathe.png" alt="" width="28" height="28">Lathe</a>
-    <nav id="nav" aria-label="Main"><a href="#graphs">Graphs</a><a href="#dashboard">Dashboards</a><a href="#write">Papers</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a></nav>
+    <nav id="nav" aria-label="Main"><a href="#kinds">Examples</a><a href="#graphs">Graphs</a><a href="#dashboard">Dashboards</a><a href="#write">Papers</a><a href="#privacy">Privacy</a></nav>
     <div class="actions">
       <a href="#examples"><span>Try a demo</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></a>
       <button class="appearance" hidden>
@@ -53,33 +53,71 @@ try {
     </div>
     <div class="screens" aria-live="polite">
       <figure id="analysis">
+        <div class="mini">
+          <p class="bubble">Which countries grew fastest from 1970 to 2003?</p>
+          <p class="did">Checked gdp.csv for gaps, then ranked 152 countries</p>
+          <h3>China led with 7.2% growth per year</h3>
+          <p class="did">GDP per person, average yearly growth</p>
+          <ol class="bars">
+            <li style="--v:7.21"><span>China</span><i></i><b>7.2%</b></li>
+            <li style="--v:7.08"><span>Eq. Guinea</span><i></i><b>7.1%</b></li>
+            <li style="--v:6.59"><span>Maldives</span><i></i><b>6.6%</b></li>
+            <li style="--v:6.04"><span>Taiwan</span><i></i><b>6.0%</b></li>
+            <li style="--v:5.98"><span>Botswana</span><i></i><b>6.0%</b></li>
+          </ol>
+          <p class="said">China grew fastest, at <button>7.2%</button> a year. Equatorial Guinea and the Maldives came next.</p>
+          <p class="hint">Tap 7.2% to check it</p>
+        </div>
         <a class="window" href="answer.webp" data-title="Project workspace">
           <picture>
-            <source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="answer-small-dark.webp" width="920" height="1492">
+            <source media="(max-width: 640px)" srcset="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='1'%20height='1'/%3E">
             <source data-dark media="(prefers-color-scheme: dark)" srcset="answer-dark.webp">
-            <source media="(max-width: 640px)" srcset="answer-small.webp" width="920" height="1492">
             <img src="answer.webp" width="2200" height="1840" fetchpriority="high" alt="Lathe ranks ten countries by growth in GDP per person. China leads at 7.2% a year.">
           </picture>
         </a>
         <figcaption><a href="#examples">Explore the top ten <span aria-hidden="true">↓</span></a></figcaption>
       </figure>
       <figure id="trace" hidden>
+        <div class="mini">
+          <p class="said">China grew fastest, at <b>7.2%</b> a year.</p>
+          <div class="proof">
+            <p class="did">Step 4 of 4 printed</p>
+            <table>
+              <tr><td>Taiwan</td><td>6.04</td></tr>
+              <tr><td>Maldives</td><td>6.59</td></tr>
+              <tr><td>Equatorial Guinea</td><td>7.08</td></tr>
+              <tr class="hit"><td>China</td><td>7.21</td></tr>
+            </table>
+          </div>
+          <p class="checked">7.21 rounds to 7.2%. They match.</p>
+          <p class="did">When no step printed a number, Lathe marks it so you know to ask.</p>
+        </div>
         <a class="window" href="trace.webp" data-title="Number verification">
           <picture>
-            <source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="trace-small-dark.webp" width="920" height="1492">
+            <source media="(max-width: 640px)" srcset="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='1'%20height='1'/%3E">
             <source data-dark media="(prefers-color-scheme: dark)" srcset="trace-dark.webp">
-            <source media="(max-width: 640px)" srcset="trace-small.webp" width="920" height="1492">
             <img src="trace.webp" width="2200" height="1840" fetchpriority="low" alt="Lathe highlights 7.21 in the Python output that supports 7.2% in the answer.">
           </picture>
         </a>
         <figcaption><a href="#examples">Check the 7.2% figure <span aria-hidden="true">↓</span></a></figcaption>
       </figure>
       <figure id="draft" hidden>
+        <div class="mini sheet">
+          <h3>Which countries grew fastest?</h3>
+          <p>Between 1970 and 2003, GDP per person in China grew by 7.2% a year, faster than in any of the other 151 countries.</p>
+          <ol class="bars">
+            <li style="--v:7.21"><span>China</span><i></i><b>7.2%</b></li>
+            <li style="--v:7.08"><span>Eq. Guinea</span><i></i><b>7.1%</b></li>
+            <li style="--v:6.59"><span>Maldives</span><i></i><b>6.6%</b></li>
+          </ol>
+          <p class="did"><b>Figure 1.</b> Average yearly growth in GDP per person</p>
+          <p>Seven of the ten fastest are in Asia.</p>
+          <p class="formats"><span>PDF</span><span>Web page</span><span>LaTeX</span></p>
+        </div>
         <a class="window" href="article.webp" data-title="Article editor">
           <picture>
-            <source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="article-phone-dark.webp" width="920" height="1492">
+            <source media="(max-width: 640px)" srcset="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='1'%20height='1'/%3E">
             <source data-dark media="(prefers-color-scheme: dark)" srcset="article-dark.webp">
-            <source media="(max-width: 640px)" srcset="article-phone.webp" width="920" height="1492">
             <img src="article.webp" width="2200" height="1840" fetchpriority="low" alt="The article editor with the GDP chart inserted below the first paragraph.">
           </picture>
         </a>
@@ -89,16 +127,48 @@ try {
   </div>
 </section>
 
+<section class="wrap" id="kinds">
+  <div class="mid"><h2>Bring any question</h2><p>Four more questions typed into Lathe, with the graphs it drew and what it found.</p></div>
+  <div class="gallery-controls" role="group" aria-label="Browse examples">
+    <button aria-label="Previous example"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
+    <span aria-live="polite"></span>
+    <button aria-label="Next example"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
+  </div>
+  <div class="kinds">
+    <figure>
+      <p class="bubble">How many passengers should we expect in 1961? Show the forecast and how sure we can be.</p>
+      <picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="kind-flights-small-dark.webp" width="820" height="730"><source data-dark media="(prefers-color-scheme: dark)" srcset="kind-flights-dark.webp"><source media="(max-width: 640px)" srcset="kind-flights-small.webp" width="820" height="730"><img src="kind-flights.webp" width="1240" height="804" loading="lazy" alt="Airline passengers a month from 1949 to 1960, rising with a summer peak each year, and a forecast for 1961 inside its 95% range"></picture>
+      <figcaption>About <b>6.17 million</b>, 8% more than in 1960. Asked to predict 1960 from earlier years, the same model was 3.8% off on average.<small>Forecast · monthly airline passengers</small></figcaption>
+    </figure>
+    <figure>
+      <p class="bubble">When in the year is CO₂ highest, and is that changing? Draw each year as a line.</p>
+      <picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="kind-climate-small-dark.webp" width="820" height="682"><source data-dark media="(prefers-color-scheme: dark)" srcset="kind-climate-dark.webp"><source media="(max-width: 640px)" srcset="kind-climate-small.webp" width="820" height="682"><img src="kind-climate.webp" width="1240" height="758" loading="lazy" alt="One line for each year from 1959 to 1997. Every line rises to a peak around May and dips in autumn, and each year sits above the last"></picture>
+      <figcaption>In <b>May</b>, in 38 of the 39 years up to 1997. The peak has not moved, while the whole curve has risen.<small>Seasonal pattern · Mauna Loa CO₂</small></figcaption>
+    </figure>
+    <figure>
+      <p class="bubble">Do penguins with longer flippers weigh more? Show me each species.</p>
+      <picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="kind-penguins-small-dark.webp" width="820" height="776"><source data-dark media="(prefers-color-scheme: dark)" srcset="kind-penguins-dark.webp"><source media="(max-width: 640px)" srcset="kind-penguins-small.webp" width="820" height="776"><img src="kind-penguins.webp" width="1240" height="849" loading="lazy" alt="Body mass against flipper length for three penguin species, each with its own rising line"></picture>
+      <figcaption>Yes, in all three. Each extra millimetre goes with <b>33 g</b> more in Adelie, <b>35 g</b> in Chinstrap and <b>55 g</b> in Gentoo penguins.<small>Regression · 342 penguins</small></figcaption>
+    </figure>
+    <figure>
+      <p class="bubble">Are newer customers more loyal? Show the share who order again in each month after they join.</p>
+      <picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="kind-shop-small-dark.webp" width="820" height="719"><source data-dark media="(prefers-color-scheme: dark)" srcset="kind-shop-dark.webp"><source media="(max-width: 640px)" srcset="kind-shop-small.webp" width="820" height="719"><img src="kind-shop.webp" width="1240" height="795" loading="lazy" alt="Share of customers who order again in each of the five months after joining. The line for July and August joiners is above the two earlier groups"></picture>
+      <figcaption>Perhaps. In the second month <b>52%</b> of July and August joiners ordered again, against 38% of April to June joiners. That rests on 126 people.<small>Retention · orders of a made-up shop</small></figcaption>
+    </figure>
+  </div>
+  <p class="small note">The answers are shortened. We tidied the graphs’ code and wrote their titles.</p>
+</section>
+
 <section class="wrap examples" id="examples">
   <div class="mid"><h2>Follow a number back to its source</h2><p>Choose an underlined number to see the original output and how Lathe rounded it.</p></div>
   <div class="asks" role="group" aria-label="Example analyses">
-    <button aria-pressed="true" aria-controls="t1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15l5-6 4 3 7-8m-5 0h5v5"/></svg>Growth</button>
+    <button aria-pressed="true" aria-controls="t3"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v10M10 8v9M16 3v10"/><path stroke-width="4" d="M4 10h.1M10 13h.1M16 8h.1"/></svg>Income gap</button>
     <button aria-pressed="false" aria-controls="t2"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 16 18 5"/><path stroke-width="3" d="M3 9h.1M9 5h.1M12 15h.1M17 11h.1"/></svg>Catch-up</button>
-    <button aria-pressed="false" aria-controls="t3"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v10M10 8v9M16 3v10"/><path stroke-width="4" d="M4 10h.1M10 13h.1M16 8h.1"/></svg>Income gap</button>
+    <button aria-pressed="false" aria-controls="t1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15l5-6 4 3 7-8m-5 0h5v5"/></svg>Growth</button>
   </div>
   <div class="app">
     <div class="threads">
-      <article id="t1">
+      <article id="t1" class="away" inert>
         <p class="you">Which countries grew fastest?</p>
         <div class="answer">
           <p>China’s GDP per person grew <button data-step="a4" data-find="7.21">7.2%</button> a year, reaching <button data-step="a3" data-find="9.940364">9.9×</button> its 1970 level by 2003.</p>
@@ -164,7 +234,7 @@ try {
         </div>
         <p class="checked">Every number matches the step output.</p>
       </article>
-      <article id="t3" class="away" inert>
+      <article id="t3">
         <p class="you">How much more do households earn in Madrid than in Andalusia?</p>
         <div class="answer"><p>In this simulated survey, households in Madrid earned <button data-step="c3" data-find="7372">€7,370</button> more per year on average.</p></div>
         <figure class="graph">
@@ -230,17 +300,10 @@ try {
 </section>
 
 <section class="wrap" id="graphs">
-  <div class="side"><h2>Graphs ready to share</h2><p>Compare the same plot with and without Lathe’s styling, then explore two more examples in ggplot2.</p></div>
-  <div class="gallery-controls" role="group" aria-label="Browse charts">
-    <button aria-label="Previous chart"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
-    <span aria-live="polite"></span>
-    <button aria-label="Next chart"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
-  </div>
+  <div class="side"><h2>The same code, a clearer graph</h2><p>Write plain ggplot2 or Matplotlib. Lathe names the lines, clears the clutter and follows your theme.</p></div>
   <div class="same">
-    <figure><figcaption>Matplotlib in Lathe</figcaption><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="graph-lathe-small-dark.webp" width="860" height="807"><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lathe-dark.webp"><source media="(max-width: 640px)" srcset="graph-lathe-small.webp" width="860" height="807"><img src="graph-lathe.webp" width="1240" height="756" loading="lazy" alt="GDP per person relative to 1970. China is in colour and ends near ten times its 1970 income; Botswana, Indonesia, India and the United States are grey, each named at the end of its line"></picture></figure>
-    <figure class="plain"><figcaption>The same code in plain Matplotlib</figcaption><picture><source media="(max-width: 640px)" srcset="graph-plain-small.webp" width="860" height="780"><img src="graph-plain.webp" width="1240" height="930" loading="lazy" alt="A default matplotlib line chart in a black box, with five countries in a legend and four of them in the same grey"></picture></figure>
-    <figure><figcaption>ggplot2, lines</figcaption><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="graph-lines-small-dark.webp" width="860" height="779"><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lines-dark.webp"><source media="(max-width: 640px)" srcset="graph-lines-small.webp" width="860" height="779"><img src="graph-lines.webp" width="1240" height="812" loading="lazy" alt="Four lines in ggplot2, median household income by region from 2015 to 2024, with Madrid on top every year"></picture></figure>
-    <figure><figcaption>ggplot2, tiles</figcaption><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="graph-tiles-small-dark.webp" width="860" height="779"><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-tiles-dark.webp"><source media="(max-width: 640px)" srcset="graph-tiles-small.webp" width="860" height="779"><img src="graph-tiles.webp" width="1240" height="812" loading="lazy" alt="A ggplot2 heat map of median income by region and work, where students earn least in every region"></picture></figure>
+    <figure class="plain"><figcaption>ggplot2</figcaption><picture><source media="(max-width: 640px)" srcset="graph-default-small.webp" width="860" height="780"><img src="graph-default.webp" width="1240" height="812" loading="lazy" alt="Median household income by region as ggplot2 draws it, on a grey background with a legend at the side"></picture></figure>
+    <figure><figcaption>The same code in Lathe</figcaption><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="graph-lines-small-dark.webp" width="860" height="779"><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lines-dark.webp"><source media="(max-width: 640px)" srcset="graph-lines-small.webp" width="860" height="779"><img src="graph-lines.webp" width="1240" height="812" loading="lazy" alt="The same lines drawn by Lathe on a clean background, each region named at the end of its line"></picture></figure>
   </div>
 </section>
 
@@ -286,7 +349,26 @@ try {
       <div><dt>Go online</dt><dd></dd></div>
     </dl>
   </div>
-  <a class="window" href="approve.webp" data-title="Code approval"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="approve-phone-dark.webp" width="840" height="1416"><source data-dark media="(prefers-color-scheme: dark)" srcset="approve-dark.webp"><source media="(max-width: 640px)" srcset="approve-phone.webp" width="840" height="1416"><img src="approve.webp" width="1400" height="1240" loading="lazy" alt="Lathe shows the R code for a t test and waits, with buttons to run, edit, change or skip it"></picture></a>
+  <div class="request">
+    <p class="bubble">Is the gap between Madrid and Andalusia real?</p>
+    <div aria-live="polite">
+      <p data-in="talk" hidden>I can’t run code in this mode. I would compare the average income in the two regions with a test that allows for uneven spread. Let me run it and I can tell you how big the gap is.</p>
+      <p data-in="ask ran skip">I’ll compare the two regions with a test that allows for uneven spread.</p>
+      <div class="step" data-in="ask ran skip">
+        <h3>Compare Madrid and Andalusia</h3>
+        <p>Only analyses data in this thread.</p>
+        <details><summary>View code</summary><pre style="--chars:38">h &lt;- read.csv("data/households.csv")
+t.test(income ~ region,
+  data = subset(h, region %in%
+    c("Madrid", "Andalusia")))</pre></details>
+        <div class="decide" data-in="ask"><button>Run</button><button>Skip</button></div>
+      </div>
+      <p data-in="ran" hidden>Yes. In this simulated survey, Madrid households earn <b>€7,372</b> more on average (95% confidence interval €6,930 to €7,815).</p>
+      <p class="checked" data-in="ran" hidden>All three numbers match the step output.</p>
+      <p data-in="skip" hidden>Skipped. Nothing ran.</p>
+    </div>
+    <button class="again" hidden>Start again</button>
+  </div>
 </section>
 
 <section class="wrap works">
@@ -320,12 +402,12 @@ try {
   <details><summary>Which AI does it use?</summary><p>Claude, through the Claude Code already on your computer. You sign in with your own account. Lathe sells no tokens and adds no charge.</p></details>
   <details><summary>Can I write the code myself?</summary><p>Yes. Write a step in SQL, R or Python from the + menu, or change one the AI wrote.</p></details>
   <details><summary>What happens when the AI’s code fails?</summary><p>It corrects the step in place and you see the version that works. The failed attempts stay in the step’s details.</p></details>
-  <details><summary>Where does the example data come from?</summary><p>Penn World Table 6.2, with 152 countries from 1970 to 2003. Growth is the constant yearly rate that takes a country from its first value to its last. The household survey is made up.</p></details>
+  <details><summary>Where does the example data come from?</summary><p>Penn World Table 6.2, with 152 countries from 1970 to 2003. Growth is the constant yearly rate that takes a country from its first value to its last. The household survey is made up.</p><p>The airline passengers, the CO₂ record from Mauna Loa and the Palmer penguins come with R. The shop is made up.</p></details>
   </div>
 </section>
 <section class="wrap soon"><img src="lathe.png" alt="" width="72" height="72"><h2>Coming to macOS and Windows</h2><p>Works with your own Claude plan. <a href="#examples">Explore the examples again</a></p></section>
 </main>
-<footer class="wrap"><p>Lathe is made by Bernard Banyuls.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006.</p></footer>
+<footer class="wrap"><p>Lathe is made by Bernard Banyuls.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006. Penguins: Gorman, Williams and Fraser, 2014. CO₂: Keeling and Whorf, Scripps.</p></footer>
 <dialog class="viewer" aria-labelledby="picture-title">
   <div class="tools">
     <b id="picture-title"></b>
