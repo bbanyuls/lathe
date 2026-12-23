@@ -201,56 +201,67 @@ $(".paths .one").setAttribute("d", path(china));
 const gain = china.at(-1) - china[0];
 $(".stage em path").setAttribute("d", "M" + china.map((v, i) => `${196 * i / years} ${14 * (china.at(-1) - v) / gain}`).join(" L"));
 
-// A line for each country, from the same series as the live chart. They sway slowly while the first screen is in view.
-const ridges = $(".ridges"), pen = ridges.getContext("2d");
+// A line for each country, from the same series as the live chart. They sway slowly while they are in view.
 const contours = incomes.slice().sort((a, b) => ratio(b[1], years) - ratio(a[1], years)).map(([, series], i) => {
   const t = i / incomes.length;
   return { t, heights: series.map((_, j) => 94 + 510 * t + 265 * Math.sin(Math.PI * j / years) ** 2 - 13 * Math.log(ratio(series, j))) };
 });
-function drawRidges(time) {
-  const width = ridges.clientWidth, height = ridges.clientHeight, density = Math.min(devicePixelRatio, 2);
-  if (ridges.width !== Math.round(width * density) || ridges.height !== Math.round(height * density)) {
-    ridges.width = Math.round(width * density); ridges.height = Math.round(height * density);
+const ridges = $$(".ridges").map((canvas) => {
+  const pen = canvas.getContext("2d");
+  let time = 0, drawn = 0, moving = 0, inView = false;
+  function draw() {
+    const width = canvas.clientWidth, height = canvas.clientHeight, density = Math.min(devicePixelRatio, 2);
+    if (canvas.width !== Math.round(width * density) || canvas.height !== Math.round(height * density)) {
+      canvas.width = Math.round(width * density); canvas.height = Math.round(height * density);
+    }
+    pen.setTransform(density, 0, 0, density, 0, 0);
+    pen.clearRect(0, 0, width, height);
+    pen.strokeStyle = getComputedStyle(canvas).color;
+    const sway = .5 * Math.sin(time / 5);
+    for (const { t, heights } of contours) {
+      const x = (j) => width * j / years;
+      const y = (j) => height / 650 * (heights[j] + 82 * Math.sin(14 * j / years - 5 * t + .4 + sway) + 9 * Math.sin(6 * j / years + 4 * t - time / 2.5));
+      pen.globalAlpha = .22 + t * .45;
+      pen.beginPath(); pen.moveTo(0, y(0));
+      for (let j = 1, at = y(1); j < years; j++) { const next = y(j + 1); pen.quadraticCurveTo(x(j), at, (x(j) + x(j + 1)) / 2, (at + next) / 2); at = next; }
+      pen.lineTo(width, y(years)); pen.stroke();
+    }
   }
-  pen.setTransform(density, 0, 0, density, 0, 0);
-  pen.clearRect(0, 0, width, height);
-  pen.strokeStyle = getComputedStyle(ridges).color;
-  const sway = .5 * Math.sin(time / 5);
-  for (const { t, heights } of contours) {
-    const x = (j) => width * j / years;
-    const y = (j) => height / 650 * (heights[j] + 82 * Math.sin(14 * j / years - 5 * t + .4 + sway) + 9 * Math.sin(6 * j / years + 4 * t - time / 2.5));
-    pen.globalAlpha = .22 + t * .45;
-    pen.beginPath(); pen.moveTo(0, y(0));
-    for (let j = 1, at = y(1); j < years; j++) { const next = y(j + 1); pen.quadraticCurveTo(x(j), at, (x(j) + x(j + 1)) / 2, (at + next) / 2); at = next; }
-    pen.lineTo(width, y(years)); pen.stroke();
+  function sway(now) {
+    moving = requestAnimationFrame(sway);
+    if (now - drawn < 30) return; // 30 pictures a second are enough for something this slow
+    time += Math.min(now - drawn, 100) / 1000; drawn = now;
+    draw();
   }
-}
-let time = 0, drawn = 0, moving = 0;
-function sway(now) {
-  moving = requestAnimationFrame(sway);
-  if (now - drawn < 30) return; // 30 pictures a second are enough for something this slow
-  time += Math.min(now - drawn, 100) / 1000; drawn = now;
-  drawRidges(time);
-}
-let inView = true;
-function setSway() { cancelAnimationFrame(moving); if (inView && !still.matches) moving = requestAnimationFrame(sway); }
-new IntersectionObserver(([e]) => { inView = e.isIntersecting; setSway(); }).observe(ridges);
-new ResizeObserver(() => drawRidges(time)).observe(ridges);
-still.addEventListener("change", setSway);
+  function set() { cancelAnimationFrame(moving); if (inView && !still.matches) moving = requestAnimationFrame(sway); }
+  new IntersectionObserver(([e]) => { inView = e.isIntersecting; set(); }).observe(canvas);
+  new ResizeObserver(draw).observe(canvas);
+  still.addEventListener("change", set);
+  return draw;
+});
 
 // Graphs draw themselves when they are reached, not while they are still below the screen.
 const arrivals = new IntersectionObserver((entries) => {
   for (const { isIntersecting, target } of entries) if (isIntersecting) { target.classList.remove("unseen"); arrivals.unobserve(target); }
-}, { rootMargin: "0px 0px -18% 0px" });
+}, { rootMargin: "0px 0px -10% 0px" });
 for (const part of $$(".kinds figure, .examples .app, .changes, .same figure, .papers")) { part.classList.add("unseen"); arrivals.observe(part); }
 
+const out = "cubic-bezier(.19, 1, .22, 1)";
+// Show one of the views that share a place. The others wait on the side their button is on.
+function stand(views, on) {
+  views.forEach((view, i) => {
+    view.classList.toggle("away", i !== on);
+    view.inert = i !== on; view.hidden = false;
+    view.style.setProperty("--side", Math.sign(i - on));
+  });
+}
+const panels = (buttons) => buttons.map((b) => document.getElementById(b.getAttribute("aria-controls")));
 function selectPanel(buttons, selected) {
-  const before = buttons.findIndex((b) => b.getAttribute("aria-pressed") === "true"), after = buttons.indexOf(selected);
-  document.getElementById(selected.getAttribute("aria-controls")).parentElement.style.setProperty("--side", Math.sign(after - before));
   press(buttons, selected);
-  for (const b of buttons) document.getElementById(b.getAttribute("aria-controls")).hidden = b !== selected;
+  stand(panels(buttons), buttons.indexOf(selected));
 }
 const tour = $$(".tour button");
+selectPanel(tour, tour[0]);
 tour.forEach((button, i) => {
   button.onclick = () => selectPanel(tour, button);
   button.onkeydown = (event) => {
@@ -325,6 +336,7 @@ trackYears($(".history input"), (i) => {
 $(".said button").onclick = () => { selectPanel(tour, tour[1]); tour[1].focus({ preventScroll: true }); };
 
 const views = $$(".views button");
+selectPanel(views, views[0]);
 for (const view of views) view.onclick = () => selectPanel(views, view);
 
 // The scatter plot of the second answer, with the line and interval its figure drew.
@@ -364,15 +376,19 @@ function setupScatter(field) {
 }
 const scatter = setupScatter($(".field"));
 
-const asks = $$(".asks button"), threads = $$(".threads article");
+const asks = $$(".asks button");
+const answers = panels(asks), room = $(".threads");
 function open(ask) {
+  const before = asks.findIndex((b) => b.getAttribute("aria-pressed") === "true"), on = asks.indexOf(ask), tall = room.offsetHeight;
   press(asks, ask);
-  for (const t of threads) {
-    const on = t.id === ask.getAttribute("aria-controls");
-    t.classList.toggle("away", !on); t.inert = !on;
-    if (on) { const first = $(".answer button", t); setSteps(first.dataset.step[0]); pin(from(first)); }
-  }
+  stand(answers, on);
+  const first = $(".answer button", answers[on]);
+  setSteps(first.dataset.step[0]); pin(from(first));
   if (ask === asks[1]) scatter();
+  if (still.matches || on === before) return;
+  // On a phone the answers differ in height, so what follows moves along instead of jumping.
+  if (room.offsetHeight !== tall) room.animate([{ height: tall + "px" }, { height: room.offsetHeight + "px" }], { duration: 400, easing: out });
+  [$(".match"), ...list.children].forEach((part, i) => part.animate([{ opacity: 0, transform: `translateX(${Math.sign(on - before) * 28}px)` }, {}], { duration: 420, delay: i * 40, fill: "backwards", easing: out }));
 }
 asks.forEach((b) => { b.onclick = () => open(b); });
 open(asks[0]);
@@ -411,7 +427,7 @@ const picked = [undefined, undefined], [byYear, byRegion, bySize] = $$(".card sv
 const flat = ([, , trend, , size]) => [trend.flat(), survey[`All|${picked[0] ?? "All"}`][3], size.flat()];
 const draw = (svg, parts) => svg.replaceChildren(...parts.map(([tag, props, text]) => { const e = document.createElementNS(svgNS, tag); for (const k in props) e.setAttribute(k, props[k]); if (text != null) e.textContent = text; return e; }));
 const cell = () => survey[`${picked[1] ?? "All"}|${picked[0] ?? "All"}`];
-let now = flat(cell()), frame;
+let now = flat(cell()), totals, frame;
 function trend(values) {
   const W = byYear.clientWidth, H = byYear.clientHeight, L = 42, B = H - 28, x = (i) => L + 3 + i * (W - L - 21) / 9, y = (v) => 10 + (35000 - v) / 25000 * (B - 10);
   const mid = values.filter((_, i) => i % 2 === 0), half = values.filter((_, i) => i % 2);
@@ -466,15 +482,17 @@ function filter() {
   ];
   $$(".card").forEach((card, i) => {
     const [value, caption] = found[i];
-    $("b", card).textContent = "€" + comma(value);
     $("span", card).textContent = caption;
     $("svg", card).setAttribute("aria-label", `${$("figcaption", card).firstChild.textContent}. €${comma(value)}. ${caption}`);
   });
   $(".board [role=status]").textContent = `${comma(answers)} simulated responses with income data. Excluded ${left} missing values. Bands and whiskers show 95% confidence intervals.`;
   cancelAnimationFrame(frame);
+  const goal = found.map(([value]) => value), start = totals ?? goal, heads = $$(".card b");
   const step = (time) => {
     const t = still.matches ? 1 : Math.min(1, Math.max(0, time - began) / 320), ease = 1 - (1 - t) ** 3;
     now = to.map((list, i) => list.map((v, k) => was[i][k] + (v - was[i][k]) * ease));
+    totals = goal.map((v, i) => start[i] + (v - start[i]) * ease);
+    heads.forEach((b, i) => { b.textContent = "€" + comma(totals[i]); });
     paint();
     if (t < 1) frame = requestAnimationFrame(step);
   };
@@ -517,7 +535,11 @@ again.onclick = () => { stage("ask"); run.focus({ preventScroll: true }); };
 function trust(mode) {
   press(modes, mode);
   stage({ y: "ran", a: "ask", n: "talk" }[levels[mode.textContent][1]]);
-  results.forEach((dd, i) => { const k = levels[mode.textContent][i]; dd.className = k; dd.textContent = says[k]; });
+  results.forEach((dd, i) => {
+    const k = levels[mode.textContent][i];
+    if (dd.className && dd.className !== k && !still.matches) dd.animate([{ opacity: 0, transform: "translateY(8px)" }, {}], { duration: 320, delay: i * 40, fill: "backwards", easing: out });
+    dd.className = k; dd.textContent = says[k];
+  });
 }
 modes.forEach((b) => { b.onclick = () => trust(b); });
 trust(modes[1]);
@@ -530,7 +552,7 @@ function applyTheme() {
   const dark = isDark();
   for (const source of $$("source[data-dark]")) source.media = !dark ? "not all" : source.dataset.dark || "all";
   for (const link of $$("a.window")) link.href = link.href.replace(/(-dark)?\.webp$/, dark ? "-dark.webp" : ".webp");
-  drawRidges(time);
+  for (const draw of ridges) draw();
   appearance.title = dark ? "Use the light theme" : "Use the dark theme";
   appearance.setAttribute("aria-label", appearance.title);
 }
@@ -585,15 +607,25 @@ narrow.addEventListener("change", () => unfold(false));
 document.addEventListener("click", (e) => { if (!e.target.closest(".menu, .appearance")) unfold(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && bar.classList.contains("unfolded")) { unfold(false); menu.focus(); } });
 
-// The highlight of the tabs glides to the one that was chosen. A dark highlight would hide the words it passes, so those only fade.
-for (const group of $$(".tour, .asks")) {
-  const pill = group.appendChild(make("i", { className: "pill" }));
+// The highlight of each group of buttons glides to the one that was chosen.
+for (const group of $$(".tour, .asks, .views, .modes, .by")) {
+  const inked = group.matches(".modes, .by"), buttons = $$("button", group), pill = make("i", { className: "pill" });
+  const words = inked ? buttons.map((b) => pill.appendChild(make("b", { textContent: b.textContent }))) : [];
+  pill.setAttribute("aria-hidden", "true");
+  group.append(pill);
+  const box = (b) => [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight];
+  const size = (e, width, height) => { e.style.width = width + "px"; e.style.height = height + "px"; };
   const place = () => {
-    const on = $("[aria-pressed=true]", group);
-    pill.style.width = on.offsetWidth + "px"; pill.style.height = on.offsetHeight + "px";
-    pill.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+    const [x, y, w, h] = box($("[aria-pressed=true]", group));
+    if (!inked) { size(pill, w, h); pill.style.transform = `translate(${x}px, ${y}px)`; return; }
+    const all = buttons.map(box), width = Math.max(...all.map(([x, , w]) => x + w)), height = Math.max(...all.map(([, y, , h]) => y + h));
+    size(pill, width, height);
+    words.forEach((word, i) => { const [x, y, w, h] = all[i]; size(word, w, h); word.style.left = x + "px"; word.style.top = y + "px"; });
+    pill.style.clipPath = `inset(${y}px ${width - x - w}px ${height - y - h}px ${x}px round 22px)`;
   };
-  group.classList.add("glides");
+  group.classList.add("glides"); group.classList.toggle("inked", inked);
   pills.set(group, place);
-  new ResizeObserver(() => { pill.style.transition = "none"; place(); pill.offsetWidth; pill.style.transition = ""; }).observe(group);
+  // The buttons change width on their own when the font arrives.
+  const resized = new ResizeObserver(() => { pill.style.transition = "none"; place(); pill.offsetWidth; pill.style.transition = ""; });
+  for (const part of [group, ...buttons]) resized.observe(part);
 }
