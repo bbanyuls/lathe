@@ -1,31 +1,42 @@
-// What step 2 of the thread in the first picture printed for the ten fastest.
-const title = "Compute 1970–2003 growth by country";
-const text = `year                   1970      2003  growth_pct  cagr_pct
-country
-China                500.03   4970.45      894.04      7.21
-Equatorial Guinea   1212.51  11600.35      856.72      7.08
-Maldives             626.65   5153.90      722.45      6.59
-Taiwan              2872.19  19885.65      592.35      6.04
-Botswana            1184.11   8053.54      580.13      5.98
-Korea, Republic of  2621.31  17595.14      571.23      5.94
-Malta               3015.74  18786.72      522.96      5.70
-Malaysia            2571.76  12130.75      371.69      4.81
-Macao               7004.75  30419.53      334.27      4.55
-Thailand            1748.07   7275.02      316.18      4.42`;
+// What two steps of the thread in the first picture printed. `years`: the columns that leave on a phone, where the
+// table would be cut in the middle of a number.
+const steps = {
+  3: { title: "Growth 1970 to 2003 by country", years: [23, 48], text: `                country           g0           g1     ratio  cagr_pct
+0                 China    500.02714   4970.45200  9.940364  7.207289
+1     Equatorial Guinea   1212.51400  11600.34600  9.567185  7.083050
+2              Maldives    626.64875   5153.89850  8.224541  6.593484
+3                Taiwan   2872.18870  19885.64700  6.923517  6.038713
+4              Botswana   1184.10900   8053.53840  6.801349  5.981522
+5    Korea, Republic of   2621.30980  17595.13700  6.712345  5.939226
+..                  ...          ...          ...       ...       ...` },
+  4: { title: "Top ten growers, 1970 to 2003", years: [18, 35], text: `           country      g0       g1  cagr_pct
+          Thailand 1748.07  7275.02      4.42
+             Macao 7004.75 30419.53      4.55
+          Malaysia 2571.76 12130.75      4.81
+             Malta 3015.74 18786.72      5.70
+Korea, Republic of 2621.31 17595.14      5.94
+          Botswana 1184.11  8053.54      5.98
+            Taiwan 2872.19 19885.65      6.04
+          Maldives  626.65  5153.90      6.59
+ Equatorial Guinea 1212.51 11600.35      7.08
+             China  500.03  4970.45      7.21
+Correlation of log 1970 GDP with growth rate, all 152 countries: -0.02` },
+};
 const numbers = document.querySelectorAll(".demo button");
 const where = document.getElementById("where"), printed = document.getElementById("printed");
 let pinned;
 function show(button) {
-  const { find } = button.dataset;
+  const { find, step = 4 } = button.dataset, { title, years, text } = steps[step];
   for (const b of numbers) b.classList.toggle("current", b === button);
   const name = document.createElement("b"), mark = document.createElement("mark");
   name.textContent = title; mark.textContent = find;
-  where.replaceChildren(name, "Step 2, what the Python printed");
-  // The two yearly columns leave on a phone, where the table would be cut in the middle of a number.
+  where.replaceChildren(name, `Step ${step}, what the Python printed`);
+  const marked = (part) => { const hit = part.indexOf(find); return hit < 0 ? [part] : [part.slice(0, hit), mark, part.slice(hit + find.length)]; };
   printed.replaceChildren(...text.split("\n").map((line) => {
-    const row = document.createElement("span"), years = document.createElement("span"), rest = line.slice(37), hit = rest.indexOf(find);
-    years.textContent = line.slice(18, 37);
-    row.append(line.slice(0, 18).padEnd(18), years, ...(hit < 0 ? [rest] : [rest.slice(0, hit), mark, rest.slice(hit + find.length)]));
+    const row = document.createElement("span"), aside = document.createElement("span");
+    if (/^Corr/.test(line)) { row.className = "sentence"; row.append(...marked(line)); return row; }
+    aside.textContent = line.slice(...years);
+    row.append(line.slice(0, years[0]), aside, ...marked(line.slice(years[1])));
     return row;
   }));
 }
@@ -55,6 +66,7 @@ function setupPlot(plot) {
   const trend = plot.querySelector(".trend");
   const area = plot.querySelector(".area");
   const formatIncome = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+  const percent = (value) => value.toFixed(1).replace("-", "−") + "%";
   const observations = incomes.map(([country, series], index) => {
     const start = series[0], end = series.at(-1);
     return { country, index, series, start, end, income: Math.log(start),
@@ -66,18 +78,19 @@ function setupPlot(plot) {
   const min = observations[0].income;
   const span = observations.at(-1).income - min;
   slider.max = observations.length - 1;
-  for (const { income, growth } of observations) {
+  const landmarks = ["Equatorial Guinea", "Liberia", "Kuwait"];
+  for (const { country, income, growth } of observations) {
     const dot = document.createElement("span");
     dot.style.left = (income - min) / span * 100 + "%";
     dot.style.top = (8 - growth) / 14 * 100 + "%";
-    dot.classList.toggle("loss", growth < 0);
+    if (landmarks.includes(country)) dot.dataset.name = country;
     points.append(dot);
   }
   function selectCountry(index) {
     if (points.children[index].classList.contains("selected")) return;
     const { country, growth, start, end, series } = observations[index];
     const dot = points.children[index];
-    const label = country + "  " + (growth > 0 ? "+" : "") + growth.toFixed(1) + "%";
+    const label = country + " " + percent(growth);
     slider.value = index;
     slider.setAttribute("aria-valuetext", label);
     readout.textContent = label;
@@ -86,8 +99,7 @@ function setupPlot(plot) {
     picker.value = index;
     first.textContent = formatIncome.format(start);
     last.textContent = formatIncome.format(end);
-    rate.textContent = (growth > 0 ? "+" : "") + growth.toFixed(1) + "%";
-    plot.classList.toggle("decline", growth < 0);
+    rate.textContent = percent(growth);
     const low = Math.min(...series), range = Math.max(...series) - low || 1;
     const line = series.map((value, i) =>
       (i * 300 / (series.length - 1)).toFixed(2) + " " + (86 - (value - low) * 80 / range).toFixed(2)

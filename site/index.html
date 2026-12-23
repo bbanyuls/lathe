@@ -27,7 +27,7 @@ try {
 <header>
   <div class="wrap">
     <a class="brand" href="#main"><img src="lathe.png" alt="" width="28" height="28">Lathe</a>
-    <nav aria-label="Main"><a href="#check">Check a number</a><a href="#keep">Features</a><a href="#example">Example</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a></nav>
+    <nav aria-label="Main"><a href="#check">Check a number</a><a href="#graphs">Graphs</a><a href="#keep">Dashboards</a><a href="#example">Example</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a></nav>
     <button class="appearance" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
     </button>
@@ -60,7 +60,7 @@ try {
   </div>
   <div class="demo">
     <blockquote>
-      <p>China grew fastest in GDP per person from 1970 to 2003, at <button data-find="7.21">7.2%</button> a year on average <span>(<button data-find="894.04">894%</button></span> in total). The top ten are China <span>(<button data-find="7.21">7.2%</button>),</span> Equatorial Guinea <span>(<button data-find="7.08">7.1%</button>),</span> Maldives <span>(<button data-find="6.59">6.6%</button>),</span> Taiwan <span>(<button data-find="6.04">6.0%</button>),</span> Botswana <span>(<button data-find="5.98">6.0%</button>),</span> Korea <span>(<button data-find="5.94">5.9%</button>),</span> Malta <span>(<button data-find="5.70">5.7%</button>),</span> Malaysia <span>(<button data-find="4.81">4.8%</button>)</span>, Macao <span>(<button data-find="4.55">4.6%</button>)</span> and Thailand <span>(<button data-find="4.42">4.4%</button>).</span></p>
+      <p>China grew fastest from 1970 to 2003, at <button data-find="7.21">7.2%</button> a year in GDP per person (about <button data-find="9.940364" data-step="3">9.9</button> times its 1970 level). Equatorial Guinea <span>(<button data-find="7.08">7.1%</button>)</span> and the Maldives <span>(<button data-find="6.59">6.6%</button>)</span> follow, then Taiwan, Botswana, South Korea, Malta, Malaysia, Macao and Thailand, at <button data-find="4.42">4.4%</button> to <button data-find="6.04">6.0%</button> a year. Growth was not simply a catch-up effect: across all <button data-find="152">152</button> countries the correlation between starting GDP and growth is about zero <span>(<button data-find="-0.02">−0.02</button>).</span> The ranking rests on two single years, 1970 and 2003, so a different pair of endpoints could reorder the list, and I haven’t tested that.</p>
     </blockquote>
     <div class="source" aria-live="polite" aria-atomic="true"><p id="where"></p><pre id="printed" tabindex="0"></pre></div>
   </div>
@@ -75,6 +75,28 @@ try {
     </blockquote>
   </div>
   <p class="small">A match means the value was printed. It doesn’t prove that the sentence around it is right.</p>
+</section>
+
+<section class="wrap" id="graphs">
+  <div class="head">
+    <h2>Graphs you can show as they are</h2>
+    <p>The finding on top, names beside the lines, and colour only where it matters. The code stays plain matplotlib or ggplot2.</p>
+  </div>
+  <div class="same">
+    <figure>
+      <figcaption>Plain matplotlib</figcaption>
+      <img src="graph-plain.webp" width="1240" height="930" loading="lazy" alt="A default matplotlib line chart in a black box, with five countries in a legend and four of them in the same grey">
+    </figure>
+    <figure>
+      <figcaption>The same code in Lathe</figcaption>
+      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lathe-dark.webp"><img src="graph-lathe.webp" width="1240" height="756" loading="lazy" alt="The same chart drawn by Lathe. China is in colour and ends near ten times its 1970 income; Botswana, Indonesia, India and the United States are grey, each named at the end of its line"></picture>
+    </figure>
+  </div>
+  <div class="more">
+    <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lines-dark.webp"><img src="graph-lines.webp" width="1240" height="812" loading="lazy" alt="Four lines in ggplot2, median household income by region from 2015 to 2024, with Madrid on top every year"></picture>
+    <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-tiles-dark.webp"><img src="graph-tiles.webp" width="1240" height="812" loading="lazy" alt="A ggplot2 heat map of median income by region and work, where students earn least in every region"></picture>
+  </div>
+  <p class="small">Both are ggplot2, from a made-up survey of 4,000 households.</p>
 </section>
 
 <section id="keep">
@@ -106,8 +128,8 @@ try {
     <h2>Hand it in as a paper</h2>
     <p>The steps you keep become a PDF, a web page or LaTeX with its figures. <a href="lathe-example.zip" download>Download the LaTeX</a> of this one.</p>
     <a class="papers" href="lathe-example.pdf" aria-label="Read the sample paper, PDF">
-      <img src="paper2.webp" width="800" height="1036" loading="lazy" alt="">
       <img src="paper.webp" width="800" height="1036" loading="lazy" alt="">
+      <img src="paper2.webp" width="800" height="1036" loading="lazy" alt="">
     </a>
   </div>
 </section>
@@ -136,8 +158,9 @@ try {
   </div>
   <div class="plot" hidden>
     <div class="scatter">
-      <p class="axis-name">Growth in GDP per person, % a year, 1970 to 2003</p>
+      <p class="finding"><b>Where a country started says little about how fast it grew</b>Growth in GDP per person a year, 1970 to 2003</p>
       <div class="field">
+        <ul class="ticks" aria-hidden="true"><li>8%</li><li>6%</li><li>4%</li><li>2%</li><li>0%</li><li>−2%</li><li>−4%</li><li>−6%</li></ul>
         <div class="points" aria-hidden="true"></div>
         <input type="range" min="0" max="151" aria-label="Country, ordered by GDP per person in 1970" aria-describedby="hint">
         <output></output>
