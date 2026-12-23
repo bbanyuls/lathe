@@ -58,14 +58,15 @@ function SourcePreview({ el, n, close }: Preview & { close: () => void }) {
     const tip = box.current!;
     if (!el.isConnected) return close();
     tip.showPopover({ source: el });
-    // Escape should dismiss the preview without stopping a running analysis.
+    // A hover preview must leave Escape available to the focused control.
     function escape(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
-      e.stopPropagation();
+      if (e.target === el) e.stopPropagation();
       close();
     }
     window.addEventListener("keydown", escape, true);
-    window.addEventListener("scroll", close, true);
+    // Tabbing to a number can scroll it into view after focus.
+    if (!el.matches(":focus-visible")) window.addEventListener("scroll", close, true);
     return () => {
       tip.hidePopover();
       window.removeEventListener("keydown", escape, true);
