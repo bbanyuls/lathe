@@ -87,6 +87,7 @@ export class Session {
 
   private dir: string;
   private scratch: boolean;
+  private packages: Promise<void>; // settles once it is known what R and Python have at the start
 
   /** scratch: a throwaway copy (the fresh-session check) that never touches the project's saved thread. */
   constructor(private opts: SessionOptions) {
@@ -107,7 +108,7 @@ export class Session {
     if (!scratch) this.restore();
     const k = (lang: Lang) => new Kernel(lang, kernelsDir, this.work, dir, opts.runtime, () => this.syncKernels());
     this.kernels = { r: k("r"), python: k("python") };
-    void this.findPackages();
+    this.packages = this.findPackages();
     void this.attachAll();
   }
 
@@ -224,8 +225,10 @@ export class Session {
 
   /** Which of the usual packages each language has, so the AI only writes code that will run. */
   async findPackages() {
-    const r = await this.kernels.r.run("pkgs-r", `cat(Filter(function(p) requireNamespace(p, quietly = TRUE), c("dplyr","tidyr","fixest","ggplot2","data.table","readr","lubridate","broom","modelsummary","plm","sandwich","lmtest","ranger","glmnet","xgboost","tidymodels","nanoparquet")), sep = ",")`);
-    const py = await this.kernels.python.run("pkgs-py", `import importlib.util as _u\nprint(",".join(p for p in ["numpy","pandas","duckdb","matplotlib","seaborn","scipy","statsmodels","sklearn","convergence_clubs","pyarrow","linearmodels","xgboost","lightgbm"] if _u.find_spec(p)))`);
+    const [r, py] = await Promise.all([
+      this.kernels.r.run("pkgs-r", `cat(Filter(function(p) requireNamespace(p, quietly = TRUE), c("dplyr","tidyr","fixest","ggplot2","data.table","readr","lubridate","broom","modelsummary","plm","sandwich","lmtest","ranger","glmnet","xgboost","tidymodels","nanoparquet")), sep = ",")`),
+      this.kernels.python.run("pkgs-py", `import importlib.util as _u\nprint(",".join(p for p in ["numpy","pandas","duckdb","matplotlib","seaborn","scipy","statsmodels","sklearn","convergence_clubs","pyarrow","linearmodels","xgboost","lightgbm"] if _u.find_spec(p)))`),
+    ]);
     this.state.kernels.r.packages = (r.stdout ?? "").trim().split(",").filter(Boolean);
     this.state.kernels.python.packages = (py.stdout ?? "").trim().split(",").filter(Boolean);
     this.changed();
@@ -672,6 +675,8 @@ How to work:
     this.changed();
     const abort = this.abort = new AbortController();
     try {
+      // The instructions name the packages. Asked sooner, they would name none and change later, and the AI would read everything again.
+      await Promise.race([this.packages, new Promise((stop) => abort.signal.addEventListener("abort", stop))]);
       await this.wake(abort.signal);
       if (abort.signal.aborted) return;
       const news = await this.news(text);
