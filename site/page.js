@@ -177,7 +177,7 @@ function setSteps(key) {
   }));
 }
 for (const b of $$(".answer button")) {
-  b.onpointerenter = (e) => { if (e.pointerType === "mouse") show(from(b)); };
+  b.onpointerenter = (e) => { if (hovers(e)) show(from(b)); };
   b.onpointerleave = b.onblur = () => show(pinned);
   b.onfocus = () => show(from(b));
   b.onclick = () => {
@@ -235,6 +235,11 @@ tour.forEach((button, i) => {
   };
 });
 
+// Browsers follow a tap with a made-up mouse move at the same spot. Only a real mouse hovers.
+let touched = -Infinity;
+for (const type of ["pointerdown", "pointerup", "pointercancel"]) addEventListener(type, (e) => { if (e.pointerType === "touch") touched = e.timeStamp; }, true);
+const hovers = (e) => e.pointerType !== "touch" && !e.buttons && e.timeStamp - touched > 500;
+
 // A native range handles taps, dragging and arrow keys. Hover previews the year under the pointer.
 function trackYears(input, draw, discrete = false) {
   function update() {
@@ -243,7 +248,7 @@ function trackYears(input, draw, discrete = false) {
   }
   input.oninput = update;
   input.onpointermove = (e) => {
-    if (e.pointerType === "mouse" && !e.buttons) {
+    if (hovers(e)) {
       const span = input.max - input.min, x = e.offsetX / input.clientWidth;
       input.value = Number(input.min) + (discrete ? Math.floor((span + 1) * x) : Math.round(span * x));
       update();
@@ -317,7 +322,7 @@ function setupScatter(field) {
     const far = ({ x, y }) => (left(x) / 100 * box.width - px) ** 2 + (top(y) / 100 * box.height - py) ** 2;
     return rows.reduce((best, row, i) => (far(row) < far(rows[best]) ? i : best), 0);
   };
-  field.onpointermove = (e) => { if (e.pointerType !== "touch") select(nearest(e)); };
+  field.onpointermove = (e) => { if (hovers(e)) select(nearest(e)); };
   field.onpointerleave = () => select(chosen);
   field.onclick = (e) => { slider.focus({ preventScroll: true }); choose(nearest(e)); };
   slider.oninput = () => choose(slider.valueAsNumber);
