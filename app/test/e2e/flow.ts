@@ -16,7 +16,7 @@ const start = async () => {
   const w = await app.firstWindow();
   await w.setViewportSize({ width: 1440, height: 960 });
   w.on("pageerror", (e: Error) => { bad++; console.log("FAIL page error", e.message); });
-  await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+  await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
   return { app, w };
 };
 let { app, w } = await start();

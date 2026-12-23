@@ -12,7 +12,7 @@ await w.setViewportSize({ width: 1440, height: 900 });
 w.on("pageerror", (e: Error) => console.log("ERR", e.message));
 let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
 const shot = (n: string) => w.screenshot({ path: `${SHOTS}/insight-${n}.png` });
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 const settle = (n: number) => w.waitForFunction((n) => document.querySelectorAll(".card .stat.done, .card .stat.error").length >= n && !document.querySelector(".card.running"), n, { timeout: 60000 });
 const run = async (mode: string, code: string) => {
   const n = (await w.locator(".card").count()) + 1; // before sending: a fast machine has the new card by the time the key press returns

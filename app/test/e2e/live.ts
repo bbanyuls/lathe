@@ -31,7 +31,7 @@ const start = async () => {
   const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env: { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U, LATHE_CLAUDE: FIX + "/claude.mjs", LATHE_CLAUDE_SCRIPT: SCRIPT, LATHE_CLAUDE_PACE: "25" } });
   const w = await app.firstWindow(); await w.setViewportSize({ width: 1440, height: 900 });
   w.on("pageerror", (e: Error) => { bad++; console.log("FAIL page error", e.message); });
-  await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+  await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
   if (await app.evaluate(() => process.env.LATHE_CLAUDE) !== FIX + "/claude.mjs") { console.log("FAIL the stand-in for Claude Code isn't used"); await app.close(); process.exit(1); }
   return { app, w };
 };

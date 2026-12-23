@@ -14,7 +14,7 @@ w.on("pageerror", (e: Error) => ok("page error: " + e.message, false));
 const shot = (n: string) => w.screenshot({ path: `${SHOTS}/setup-${n}.png` });
 const L = (f: string, ...a: any[]) => w.evaluate(([f, a]: any) => (window as any).lathe[f](...a), [f, a]);
 const back = () => w.evaluate(() => window.dispatchEvent(new Event("focus")));
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 await L("settings", { appearance: "light", ask: "never" });
 
 await w.waitForSelector(".setup"); await shot("1-signin");

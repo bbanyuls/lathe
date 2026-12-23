@@ -26,7 +26,7 @@ const shot = (n: string) => w.screenshot({ path: `${SHOTS}/article-${n}.png` });
 const L = (f: string, ...a: any[]) => w.evaluate(([f, a]: any) => (window as any).lathe[f](...a), [f, a]);
 const disk = () => (existsSync(FILE) ? readFileSync(FILE, "utf8") : "");
 const wait = async (n: string, f: () => unknown, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end; await w.waitForTimeout(50)) if (await f()) return ok(n, true); ok(n, false); };
-const idle = () => w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+const idle = () => w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 const page = w.locator(".art-page .cm-content"), end = async () => { await page.focus(); await w.keyboard.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End"); };
 await idle(); await L("settings", { appearance: "light", ask: "never" });
 if (await app.evaluate(() => process.env.LATHE_CLAUDE) !== FIX + "/claude.mjs") { console.log("FAIL the stand-in for Claude Code isn't used"); await app.close(); process.exit(1); }

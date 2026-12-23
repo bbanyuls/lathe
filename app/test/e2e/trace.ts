@@ -36,7 +36,7 @@ ok("code and formulas are skipped in the paper's check", trace(proseOnly("`x = 4
 const env = { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U };
 const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env });
 const w = await app.firstWindow();
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 const run = async (page: typeof w, mode: string, code: string) => {
   const n = (await page.locator(".card").count()) + 1;
   await page.click(".compose-tools"); await page.click(`.compose-menu >> text="${mode}"`);

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { Connection, Figure, Outline, State } from "./types";
 import { Icon } from "./icons";
 import { UpdateRow } from "./Updates";
-import { Dot, Menu, ago, bytes, fileUrl, home, keys, lathe, num, toast, useLocal } from "./ui";
+import { Dot, Kbd, Menu, ago, bytes, fileUrl, home, keys, lathe, num, toast, useLocal } from "./ui";
 
 export type SideActions = {
   openTable: (name: string) => void; openFile: (name: string) => void;
@@ -16,6 +16,7 @@ export type SideActions = {
   env: (lang: "r" | "python") => void;
   settings: (section?: string) => void;
   home: boolean; showHome: (on: boolean) => void;
+  search: () => void; hide: () => void; flipMode: () => void;
 };
 
 const PARTS = ["Tables", "Plots", "Data", "Environment"] as const;
@@ -31,8 +32,20 @@ function PartsMenu({ hidden, set }: { hidden: PartName[]; set: (h: PartName[]) =
 
 export function Sidebar({ s, a }: { s: State; a: SideActions }) {
   const [hidden, setHidden] = useLocal<PartName[]>("lathe.side.hidden", []);
+  const blank = isBlank(s);
   return (
     <aside className="side">
+      <div className="side-top">
+        <button className="lathe-brand" title={keys(a.home ? "Back to thread  ⌘⇧H" : "Project overview  ⌘⇧H")} aria-label={a.home ? "Lathe — back to thread" : "Lathe — project overview"} onClick={() => a.showHome(!a.home)}>
+          <img alt="" src={new URL("./lathe.png", import.meta.url).href} />Lathe
+        </button>
+        <span className="grow" />
+        <button className="icon-b" title={keys("Sidebar  ⌘B")} onClick={a.hide}><Icon.sidebar /></button>
+      </div>
+      <div className="side-do">
+        <button className={`item ${blank && !a.home ? "on" : ""}`} onClick={() => { a.showHome(false); if (!blank) void lathe.newThread(); }}><Icon.compose />New thread<Kbd k="⌘ N" /></button>
+        <button className="item" title="Search or run a command" aria-label="Search or run a command" onClick={a.search}><Icon.search />Search<Kbd k="⌘ K" /></button>
+      </div>
       <div className="side-scroll">
         <div className="sec">
           <span className="sec-t">Projects</span>
@@ -45,6 +58,13 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
         <Projects s={s} a={a} shows={(p) => !hidden.includes(p)} />
       </div>
       <UpdateRow s={s} />
+      <div className="side-foot">
+        {!hidden.includes("Environment") && <Environment s={s} a={a} />}
+        <div className="side-set">
+          <button className="item" title={keys("Settings  ⌘,")} onClick={() => a.settings()}><Icon.gear />Settings</button>
+          <button className="icon-b" title={keys("Switch light and dark  ⌘⇧L")} onClick={a.flipMode}>{document.documentElement.dataset.mode === "dark" ? <Icon.sun /> : <Icon.moon />}</button>
+        </div>
+      </div>
     </aside>
   );
 }
@@ -124,33 +144,31 @@ function Plots({ s, a }: { s: State; a: SideActions }) {
   </Part>;
 }
 
-/** The open project's Python and R. */
+/** The open project's Python and R, on one line while both are well. */
 function Environment({ s, a }: { s: State; a: SideActions }) {
   const ws = s.workspace;
-  return <Part id={`env.${s.project.dir}`} name="Environment">
+  return <div className="kernels">
     {(["python", "r"] as const).map((l) => {
       const k = s.kernels[l], c = ws.env.config;
       const where = l === "python" ? (c.python.mode === "uv" ? "uv" : "system") : c.r.mode === "project" ? "project library" : "shared";
       return (
-        <button className="item t-sub kernel" key={l} onClick={() => a.env(l)} title={`${l === "r" ? "R" : "Python"} packages and where they come from`}>
-          <Dot status={k.problem ? "error" : k.status} />{l === "r" ? "R" : "Python"} <span className="dim ver-n">{k.version}</span>
+        <button className="item kernel" key={l} onClick={() => a.env(l)} title={`${l === "r" ? "R" : "Python"} ${k.version ?? ""}: its packages and where they come from`}>
+          <Dot status={k.problem ? "error" : k.status} />{l === "r" ? "R" : "Python"}
           <span className="meta">{k.problem ? k.missing?.length ? "needs packages" : "not found" : k.status === "idle" ? where : k.status}</span>
         </button>
       );
     })}
     {ws.env.job?.status === "running" && <button className="item t-sub job-i" onClick={() => a.env(ws.env.job!.lang)}><span className="spin" /><span className="ell">{ws.env.job.title}</span></button>}
-    {s.kernels.python.parquet && s.kernels.r.status === "idle" && s.kernels.r.parquet === false && (
-      <button className="item t-sub hint" title="Tables reach R as CSV, which is slow for big data. nanoparquet makes it 5 to 15× faster." onClick={() => { void lathe.runCode("r", 'install.packages("nanoparquet", repos = "https://cloud.r-project.org")', undefined, "Install nanoparquet, so tables move to R faster"); toast("Installing nanoparquet in R"); }}><span className="ell">Make R tables faster</span><span className="meta">Install</span></button>
-    )}
-  </Part>;
+  </div>;
 }
 
-/** The open thread's tables, under the thread that made them. */
+const FEW = 3;
+/** The open thread's newest tables, under the thread that made them. The rest are one click away. */
 function Tables({ s, a }: { s: State; a: SideActions }) {
   const [all, setAll] = useState(false);
   const ws = s.workspace, tables = Object.values(s.tables);
   return <>
-    {(all ? tables : tables.slice(-8)).map((t) => {
+    {(all ? tables : tables.slice(-FEW)).map((t) => {
       const kept = ws.saved.find((x) => x.name === t.name && x.thread === ws.active);
       return (
         <div className="item tbl-i" key={t.name} onClick={() => a.openTable(t.name)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) a.openTable(t.name); }} role="button" tabIndex={0}>
@@ -161,7 +179,7 @@ function Tables({ s, a }: { s: State; a: SideActions }) {
         </div>
       );
     })}
-    {tables.length > 8 && <button className="item tbl-i more" onClick={() => setAll(!all)}>{all ? "Show fewer" : `${tables.length - 8} more tables`}</button>}
+    {tables.length > FEW && <button className="item t-sub more" onClick={() => setAll(!all)}>{all ? "Show fewer" : `${tables.length - FEW} more tables`}</button>}
   </>;
 }
 
@@ -224,7 +242,7 @@ function Projects({ s, a, shows }: { s: State; a: SideActions; shows: (p: PartNa
               <button className="row-x" title={`New thread in ${p.name}`} onClick={(e) => { e.stopPropagation(); setOpen({ ...open, [p.dir]: true }); void (here ? lathe.newThread() : lathe.openProject(p.dir, "new")); }}><Icon.plus /></button>
               {!here && <button className="row-x" title="Remove from this list (the folder stays)" onClick={(e) => { e.stopPropagation(); void lathe.forgetProject(p.dir); }}><Icon.x /></button>}
             </div>
-            {isOpen(p.dir) && (here ? <><Threads s={s} a={a} tables={shows("Tables")} />{s.workspace.article && <button className="item t-sub art-side" onClick={a.article}><Icon.pencil /><span className="ell">Article</span></button>}{shows("Plots") && <Plots s={s} a={a} />}{shows("Data") && <Data s={s} a={a} />}{shows("Environment") && <Environment s={s} a={a} />}</> : <OtherProject dir={p.dir} has={outlines[p.dir]} />)}
+            {isOpen(p.dir) && (here ? <><Threads s={s} a={a} tables={shows("Tables")} />{s.workspace.article && <button className="item t-sub art-side" onClick={a.article}><Icon.pencil /><span className="ell">Article</span></button>}{shows("Plots") && <Plots s={s} a={a} />}{shows("Data") && <Data s={s} a={a} />}</> : <OtherProject dir={p.dir} has={outlines[p.dir]} />)}
           </div>
         );
       })}
@@ -254,16 +272,18 @@ function OtherProject({ dir, has }: { dir: string; has?: Outline }) {
   );
 }
 
+/** Open, but nothing in it yet. The sidebar marks "New thread" instead of listing it. */
+const isBlank = (s: State) => !s.items.length && !s.workspace.threads.find((t) => t.id === s.workspace.active)?.titleSet;
+
 function Threads({ s, a, tables }: { s: State; a: SideActions; tables: boolean }) {
   const ws = s.workspace;
   const [editing, setEditing] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
-  // An empty thread is only listed while it's the one open.
-  const shown = ws.threads.filter((t) => t.steps > 0 || t.titleSet || t.id === ws.active);
+  const shown = ws.threads.filter((t) => t.steps > 0 || t.titleSet || (t.id === ws.active && !isBlank(s)));
   const list = showAll ? shown : shown.slice(0, 8);
   return (
     <>
-      {shown.length > 1 && <button className={`item t-sub overview-i ${a.home ? "on" : ""}`} onClick={() => a.showHome(true)}><Icon.grid />Overview</button>}
+      {shown.length > 0 && <button className={`item t-sub overview-i ${a.home ? "on" : ""}`} onClick={() => a.showHome(true)}><Icon.grid />Overview</button>}
       {list.map((t) => <Fragment key={t.id}>
         <div className={`item t-sub thread-i ${t.id === ws.active && !a.home ? "on" : ""}`} onClick={() => { a.showHome(false); if (t.id !== ws.active) void lathe.openThread(t.id); }} onDoubleClick={() => setEditing(t.id)} title={t.title}>
           {t.status === "working" || t.status === "waiting" ? <Dot status={t.status} /> : <span className={`tdot ${t.live ? "live" : ""}`} />}

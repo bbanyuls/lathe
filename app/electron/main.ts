@@ -35,7 +35,7 @@ function usePathFromShell() {
 
 let win: BrowserWindow | null = null;
 /** Windows and Linux draw their own window buttons over the right end of the title bar, in the app's colours. */
-const overlay = () => ({ color: nativeTheme.shouldUseDarkColors ? "#15161a" : "#ebebe6", symbolColor: nativeTheme.shouldUseDarkColors ? "#c9cbd0" : "#3a3c40", height: 44 });
+const overlay = () => ({ color: nativeTheme.shouldUseDarkColors ? "#141518" : "#fdfcf8", symbolColor: nativeTheme.shouldUseDarkColors ? "#c9cbd0" : "#3a3c40", height: 44 });
 let project: Project | null = null;
 let settings: Settings = DEFAULTS;
 let recent: Workspace["recent"] = [];
