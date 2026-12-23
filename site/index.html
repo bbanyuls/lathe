@@ -31,7 +31,7 @@ try {
     <a class="brand" href="#main"><img src="lathe.png" alt="" width="28" height="28">Lathe</a>
     <nav id="nav" aria-label="Main"><a href="#graphs">Graphs</a><a href="#dashboard">Dashboards</a><a href="#write">Papers</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a></nav>
     <div class="actions">
-      <a href="#app"><span>See the app</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></a>
+      <a href="#examples"><span>Try a demo</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></a>
       <button class="appearance" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
       </button>
@@ -41,9 +41,56 @@ try {
 </header>
 
 <main id="main">
-<section class="wrap stage">
-  <h1>Ask your data.<br>Check the <em>answer.<svg aria-hidden="true" viewBox="0 0 196 14" preserveAspectRatio="none"><path/><circle cx="196" cy="0" r="3.4"/></svg></em></h1>
-  <p class="lede">Lathe writes and runs SQL, R or Python on your computer. Trace any underlined number to its source.</p>
+<section class="stage">
+  <h1>Ask your data. <br>Check the <em>answer.<svg aria-hidden="true" viewBox="0 0 196 14" preserveAspectRatio="none"><path/><circle cx="196" cy="0" r="3.4"/></svg></em></h1>
+  <p class="lede">Lathe runs SQL, R and Python on your computer and shows you where each number came from.</p>
+  <div id="app">
+    <svg class="ridges" viewBox="0 0 1440 650" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="tour" role="group" aria-label="Explore a project in Lathe">
+      <button aria-pressed="true" aria-controls="analysis"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16V9m5 7V4m5 12V7m5 9v-5"/></svg>Analyze</button>
+      <button aria-pressed="false" aria-controls="trace"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6"/><path d="m13 13 5 5M6 9l2 2 3-4"/></svg>Verify</button>
+      <button aria-pressed="false" aria-controls="draft"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6M15 2a2 2 0 0 1 3 3l-9 9-4 1 1-4Z"/></svg>Write</button>
+    </div>
+    <div class="screens" aria-live="polite">
+      <figure id="analysis">
+        <a class="window" href="answer.webp" data-title="Project workspace">
+          <picture>
+            <source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="answer-small-dark.webp" width="920" height="1492">
+            <source data-dark media="(prefers-color-scheme: dark)" srcset="answer-dark.webp">
+            <source media="(max-width: 640px)" srcset="answer-small.webp" width="920" height="1492">
+            <img src="answer.webp" width="2200" height="1840" fetchpriority="high" alt="Lathe ranks ten countries by growth in GDP per person. China leads at 7.2% a year.">
+          </picture>
+        </a>
+        <figcaption><a href="#examples">Explore the top ten <span aria-hidden="true">↓</span></a></figcaption>
+      </figure>
+      <figure id="trace" hidden>
+        <a class="window" href="trace.webp" data-title="Number verification">
+          <picture>
+            <source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="trace-small-dark.webp" width="920" height="1492">
+            <source data-dark media="(prefers-color-scheme: dark)" srcset="trace-dark.webp">
+            <source media="(max-width: 640px)" srcset="trace-small.webp" width="920" height="1492">
+            <img src="trace.webp" width="2200" height="1840" fetchpriority="low" alt="Lathe highlights 7.21 in the Python output that supports 7.2% in the answer.">
+          </picture>
+        </a>
+        <figcaption><a href="#examples">Check the 7.2% figure <span aria-hidden="true">↓</span></a></figcaption>
+      </figure>
+      <figure id="draft" hidden>
+        <a class="window" href="article.webp" data-title="Article editor">
+          <picture>
+            <source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="article-phone-dark.webp" width="920" height="1492">
+            <source data-dark media="(prefers-color-scheme: dark)" srcset="article-dark.webp">
+            <source media="(max-width: 640px)" srcset="article-phone.webp" width="920" height="1492">
+            <img src="article.webp" width="2200" height="1840" fetchpriority="low" alt="The article editor with the GDP chart inserted below the first paragraph.">
+          </picture>
+        </a>
+        <figcaption><a href="lathe-example.pdf">Read the sample report <span aria-hidden="true">↗</span></a></figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="wrap examples" id="examples">
+  <div class="mid"><h2>Follow a number back to its source</h2><p>Choose an underlined number to see the original output and how Lathe rounded it.</p></div>
   <div class="asks" role="group" aria-label="Example analyses">
     <button aria-pressed="true" aria-controls="t1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15l5-6 4 3 7-8m-5 0h5v5"/></svg>Growth</button>
     <button aria-pressed="false" aria-controls="t2"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 16 18 5"/><path stroke-width="3" d="M3 9h.1M9 5h.1M12 15h.1M17 11h.1"/></svg>Catch-up</button>
@@ -182,11 +229,6 @@ try {
   </figure>
 </section>
 
-<section class="wrap" id="app">
-  <div class="mid"><h2>Your project in one window</h2><p>Keep your data, charts and notes beside the conversation that produced them.</p></div>
-  <a class="window" href="answer.webp" data-title="Project workspace"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="answer-small-dark.webp" width="1520" height="1920"><source data-dark media="(prefers-color-scheme: dark)" srcset="answer-dark.webp"><source media="(max-width: 640px)" srcset="answer-small.webp" width="1520" height="1920"><img src="answer.webp" width="2880" height="2160" loading="lazy" alt="Lathe with a project open. The sidebar lists its threads, tables, plots and data. In the middle, a question about growth, a bar chart of the top ten countries and a short answer."></picture></a>
-</section>
-
 <section class="wrap" id="graphs">
   <div class="side"><h2>Graphs ready to share</h2><p>Compare the same plot with and without Lathe’s styling, then explore two more examples in ggplot2.</p></div>
   <div class="gallery-controls" role="group" aria-label="Browse charts">
@@ -195,8 +237,8 @@ try {
     <button aria-label="Next chart"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
   </div>
   <div class="same">
-    <figure><figcaption>Plain matplotlib</figcaption><picture><source media="(max-width: 640px)" srcset="graph-plain-small.webp" width="860" height="780"><img src="graph-plain.webp" width="1240" height="930" loading="lazy" alt="A default matplotlib line chart in a black box, with five countries in a legend and four of them in the same grey"></picture></figure>
-    <figure><figcaption>The same code in Lathe</figcaption><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="graph-lathe-small-dark.webp" width="860" height="807"><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lathe-dark.webp"><source media="(max-width: 640px)" srcset="graph-lathe-small.webp" width="860" height="807"><img src="graph-lathe.webp" width="1240" height="756" loading="lazy" alt="The same chart drawn by Lathe. China is in colour and ends near ten times its 1970 income; Botswana, Indonesia, India and the United States are grey, each named at the end of its line"></picture></figure>
+    <figure><figcaption>Matplotlib in Lathe</figcaption><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="graph-lathe-small-dark.webp" width="860" height="807"><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lathe-dark.webp"><source media="(max-width: 640px)" srcset="graph-lathe-small.webp" width="860" height="807"><img src="graph-lathe.webp" width="1240" height="756" loading="lazy" alt="GDP per person relative to 1970. China is in colour and ends near ten times its 1970 income; Botswana, Indonesia, India and the United States are grey, each named at the end of its line"></picture></figure>
+    <figure class="plain"><figcaption>The same code in plain Matplotlib</figcaption><picture><source media="(max-width: 640px)" srcset="graph-plain-small.webp" width="860" height="780"><img src="graph-plain.webp" width="1240" height="930" loading="lazy" alt="A default matplotlib line chart in a black box, with five countries in a legend and four of them in the same grey"></picture></figure>
     <figure><figcaption>ggplot2, lines</figcaption><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="graph-lines-small-dark.webp" width="860" height="779"><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lines-dark.webp"><source media="(max-width: 640px)" srcset="graph-lines-small.webp" width="860" height="779"><img src="graph-lines.webp" width="1240" height="812" loading="lazy" alt="Four lines in ggplot2, median household income by region from 2015 to 2024, with Madrid on top every year"></picture></figure>
     <figure><figcaption>ggplot2, tiles</figcaption><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="graph-tiles-small-dark.webp" width="860" height="779"><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-tiles-dark.webp"><source media="(max-width: 640px)" srcset="graph-tiles-small.webp" width="860" height="779"><img src="graph-tiles.webp" width="1240" height="812" loading="lazy" alt="A ggplot2 heat map of median income by region and work, where students earn least in every region"></picture></figure>
   </div>
@@ -214,20 +256,20 @@ try {
   </div>
 </section>
 
-<section class="wrap pair" id="write">
+<section class="wrap publication" id="write">
   <div>
-    <h2>Write alongside your analysis</h2>
-    <p>Insert a chart or table in your draft. Rerun its step and the draft updates too.</p>
-    <a class="window" href="article.webp" data-title="Article editor"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="article-phone-dark.webp" width="840" height="1410"><source data-dark media="(prefers-color-scheme: dark)" srcset="article-small-dark.webp"><source media="(max-width: 640px)" srcset="article-phone.webp" width="840" height="1410"><img src="article-small.webp" width="1120" height="1280" loading="lazy" alt="An article in Lathe titled Which countries grew fastest, with the bar chart placed in the text"></picture></a>
+    <h2>Put the results in <em>writing.</em></h2>
+    <p>Drop a chart or table into your draft. When you rerun the analysis, the figure updates with it.</p>
+    <p>Export a PDF, web page or LaTeX project. The sample report includes the data source, the results and the code behind them.</p>
+    <div class="downloads">
+      <a href="lathe-example.pdf">Read the PDF <span aria-hidden="true">↗</span></a>
+      <a href="lathe-example.zip" download>Download LaTeX <span aria-hidden="true">↓</span></a>
+    </div>
   </div>
-  <div>
-    <h2>Share the finished paper</h2>
-    <p>Export a PDF, web page or LaTeX project. <a href="lathe-example.pdf">Read the sample paper</a> or <a href="lathe-example.zip" download>download its LaTeX files</a>.</p>
-    <a class="papers" href="lathe-example.pdf" aria-label="Read the sample paper, PDF">
-      <img src="paper.webp" width="800" height="1036" loading="lazy" alt="">
-      <img src="paper2.webp" width="800" height="1036" loading="lazy" alt="">
-    </a>
-  </div>
+  <a class="papers" href="lathe-example.pdf" aria-label="Read the sample report on GDP growth, PDF">
+    <img src="paper.webp" width="800" height="1036" loading="lazy" alt="">
+    <img src="paper2.webp" width="800" height="1036" loading="lazy" alt="">
+  </a>
 </section>
 
 <section class="wrap allow" id="allow">
@@ -244,7 +286,7 @@ try {
       <div><dt>Go online</dt><dd></dd></div>
     </dl>
   </div>
-  <a class="window" href="approve.webp" data-title="Code approval"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="approve-phone-dark.webp" width="840" height="1120"><source data-dark media="(prefers-color-scheme: dark)" srcset="approve-dark.webp"><source media="(max-width: 640px)" srcset="approve-phone.webp" width="840" height="1120"><img src="approve.webp" width="1400" height="1040" loading="lazy" alt="Lathe shows the R code for a t test and waits, with buttons to run, edit, change or skip it"></picture></a>
+  <a class="window" href="approve.webp" data-title="Code approval"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="approve-phone-dark.webp" width="840" height="1416"><source data-dark media="(prefers-color-scheme: dark)" srcset="approve-dark.webp"><source media="(max-width: 640px)" srcset="approve-phone.webp" width="840" height="1416"><img src="approve.webp" width="1400" height="1240" loading="lazy" alt="Lathe shows the R code for a t test and waits, with buttons to run, edit, change or skip it"></picture></a>
 </section>
 
 <section class="wrap works">
@@ -281,7 +323,7 @@ try {
   <details><summary>Where does the example data come from?</summary><p>Penn World Table 6.2, with 152 countries from 1970 to 2003. Growth is the constant yearly rate that takes a country from its first value to its last. The household survey is made up.</p></details>
   </div>
 </section>
-<section class="wrap soon"><img src="lathe.png" alt="" width="72" height="72"><h2>Coming to macOS and Windows</h2><p>Works with your own Claude plan. <a href="#main">Explore the examples again</a></p></section>
+<section class="wrap soon"><img src="lathe.png" alt="" width="72" height="72"><h2>Coming to macOS and Windows</h2><p>Works with your own Claude plan. <a href="#examples">Explore the examples again</a></p></section>
 </main>
 <footer class="wrap"><p>Lathe is made by Bernard Banyuls.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006.</p></footer>
 <dialog class="viewer" aria-labelledby="picture-title">

@@ -197,6 +197,44 @@ $(".paths .one").setAttribute("d", path(china));
 const gain = china.at(-1) - china[0];
 $(".stage em path").setAttribute("d", "M" + china.map((v, i) => `${196 * i / years} ${14 * (china.at(-1) - v) / gain}`).join(" L"));
 
+// A contour for each country. The ridges use the same series as the live chart.
+const contours = incomes.slice().sort((a, b) => ratio(b[1], years) - ratio(a[1], years));
+const ridges = $(".ridges");
+for (const [i, [, series]] of contours.entries()) {
+  const t = i / contours.length;
+  const points = series.map((_, j) => {
+    const x = j / years;
+    const wave = 82 * Math.sin(14 * x - 5 * t + .4);
+    const dip = 265 * Math.sin(Math.PI * x) ** 2;
+    return [Math.round(1440 * x), Math.round(94 + 510 * t + wave + dip - 13 * Math.log(ratio(series, j)))];
+  });
+  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  let d = "M" + points[0];
+  for (let j = 1; j < years; j++) {
+    const [x, y] = points[j], [u, v] = points[j + 1];
+    d += " Q" + points[j] + " " + [(x + u) / 2, (y + v) / 2];
+  }
+  line.setAttribute("d", d + " L" + points[years]);
+  line.setAttribute("opacity", .22 + t * .45);
+  ridges.append(line);
+}
+
+function selectPanel(buttons, selected) {
+  press(buttons, selected);
+  for (const b of buttons) document.getElementById(b.getAttribute("aria-controls")).hidden = b !== selected;
+}
+const tour = $$(".tour button");
+tour.forEach((button, i) => {
+  button.onclick = () => selectPanel(tour, button);
+  button.onkeydown = (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const next = tour[(i + (event.key === "ArrowRight" ? 1 : -1) + tour.length) % tour.length];
+    next.focus();
+    selectPanel(tour, next);
+  };
+});
+
 // A native range handles taps, dragging and arrow keys. Hover previews the year under the pointer.
 function trackYears(input, draw, discrete = false) {
   function update() {
@@ -250,10 +288,7 @@ trackYears($(".history input"), (i) => {
 }, true);
 
 const views = $$(".views button");
-for (const view of views) view.onclick = () => {
-  press(views, view);
-  for (const b of views) document.getElementById(b.getAttribute("aria-controls")).hidden = b !== view;
-};
+for (const view of views) view.onclick = () => selectPanel(views, view);
 
 // The scatter plot of the second answer, with the line and interval its figure drew.
 function setupScatter(field) {
@@ -304,6 +339,12 @@ function open(ask) {
 }
 asks.forEach((b) => { b.onclick = () => open(b); });
 open(asks[0]);
+
+// Return to the GDP example even if the visitor has explored another question.
+for (const link of $$('.screens a[href="#examples"]')) link.onclick = () => {
+  open(asks[0]);
+  selectPanel(views, link.closest("#analysis") ? views[1] : views[0]);
+};
 
 // Keep the chart counter in sync with both swipes and arrow presses.
 const gallery = $(".same"), charts = $$("figure", gallery);
