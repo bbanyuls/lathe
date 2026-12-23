@@ -283,8 +283,8 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 
 /* composer */
 .composer-wrap { flex: none; padding: 6px 28px 16px; }
-.composer { max-width: 764px; margin: 0 auto; border: 1px solid var(--line2); border-radius: 14px; background: var(--raised); padding: 12px 10px 8px 14px; transition: border-color .15s, box-shadow .15s; box-shadow: 0 8px 24px color-mix(in srgb, #000 12%, transparent); }
-.composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line2)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent), 0 8px 24px color-mix(in srgb, #000 12%, transparent); }
+.composer { max-width: 764px; margin: 0 auto; border: 1px solid var(--line2); border-radius: 14px; background: var(--raised); padding: 12px 10px 8px 14px; transition: border-color .15s; }
+.composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line2)); outline: 2px solid color-mix(in srgb, var(--accent) 10%, transparent); }
 .composer textarea { width: 100%; border: 0; background: none; resize: none; outline: none; line-height: 1.5; margin-bottom: 8px; display: block; max-height: 260px; }
 .composer textarea::placeholder { color: var(--text3); }
 .composer.code-mode textarea { font: var(--t-sm)/1.6 var(--mono); }
@@ -525,7 +525,6 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .drop svg { width: 28px; height: 28px; color: var(--accent); }
 .drop b { font-size: var(--t-xl); color: var(--text); }
 
-[data-mode="light"] .composer { box-shadow: 0 6px 20px #0000000d; }
 [data-mode="light"] .seg button.on { box-shadow: 0 0 0 1px var(--line2), 0 1px 2px #0000000f; background: var(--raised); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -959,7 +958,22 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .md-checks .btn { flex:none; }
 .md-robust { flex:none; font-size:var(--t-sm); color:var(--text2); padding:1px 7px; border:1px solid var(--line2); border-radius:6px; }
 .nref { display:inline; font:inherit; color:inherit; padding:0; background:none; text-decoration:underline dotted color-mix(in srgb, var(--text3) 55%, transparent); text-decoration-thickness:1px; text-underline-offset:3.5px; cursor:pointer; border-radius:3px; user-select:text; }
-.nref:hover { color:var(--accent); text-decoration-color:var(--accent); }
+.nref:is(:hover,:focus-visible) { color:var(--accent); text-decoration-color:var(--accent); background:var(--soft); }
+.source-preview {
+  position:fixed; inset:auto; position-area:top; position-try-fallbacks:flip-block;
+  margin:7px; padding:10px 12px; max-width:min(360px, 85vw); pointer-events:none;
+  color:var(--text); background:var(--pop); border:1px solid var(--line2); border-radius:10px;
+  box-shadow:0 6px 24px #0002; font:var(--t-sm)/1.45 var(--sans); overflow-wrap:anywhere;
+}
+.source-preview:popover-open { display:grid; gap:5px; }
+.source-preview strong { font-size:var(--t-md); font-weight:600; }
+.source-preview div { display:flex; align-items:baseline; gap:12px; justify-content:space-between; }
+.source-preview code { font-size:var(--t-sm); color:var(--accent); }
+.source-preview span { color:var(--text2); }
+@media (prefers-reduced-motion:no-preference) {
+  .answer:has(.nref:hover):not(:focus-within) .source-preview:popover-open { animation:source-in .12s .16s backwards; }
+  @keyframes source-in { from { opacity:0; transform:translateY(2px); } }
+}
 .nref.lost { text-decoration:underline wavy var(--amber); text-decoration-thickness:1px; cursor:help; }
 .nref.lost:hover { color:inherit; }
 .traced { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:0; font-size:var(--t-sm); color:var(--text3); }
