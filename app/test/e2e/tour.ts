@@ -15,7 +15,7 @@ await w.waitForTimeout(400);
 // Run the kept steps so tables and models are live.
 const rebuild = w.locator("text=Rerun the kept steps");
 if (await rebuild.count()) { await rebuild.click(); await w.waitForFunction(() => !document.querySelector(".restored"), null, { timeout: 120000 }).catch(() => {}); }
-await w.waitForFunction(() => !document.querySelector(".card.running") && !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 120000 });
+await w.waitForFunction(() => !document.querySelector(".card.running") && !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 120000 });
 await w.keyboard.press(`${MOD}+4`); await w.waitForTimeout(500);
 await shot("1-models-dark");
 await w.keyboard.press(`${MOD}+2`); await w.waitForTimeout(500);

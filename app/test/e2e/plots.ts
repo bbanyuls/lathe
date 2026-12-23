@@ -8,7 +8,7 @@ mkdirSync(P);
 const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env: { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U } });
 const w = await app.firstWindow(); await w.setViewportSize({ width: 1440, height: 940 });
 w.on("pageerror", (e: Error) => { bad++; console.log("FAIL page error", e.message); });
-const idle = () => w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 }); await idle();
+const idle = () => w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 }); await idle();
 const L = (f: string, ...a: any[]) => w.evaluate(([f, a]: any) => (window as any).lathe[f](...a), [f, a]);
 const count = (n: number) => w.waitForFunction((n) => document.querySelectorAll(".fig").length === n, n, { timeout: 8000 }).then(() => true, () => false);
 await L("settings", { appearance: "light" });

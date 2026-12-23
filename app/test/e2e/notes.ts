@@ -40,7 +40,7 @@ await w.setViewportSize({ width: 1440, height: 960 });
 w.on("pageerror", (e: Error) => { bad++; console.log("FAIL page error", e.message); });
 const shot = (n: string) => w.screenshot({ path: `${SHOTS}/${n}.png` });
 const state = () => w.evaluate(() => (window as any).lathe.state());
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 await w.waitForTimeout(400); await shot("notes-0-welcome");
 await w.evaluate(() => { const g = window as any; g.blank = 0; g.lathe.onState((s: any) => { if (s.items.some((i: any) => i.kind === "note" && !i.text)) g.blank++; }); });
 const opened = await w.evaluate((f: string) => (window as any).lathe.openNotebook(f), P + "/catch-up.Rmd");

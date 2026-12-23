@@ -177,6 +177,14 @@ function Now({ s, quiet, names, grew }: { s: State; quiet: boolean; names: Names
 }
 
 function Welcome({ s, a }: { s: State; a: ThreadActions }) {
+  return <div className="scroll"><div className="welcome">
+    <h1>What do you want to find out?</h1>
+    <Setup s={s} showEnv={a.showEnv} />
+  </div></div>;
+}
+
+/** Under the question box of a new thread: first questions to edit, or ways to bring in data when there is none. */
+export function Start({ s, suggest, openNotebook, addDb }: { s: State; suggest: (text: string) => void; openNotebook: () => void; addDb: () => void }) {
   const files = s.project.files;
   const dbs = s.workspace.connections.filter((c) => c.status === "ok");
   const sources = [
@@ -186,49 +194,28 @@ function Welcome({ s, a }: { s: State; a: ThreadActions }) {
   const [picked, pick] = useState("");
   const source = sources.find(x => x.id === picked) ?? sources.find(x => !x.database && /\.(csv|parquet|tsv)$/i.test(x.name)) ?? sources[0];
   const target = source?.database ? `the ${source.name} database` : source?.name;
-  const ideas = [
-    [source?.database ? "Find related tables" : "Explore the data", source?.database
+  const ideas: [React.ReactNode, string, string][] = [
+    [<Icon.table />, source?.database ? "Find related tables" : "Explore the data", source?.database
       ? `Explore ${target}. Which tables can I join, and which keys should I check first?`
       : `Summarise ${target}. Check for missing values, duplicates and unusual ranges.`],
-    ["Make a chart", `Suggest a chart for ${target}. Check the units and explain what the chart shows.`],
-    ["Test a hypothesis", target === "gdp.csv" ? "Using gdp.csv, do poorer countries catch up with richer ones? Show the assumptions and check residuals."
+    [<Icon.plot />, "Make a chart", `Suggest a chart for ${target}. Check the units and explain what the chart shows.`],
+    [<Icon.models />, "Test a hypothesis", target === "gdp.csv" ? "Using gdp.csv, do poorer countries catch up with richer ones? Show the assumptions and check residuals."
       : `Suggest a testable hypothesis for ${target}. Explain the assumptions before fitting a model.`],
-    ["Plan a LaTeX paper", `Prepare a short research paper using ${target}. Start by proposing a question, then check data quality and plan a figure and a results table for LaTeX export. Ask me before fitting a model.`],
+    [<Icon.doc />, "Plan a LaTeX paper", `Prepare a short research paper using ${target}. Start by proposing a question, then check data quality and plan a figure and a results table for LaTeX export. Ask me before fitting a model.`],
   ];
-  const hasData = !!source;
-  return (
-    <div className="scroll">
-      <div className="welcome">
-        <h1>What do you want to find out?</h1>
-        <p>Ask in plain language. Lathe chooses the tools and shows its work. You can review each step before it runs.</p>
-        <Setup s={s} showEnv={a.showEnv} />
-        {hasData ? (
-          <>
-            <div className="sources">
-              <label>Draft about <select value={source.id} onChange={e => pick(e.target.value)}>
-                {sources.map(x => <option key={x.id} value={x.id}>{x.name}{x.database ? " · Database" : ""}</option>)}
-              </select></label>
-            </div>
-            <div className="ideas">
-              <small>Choose a draft to edit before sending</small>
-              {ideas.map(([label, prompt]) => <button key={label} title={prompt} onClick={() => a.suggest(prompt)}>
-                <Icon.sparkle /><span>{label}</span><Icon.pencil />
-              </button>)}
-            </div>
-            <p className="or">Or <button onClick={() => lathe.addNote()}>write a note</button> or <button onClick={a.openNotebook}>open a notebook</button> (.Rmd, .qmd, .ipynb, .md).</p>
-          </>
-        ) : (
-          <div className="starts">
-            <button onClick={async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); }}>
-              <Icon.upload /><b>Add data files</b><small>CSV, Parquet, Excel or JSON. Or drop them on the window.</small>
-            </button>
-            <button onClick={a.openNotebook}><Icon.doc /><b>Open a notebook</b><small>R Markdown, Quarto, Jupyter or Markdown. Nothing runs until you say so.</small></button>
-            <button onClick={a.addDb}><Icon.db /><b>Connect a database</b><small>DuckDB, SQLite, Postgres or MySQL, read-only.</small></button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  if (!source) return <div className="ideas">
+    <button title="CSV, Parquet, Excel or JSON. Or drop them on the window" onClick={async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); }}><Icon.upload />Add data files</button>
+    <button title="DuckDB, SQLite, Postgres or MySQL, read-only" onClick={addDb}><Icon.db />Connect a database</button>
+    <button title="R Markdown, Quarto, Jupyter or Markdown. Nothing runs until you say so" onClick={openNotebook}><Icon.doc />Open a notebook</button>
+  </div>;
+  return <div className="ideas">
+    {sources.length > 1 && <label className="sources" title="What these questions are about">
+      <select aria-label="What these questions are about" value={source.id} onChange={(e) => pick(e.target.value)}>
+        {sources.map((x) => <option key={x.id} value={x.id}>{x.name.replace(/^data\//, "")}</option>)}
+      </select><Icon.down />
+    </label>}
+    {ideas.map(([icon, label, prompt]) => <button key={label} title={prompt} onClick={() => suggest(prompt)}>{icon}{label}</button>)}
+  </div>;
 }
 
 function InlinePlot({ src, label, title, print, open, ask, add, beside }: { title: string; print: PlotTheme; add: () => void; beside: boolean; src: string; label: string; open: () => void; ask: () => void }) {
@@ -429,9 +416,9 @@ function Proposal({ step, ask }: { step: Step; ask: State["settings"]["ask"] }) 
   );
 }
 
-export function Composer({ s, privacy, openNotebook, report, paper, mode, setMode, draft, setDraft, inputRef, pictures, setPictures }: {
+export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft, setDraft, inputRef, pictures, setPictures }: {
   pictures: string[]; setPictures: (f: (p: string[]) => string[]) => void;
-  s: State; privacy: () => void; openNotebook: () => void; report: () => void; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
+  s: State; privacy: () => void; openNotebook: () => void; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const [mention, setMention] = useState<{ from: number; q: string } | null>(null); // an @ being typed
   const [at, setAt] = useState(0);
@@ -526,8 +513,8 @@ export function Composer({ s, privacy, openNotebook, report, paper, mode, setMod
             {(["sql", "r", "python"] as const).map(lang =>
               <button className="m-i" key={lang} onClick={() => { close(); setMode(lang); inputRef.current?.focus(); }}>{LANG[lang]}</button>)}
           </>}</Menu>
-          {mode === "ai" ? <button className="paper-link" title="See this thread as a report" onClick={report}><Icon.doc />Report</button> :
-            <button className="paper-link" onClick={() => { setMode("ai"); inputRef.current?.focus(); }} title="Return to chat">{LANG[mode]} <Icon.x /></button>}
+          {mode !== "ai" &&
+            <button className="mode-off" onClick={() => { setMode("ai"); inputRef.current?.focus(); }} title="Return to chat">{LANG[mode]} <Icon.x /></button>}
           <span className="grow" />
           {mode === "ai" && <Permissions s={s} privacy={privacy} />}
           {mode === "ai" && (

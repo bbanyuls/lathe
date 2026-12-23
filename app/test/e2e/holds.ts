@@ -29,7 +29,7 @@ w.on("pageerror", (e: Error) => { bad++; console.log("FAIL page error", e.messag
 const shot = async (n: string) => { await w.waitForTimeout(400); await w.screenshot({ path: `${SHOTS}/holds-${n}.png` }); };
 const L = (f: string, ...a: any[]) => w.evaluate(([f, a]: any) => (window as any).lathe[f](...a), [f, a]);
 const steps = async () => Object.values((await L("state")).steps) as any[];
-await w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 
 // Schooling looks as if it raises wages, but part of that is ability; region barely matters.
 await L("runCode", "r", `# Wages, schooling and ability

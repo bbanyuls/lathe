@@ -11,7 +11,7 @@ await w.setViewportSize({ width: 1440, height: 900 });
 w.on("pageerror", (e: Error) => console.log("ERR", e.message));
 let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
 const shot = (n: string) => w.screenshot({ path: `${SHOTS}/home-${n}.png` });
-const idle = () => w.waitForFunction(() => !!document.querySelector('.status[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+const idle = () => w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
 await idle();
 const run = async (mode: string, code: string) => {
   const n = (await w.locator(".card").count()) + 1;

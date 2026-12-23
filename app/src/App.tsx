@@ -9,7 +9,7 @@ import { Dashboard } from "./Dashboard";
 import { EnvDialog } from "./Environment";
 import { MAX_PICTURES, isPicture, keepPictures } from "./pictures";
 import { GitHubPane } from "./GitHubPane";
-import { Composer, Thread, type Mode } from "./Thread";
+import { Composer, Start, Thread, type Mode } from "./Thread";
 import { Forms, ModelsView, PaperView, ScriptView, TableView, printTheme } from "./Results";
 import { CLOSED, Launcher, PanelTabs, StepPane, openIn, paneKey, type Form, type Pane, type PanelState } from "./Panel";
 import { Scratchpad } from "./Scratch";
@@ -188,7 +188,7 @@ export function App() {
     else if (r.title) toast(`Opened ${r.title} as a new thread. ${r.steps ? "Nothing has run yet." : ""}${r.left?.length ? ` Shown as text: ${r.left.join(", ")}.` : ""}`);
   };
   const thread = s.workspace.threads.find((t) => t.id === s.workspace.active);
-  const okDbs = s.workspace.connections.filter((c) => c.status === "ok").length;
+  const fresh = s.items.length === 0; // nothing asked yet: the question box sits under the question
 
   const drag = (which: "side" | "res") => (e: React.PointerEvent) => {
     const x0 = e.clientX, w0 = e.currentTarget.parentElement!.getBoundingClientRect().width;
@@ -227,7 +227,7 @@ export function App() {
   };
 
   return (
-    <div className="app"
+    <div className="app" data-r={s.kernels.r.status} data-python={s.kernels.python.status}
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDrop(true); } }}
       onDragLeave={(e) => { if (!e.relatedTarget) setDrop(false); }}
       onDrop={async (e) => {
@@ -243,42 +243,38 @@ export function App() {
         const all = [...r.added, ...r.databases];
         toast(all.length ? `Added ${all.join(", ")}` : "Lathe reads CSV, TSV, Parquet, JSON, Excel, DuckDB and SQLite files, and .Rmd, .qmd, .ipynb and .md notebooks");
       }}>
-      <header className="titlebar">
-        <button className="lathe-brand" title={keys(homeOn ? "Back to thread  ⌘⇧H" : "Project overview  ⌘⇧H")}
-          aria-label={homeOn ? "Lathe — back to thread" : "Lathe — project overview"} onClick={() => setHome(h => !h)}>
-          <img alt="" src={new URL("./lathe.png", import.meta.url).href} />
-          Lathe
-        </button>
-        <button className={`icon-b tb-toggle ${side.show ? "on" : ""}`} title={keys("Sidebar  ⌘B")} onClick={() => setSide({ ...side, show: !side.show })}><Icon.sidebar /></button>
-        <button className="crumb" title={keys("Switch project  ⌘⇧P")} aria-haspopup="dialog" onClick={() => setDialog("switch")}>
-          <Icon.folder /><b>{s.project.name}</b><Icon.down />
-        </button>
-        <span className="sep">/</span>
-        {homeOn ? <span className="crumb-now">Overview</span> : <ThreadTitle id={s.workspace.active} title={thread?.title ?? "New thread"} />}
-        <span className="grow" />
-        <button aria-label="Search or run a command" className="search-pill" onClick={() => setDialog("palette")}><Icon.search /><span>Search or run a command</span><Kbd k="⌘ K" /></button>
-        <button className="icon-b" title={keys("Switch light and dark  ⌘⇧L")} onClick={flipMode}>{document.documentElement.dataset.mode === "dark" ? <Icon.sun /> : <Icon.moon />}</button>
-        <button className="icon-b" title={keys("Settings  ⌘,")} onClick={() => openSettings()}><Icon.gear /></button>
-        <button className={`icon-b tb-toggle ${resultsOn ? "on" : ""}`} title={keys("Side panel  ⌘J")} aria-expanded={resultsOn} onClick={togglePanel}><Icon.panel /></button>
-      </header>
-
       <div className="body" style={{ gridTemplateColumns: cols }}>
         {side.show && (
           <div className="pane-wrap">
-            <Sidebar s={s} a={{ article: () => openPane({ kind: "article" }), projectNotes: () => openPane({ kind: "projectNotes" }), openTable, openFigure, figure: resultsOn && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, openFile: (name) => openPane({ kind: "table", view: { kind: "file", name } }), openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, home: homeOn, showHome: setHome }} />
+            <Sidebar s={s} a={{ article: () => openPane({ kind: "article" }), projectNotes: () => openPane({ kind: "projectNotes" }), openTable, openFigure, figure: resultsOn && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, openFile: (name) => openPane({ kind: "table", view: { kind: "file", name } }), openDb, addDb: () => setDialog("db"), newProject: () => setDialog("project"), env: openEnv, settings: openSettings, home: homeOn, showHome: setHome, search: () => setDialog("palette"), hide: () => setSide({ ...side, show: false }), flipMode }} />
             <div className="handle r" onPointerDown={drag("side")} onDoubleClick={() => setSide({ ...side, w: 248 })} />
           </div>
         )}
-        {homeOn ? (
-          <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} openProject={(dir) => { stay.current = dir; void lathe.openProject(dir); }} newProject={() => setDialog("project")} /></main>
-        ) : <main className="thread" hidden={wide}>
-          {finding && <Find changed={s.items} close={() => { setFinding(false); composer.current?.focus(); }} />}
-          <Thread key={threadKey} s={s} a={{
-            thread: s.workspace.active, print: printTheme(s), toArticle: (md) => void lathe.addToArticle(md), names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
-            showMap: () => openPane({ kind: "map" }), showEnv: () => openEnv("python"), showArticle: () => openPane({ kind: "article" }), showDashboard: () => openPane({ kind: "dashboard" }), showProjectNotes: () => openPane({ kind: "projectNotes" }), openStep: (id) => openPane({ kind: "step", id }), beside: panel.open && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, showTable: openTable, addDb: () => setDialog("db"),
-          }} />
-          <Composer pictures={pictures} setPictures={setPictures} privacy={() => openSettings("privacy")} openNotebook={() => void openNotebook()} report={() => openForm("report")} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
-        </main>}
+        <div className="center" hidden={wide}>
+          <header className="titlebar">
+            {!side.show && <button className="icon-b" title={keys("Sidebar  ⌘B")} onClick={() => setSide({ ...side, show: true })}><Icon.sidebar /></button>}
+            <button className="crumb" title={keys("Switch project  ⌘⇧P")} aria-haspopup="dialog" onClick={() => setDialog("switch")}><b>{s.project.name}</b><Icon.down /></button>
+            <span className="sep">/</span>
+            {homeOn ? <span className="crumb-now">Overview</span> : <ThreadTitle id={s.workspace.active} title={thread?.title ?? "New thread"} />}
+            <span className="grow" />
+            {!side.show && (["r", "python"] as const).filter((l) => s.kernels[l].status === "stopped" || s.kernels[l].problem).map((l) => (
+              <button key={l} className="link-b" onClick={() => openEnv(l)}><Dot status="error" />{l === "r" ? "R" : "Python"} needs attention</button>
+            ))}
+            {!homeOn && !fresh && <button className="paper-link" title="See this thread as a report" onClick={() => openForm("report")}><Icon.doc />Report</button>}
+            {!resultsOn && <button className="icon-b" title={keys("Side panel  ⌘J")} onClick={togglePanel}><Icon.panel /></button>}
+          </header>
+          {homeOn ? (
+            <main className="thread home-main"><ProjectHome s={s} open={(id) => { setHome(false); if (id !== s.workspace.active) void lathe.openThread(id); }} openProject={(dir) => { stay.current = dir; void lathe.openProject(dir); }} newProject={() => setDialog("project")} /></main>
+          ) : <main className={`thread ${fresh ? "fresh" : ""}`}>
+            {finding && <Find changed={s.items} close={() => { setFinding(false); composer.current?.focus(); }} />}
+            <Thread key={threadKey} s={s} a={{
+              thread: s.workspace.active, print: printTheme(s), toArticle: (md) => void lathe.addToArticle(md), names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
+              showMap: () => openPane({ kind: "map" }), showEnv: () => openEnv("python"), showArticle: () => openPane({ kind: "article" }), showDashboard: () => openPane({ kind: "dashboard" }), showProjectNotes: () => openPane({ kind: "projectNotes" }), openStep: (id) => openPane({ kind: "step", id }), beside: panel.open && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, showTable: openTable, addDb: () => setDialog("db"),
+            }} />
+            <Composer pictures={pictures} setPictures={setPictures} privacy={() => openSettings("privacy")} openNotebook={() => void openNotebook()} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
+            {fresh && <Start s={s} suggest={suggest} openNotebook={() => void openNotebook()} addDb={() => setDialog("db")} />}
+          </main>}
+        </div>
         {resultsOn && (
           <section className="results pane-wrap">
             <div className="handle l" onPointerDown={drag("res")} onDoubleClick={() => setRes({ ...res, w: 560 })} />
@@ -287,15 +283,6 @@ export function App() {
           </section>
         )}
       </div>
-
-      <footer className="status" data-r={s.kernels.r.status} data-python={s.kernels.python.status}>
-        {(["r", "python"] as const).filter((l) => s.kernels[l].status === "stopped" || s.kernels[l].problem).map((l) => (
-          <button key={l} className="link-b" onClick={() => openEnv(l)}><Dot status="error" />{l === "r" ? "R" : "Python"} needs attention</button>
-        ))}
-        {s.workspace.connections.length > 0 && <span><Icon.db />{okDbs} of {s.workspace.connections.length} databases</span>}
-        <span className="grow" />
-        <button className="link-b" onClick={() => openSettings("privacy")}><Icon.shield />{s.settings.shareRows ? "AI sees column names + 20 rows" : "AI sees column names only"}</button>
-      </footer>
 
       {drop && <div className="drop"><div><Icon.upload /><b>Drop to add to {s.project.name}</b><small>Data files are copied in. DuckDB and SQLite files are connected where they are. Notebooks open as a new thread.</small></div></div>}
       {dialog === "settings" && <SettingsDialog s={s} section={section} setSection={setSection} close={() => setDialog(null)} systemDark={systemDark} />}
