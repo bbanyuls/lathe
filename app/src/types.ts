@@ -117,6 +117,8 @@ export type ThreadMeta = {
   steps: number;
   live?: boolean; // its R and Python are running
   status?: "idle" | "working" | "waiting";
+  note?: string; // what it waits for, is doing, or answered while you were elsewhere
+  unseen?: boolean; // it finished while you were in another thread
 };
 
 export type DbKind = "duckdb" | "sqlite" | "postgres" | "mysql";

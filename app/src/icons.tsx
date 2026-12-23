@@ -18,6 +18,8 @@ export const Icon = {
   plus: I(<path d="M8 3.5v9M3.5 8h9" />, 14),
   chev: I(<path d="M6 4l4 4-4 4" />, 12),
   down: I(<path d="M4 6l4 4 4-4" />, 12),
+  clock: I(<><circle cx="8" cy="8" r="5.5" /><path d="M8 5v3.2l2 1.3" /></>),
+  calendar: I(<><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 6.8h11M5.5 2v2.5M10.5 2v2.5" /></>),
   search: I(<><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2l3.3 3.3" /></>, 14),
   sidebar: I(<><rect x="2" y="3" width="12" height="10" rx="2" /><path d="M6 3v10" /></>),
   panel: I(<><rect x="2" y="3" width="12" height="10" rx="2" /><path d="M10 3v10" /></>),

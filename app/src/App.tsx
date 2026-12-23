@@ -16,11 +16,12 @@ import { Scratchpad } from "./Scratch";
 import { ProjectNotesView } from "./ProjectNotesView";
 import { MapView } from "./MapView";
 import { Find } from "./Find";
+import { Glance } from "./Glance";
 import { ArticleView } from "./ArticleView";
 import { ReportView } from "./Report";
 import { NOTEBOOK } from "./notebook";
 import { target, type Names } from "./links";
-import { AddDatabase, Lightbox, NewProject, Palette, SettingsDialog, type SettingsSection } from "./dialogs";
+import { AddDatabase, Lightbox, NewProject, Palette, SettingsPage, type SettingsSection } from "./dialogs";
 
 function useSystemDark() {
   const [dark, setDark] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
@@ -31,6 +32,13 @@ function useSystemDark() {
     return () => m.removeEventListener("change", f);
   }, []);
   return dark;
+}
+
+/** How wide the window is, to tell whether something fits beside the thread. */
+function useWindowWidth() {
+  const [width, set] = useState(innerWidth);
+  useEffect(() => { const f = () => set(innerWidth); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
+  return width;
 }
 
 const PAGES: Record<Page, string> = { home: "Overview", dashboard: "Dashboard", article: "Article" };
@@ -50,9 +58,12 @@ export function App() {
   const [jump, setJump] = useState<{ key: string; at: number; text: string } | null>(null);
   const [finding, setFinding] = useState(false);
   const stay = useRef(""); // the project being opened from the library, which stays in view
-  const [page, setPage] = useState<Page | null>(null); // a page of the project, in place of the thread and its results
+  const [page, turnTo] = useState<Page | null>(null); // a page of the project, in place of the thread and its results
+  const setPage: typeof turnTo = (p) => { setDialog((d) => (d === "settings" ? null : d)); turnTo(p); }; // going anywhere leaves the settings
   const [side, setSide] = useLocal("lathe.side", { show: true, w: 248 });
   const [res, setRes] = useLocal("lathe.panel", { w: 560 });
+  const [glance, setGlance] = useLocal("lathe.glance", true), [peek, setPeek] = useState(false); // the card beside the thread; peek: over it, in a narrow window
+  const width = useWindowWidth();
   const composer = useRef<HTMLTextAreaElement>(null);
   const systemDark = useSystemDark();
 
@@ -90,7 +101,9 @@ export function App() {
     setPage(stay.current && stay.current === s?.project.dir ? "home" : null); stay.current = ""; setFinding(false);
     setDraft(saved?.draft ?? ""); setMode(saved?.mode ?? "ai");
   }, [threadKey, draft, mode]);
-  useEffect(() => { composer.current?.focus(); }, [threadKey]);
+  const settings = dialog === "settings";
+  useEffect(() => { if (!settings) composer.current?.focus(); }, [threadKey, settings]);
+  useEffect(() => setPeek(false), [threadKey, width]);
 
   useEffect(() => {
     if (!jump || threadKey !== jump.key || page) return;
@@ -120,7 +133,7 @@ export function App() {
   const togglePanel = () => {
     if (page === "dashboard" || page === "article") return openPane({ kind: page }); // the page moves beside the thread
     if (panel.open && !page) composer.current?.focus();
-    setPage(null); setPanel((p) => ({ ...p, open: !!page || !p.open }));
+    setPage(null); setPanel((p) => ({ ...p, open: !!page || settings || !p.open }));
   };
 
   const suggest = (text: string) => {
@@ -150,7 +163,7 @@ export function App() {
       else if (m && e.shiftKey && k === "d") { e.preventDefault(); setDialog("db"); }
       else if (m && e.shiftKey && k === "l") { e.preventDefault(); flipMode(); }
       else if (m && e.shiftKey && k === "h") { e.preventDefault(); setPage((p) => (p === "home" ? null : "home")); }
-      else if (m && !e.shiftKey && k === "f" && !page) { e.preventDefault(); setFinding(true); dispatchEvent(new Event("lathe-find")); }
+      else if (m && !e.shiftKey && k === "f" && !page && !settings) { e.preventDefault(); setFinding(true); dispatchEvent(new Event("lathe-find")); }
       else if (m && k === "n") { e.preventDefault(); void lathe.newThread(); }
       else if (m && k === "o") { e.preventDefault(); void lathe.openProject(); }
       else if (m && k === ",") { e.preventDefault(); openSettings(); }
@@ -212,10 +225,12 @@ export function App() {
     document.body.classList.add("resizing");
   };
   // Preserve preferred pane widths when a narrow window temporarily constrains them.
-  const resultsOn = panel.open && !page, wide = resultsOn && full;
+  const resultsOn = panel.open && !page && !settings, wide = resultsOn && full;
   const sidebar = side.show ? (resultsOn ? `min(${side.w}px, 100% - 780px)` : `${side.w}px`) : "0px";
   const results = `min(${res.w}px, 100% - ${sidebar} - 420px)`;
   const cols = [side.show && sidebar, !wide && "minmax(420px, 1fr)", resultsOn && (wide ? "minmax(0, 1fr)" : results)].filter(Boolean).join(" ");
+
+  const roomy = width - (side.show ? side.w : 0) >= 1080, carded = !page && !settings && !fresh && !resultsOn, card = carded && (roomy ? glance : peek);
 
   /** The project's own pages: whole when you go to them, beside the thread when you want both. */
   const pageView = (p: "dashboard" | "article") => p === "dashboard"
@@ -266,21 +281,24 @@ export function App() {
         <div className="center" hidden={wide}>
           <header className="titlebar">
             {!side.show && <button className="icon-b" title={keys("Sidebar  ⌘B")} onClick={() => setSide({ ...side, show: true })}><Icon.sidebar /></button>}
-            <button className="crumb" title={keys("Switch project  ⌘⇧P")} aria-haspopup="dialog" onClick={() => setDialog("switch")}><b>{s.project.name}</b><Icon.down /></button>
+            {settings ? <span className="crumb-now">Settings</span> : <><button className="crumb" title={keys("Switch project  ⌘⇧P")} aria-haspopup="dialog" onClick={() => setDialog("switch")}><b>{s.project.name}</b><Icon.down /></button>
             <span className="sep">/</span>
-            {page ? <span className="crumb-now">{PAGES[page]}</span> : <ThreadTitle id={s.workspace.active} title={thread?.title ?? "New thread"} />}
+            {page ? <span className="crumb-now">{PAGES[page]}</span> : <ThreadTitle id={s.workspace.active} title={thread?.title ?? "New thread"} />}</>}
             <span className="grow" />
             {!side.show && (["r", "python"] as const).filter((l) => s.kernels[l].status === "stopped" || s.kernels[l].problem).map((l) => (
               <button key={l} className="link-b" onClick={() => openEnv(l)}><Dot status="error" />{l === "r" ? "R" : "Python"} needs attention</button>
             ))}
-            {!page && !fresh && <button className="paper-link" title="See this thread as a report" onClick={() => openForm("report")}><Icon.doc />Report</button>}
-            {!resultsOn && <button className="icon-b" title={keys(page === "dashboard" || page === "article" ? "Beside the thread  ⌘J" : "Side panel  ⌘J")} onClick={togglePanel}><Icon.panel /></button>}
+            {!page && !settings && !fresh && <button className="paper-link" title="See this thread as a report" onClick={() => openForm("report")}><Icon.doc />Report</button>}
+            {carded && <button className="icon-b glance-b" title="At a glance: what this thread found, and what is left of your plan" aria-label="At a glance" aria-pressed={card} onClick={() => (roomy ? setGlance(!glance) : setPeek(!peek))}><Icon.thread /></button>}
+            {!resultsOn && !settings && <button className="icon-b" title={keys(page === "dashboard" || page === "article" ? "Beside the thread  ⌘J" : "Side panel  ⌘J")} onClick={togglePanel}><Icon.panel /></button>}
           </header>
-          {page === "home" ? (
+          {settings ? <SettingsPage s={s} section={section} setSection={setSection} close={() => setDialog(null)} systemDark={systemDark} />
+          : page === "home" ? (
             <main className="thread home-main"><ProjectHome s={s} open={(id) => { setPage(null); if (id !== s.workspace.active) void lathe.openThread(id); }} openProject={(dir) => { stay.current = dir; void lathe.openProject(dir); }} newProject={() => setDialog("project")} /></main>
           ) : page ? (
             <main className="thread"><div className="pane whole" key={threadKey + page}>{pageView(page)}</div></main>
-          ) : <main className={`thread ${fresh ? "fresh" : ""}`}>
+          ) : <main className={`thread ${fresh ? "fresh" : ""} ${card && roomy ? "carded" : ""}`}>
+            {card && <Glance s={s} open={openPane} usage={() => openSettings("usage")} />}
             {finding && <Find changed={s.items} close={() => { setFinding(false); composer.current?.focus(); }} />}
             <Thread key={threadKey} s={s} a={{
               thread: s.workspace.active, print: printTheme(s), toArticle: (md) => void lathe.addToArticle(md), names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
@@ -300,7 +318,6 @@ export function App() {
       </div>
 
       {drop && <div className="drop"><div><Icon.upload /><b>Drop to add to {s.project.name}</b><small>Data files are copied in. DuckDB and SQLite files are connected where they are. Notebooks open as a new thread.</small></div></div>}
-      {dialog === "settings" && <SettingsDialog s={s} section={section} setSection={setSection} close={() => setDialog(null)} systemDark={systemDark} />}
       {dialog === "db" && <AddDatabase s={s} close={() => setDialog(null)} />}
       {dialog === "env" && <EnvDialog s={s} lang={envLang} setLang={setEnvLang} close={() => setDialog(null)} />}
       {dialog === "project" && <NewProject close={() => setDialog(null)} />}

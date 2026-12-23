@@ -78,8 +78,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
     if (it.kind === "wrote") return <div className="learned"><Icon.pencil /><button className="link" onClick={a.showArticle}>Changed the article</button></div>;
     if (it.kind === "error") return <><p className="say err">{it.text}</p>{n === s.items.length - 1 && <Setup s={s} only />}</>;
     const step = s.steps[it.id], old = stale.get(step.id);
-    return step.status === "proposed"
-      ? <Proposal step={step} ask={s.settings.ask} />
+    return step.status === "proposed" ? null // it waits right above the message box
       : <Card step={step} spot={spot?.step === step.id ? spot : null} open={lastSteps.has(step.id)} fixing={fixing(step)} busy={working} a={a} stale={old && { table: old.table, n: s.steps[old.by].n }} />;
   };
   const keyOf = (n: number) => { const it = s.items[n]; return it.kind === "step" || it.kind === "note" || it.kind === "learned" || it.kind === "wrote" ? it.id : n; };
@@ -374,6 +373,7 @@ function Peek({ code, lang }: { code: string; lang: StepLang }) {
   return <><pre className="code" dangerouslySetInnerHTML={{ __html: paint(cut ? rows.slice(0, 9).join("\n") : code, lang) }} />{cut && <button className="more" onClick={() => setAll(true)}>{rows.length - 9} more lines</button>}</>;
 }
 
+/** A step the AI wants to run, right above the message box: it is always in view, and the answer to it is where you type. */
 function Proposal({ step, ask }: { step: Step; ask: State["settings"]["ask"] }) {
   const risks = step.risks ?? [];
   const [code, setCode] = useState(step.code);
@@ -484,6 +484,7 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
           <button className="icon-btn" title="Remove" aria-label="Remove this message" onClick={() => lathe.unqueue(q.id)}><Icon.x /></button>
         </div>)}
       </div>}
+      {waiting?.kind === "step" && <Proposal key={waiting.id} step={s.steps[waiting.id]} ask={s.settings.ask} />}
       <div className={`composer ${mode !== "ai" ? "code-mode" : ""}`}>
         {mode === "ai" && draft.startsWith("/") && "/paper".startsWith(draft) &&
           <button className="slash-paper" onClick={() => { setDraft("/paper"); inputRef.current?.focus(); }}>

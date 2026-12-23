@@ -49,6 +49,7 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
         <button className="item" title="Search or run a command" aria-label="Search or run a command" onClick={a.search}><Icon.search />Search<Kbd k="⌘ K" /></button>
       </div>
       <div className="side-scroll">
+        <Inbox s={s} a={a} />
         <div className="sec">
           <span className="sec-t">Projects</span>
           <span className="sec-b">
@@ -286,18 +287,34 @@ function Pages({ s, a }: { s: State; a: SideActions }) {
   return <>{row("home", <Icon.grid />, "Overview")}{row("dashboard", <Icon.board />, "Dashboard", ws.board.length)}{row("article", <Icon.pencil />, "Article")}</>;
 }
 
+/** Threads other than the open one that wait for you, have an answer you haven't seen, or are at work. The open one stays in its place. */
+const elsewhere = (s: State) => s.workspace.threads.filter((t) => t.id !== s.workspace.active && (t.unseen || t.status === "waiting" || t.status === "working"));
+
+function Inbox({ s, a }: { s: State; a: SideActions }) {
+  const list = elsewhere(s), busy = list.filter((t) => t.status === "working");
+  const needs = list.filter((t) => t.status !== "working").sort((x, y) => Number(y.status === "waiting") - Number(x.status === "waiting"));
+  return <>{([["Needs you", needs], ["Working", busy]] as const).map(([name, threads]) => threads.length > 0 && <section key={name} className="inbox" aria-label={name}>
+    <div className="sec"><span className="sec-t">{name}<em>{threads.length}</em></span></div>
+    {threads.map((t) => <button key={t.id} className="item in-i" title={t.note ? `${t.title}\n${t.note}` : t.title} onClick={() => { a.show(null); void lathe.openThread(t.id); }}>
+      {t.status === "working" ? <span className="spin" /> : <span className={`dot ${t.status === "waiting" ? "amber" : "new"}`} />}
+      <span className="in-t"><span><span className="ell">{t.title}</span><span className="meta">{ago(t.updated)}</span></span><small className="ell">{t.note}</small></span>
+    </button>)}
+  </section>)}</>;
+}
+
 function Threads({ s, a, tables }: { s: State; a: SideActions; tables: boolean }) {
   const ws = s.workspace;
   const [editing, setEditing] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const shown = ws.threads.filter((t) => t.steps > 0 || t.titleSet || (t.id === ws.active && !isBlank(s)));
+  const above = new Set(elsewhere(s).map((t) => t.id)); // listed at the top of the sidebar
+  const shown = ws.threads.filter((t) => !above.has(t.id)).filter((t) => t.steps > 0 || t.titleSet || (t.id === ws.active && !isBlank(s)));
   const list = showAll ? shown : shown.slice(0, 8);
   if (!shown.length) return null;
   return (
     <Part id={`threads.${s.project.dir}`} name="Threads">
       {list.map((t) => <Fragment key={t.id}>
         <div className={`item t-sub thread-i ${t.id === ws.active && !a.page ? "on" : ""}`} onClick={() => { a.show(null); if (t.id !== ws.active) void lathe.openThread(t.id); }} onDoubleClick={() => setEditing(t.id)} title={t.title}>
-          {t.status === "working" || t.status === "waiting" ? <Dot status={t.status} /> : <span className={`tdot ${t.live ? "live" : ""}`} />}
+          {t.status === "working" ? <span className="spin" /> : t.status === "waiting" ? <span className="dot amber" /> : <span className={`tdot ${t.live ? "live" : ""}`} />}
           {editing === t.id
             ? <input className="rename" autoFocus defaultValue={t.title} onClick={(e) => e.stopPropagation()}
                 onBlur={(e) => { void lathe.renameThread(t.id, e.target.value); setEditing(null); }}
