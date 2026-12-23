@@ -1,11 +1,13 @@
 # Builds, tests and packages Lathe on Windows. The Mac build is tested locally.
-# On a private repo, Windows minutes count double against the free allowance, so this runs
-# on pull requests that touch the app and when started by hand, not on every push.
+# Runs on pull requests that touch the app, and when started by hand.
 name: Windows
 on:
   workflow_dispatch:
   pull_request:
     paths: ["app/**", ".github/workflows/windows.yml"]
+
+permissions:
+  contents: read
 
 # A newer push to the same branch replaces the run before it.
 concurrency:
@@ -50,9 +52,5 @@ jobs:
           name: test-shots
           path: app/test/.out/shots
           retention-days: 7
+      # Packed to prove that it works, not shared: the package holds Anthropic's SDK, which has its own terms.
       - run: npm run package
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Lathe-win32-x64
-          path: app/release/win-unpacked
-          retention-days: 7

@@ -1,9 +1,85 @@
-# Lathe
+<p align="center"><img src="site/lathe.png" width="80" height="80" alt="Lathe logo"></p>
 
-A desktop app for data analysis in R, SQL and Python, where you bring your own AI.
-Ask a question; the AI works in small steps you can see, run, edit or skip, in real R and Python sessions on your machine.
+<h1 align="center">Lathe</h1>
 
-- `app/`: the Electron app. Start there: [app/README.md](app/README.md).
-- `mockups/`: the design mockups it started from.
+<p align="center">Ask your data a question. Check how it got the answer.</p>
 
-The [private product page](site/index.html) opens directly in a browser. Its three threads are real answers about the bundled GDP example and a made-up survey, and its dashboard filters work. The example paper and LaTeX archive are generated from the paper test in the desktop app.
+<p align="center">
+  <a href="#run-it"><strong>Run it</strong></a> ·
+  <a href="docs/guide.md">Guide</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="https://github.com/bbanyuls/lathe/issues/new/choose">Report a problem</a>
+</p>
+
+<p align="center"><img src="site/answer.webp" width="100%" alt="A written answer in Lathe, under a bar chart of the ten countries that grew fastest"></p>
+
+Lathe is an open source desktop app for data analysis. Ask in plain words, and it works out the answer in R, SQL and Python on your computer. Every step stays there for you to open, change or run again.
+
+It opens CSV, Parquet, Excel and JSON files, connects to DuckDB, SQLite, PostgreSQL and MySQL, and reads R Markdown, Quarto and Jupyter notebooks. The AI is Claude, through the Claude Code on your computer. No other AI works with it yet.
+
+## What you get
+
+- **Answers you can check.** Numbers in an answer lead to the step that printed them, and numbers no step printed are marked.
+- **Your own Claude account.** Lathe runs the Claude Code set up on your computer. It sells no tokens and has nothing to buy.
+- **Three languages, one session.** A table made in SQL can be used by name in R or Python, and the other way round.
+- **Something to show for it.** Turn a thread into a dashboard, a report, an article or a LaTeX paper.
+- **A way to take over.** Write a step yourself, edit one the AI wrote, or export the whole analysis as a Quarto script.
+- **Open code.** It's under the MIT licence, so you can read it, change it and share your version.
+
+| Dashboard | Article |
+| --- | --- |
+| ![Three charts on a dashboard in Lathe](docs/dashboard.webp) | ![An article in Lathe with a figure in the text](site/article.webp) |
+
+## Run it
+
+Lathe is young, and there are no installers yet, so for now you run it from source on macOS or Windows. You need:
+
+- [Node.js](https://nodejs.org) 22
+- Python 3 with `pandas`, `duckdb`, `matplotlib` and `pyarrow`
+- [R](https://www.r-project.org) with `jsonlite`
+- [Claude Code](https://claude.com/claude-code), with an API key from the [Claude Console](https://platform.claude.com) in `ANTHROPIC_API_KEY`
+
+```bash
+git clone https://github.com/bbanyuls/lathe.git
+cd lathe/app
+npm install
+npm start
+```
+
+The first time, it opens a small example project with GDP per person for 152 countries. Try asking *"Did poorer countries catch up with richer ones?"*
+
+Lathe uses whatever sign-in your Claude Code has and never sees or stores it. An API key is what Anthropic asks for in apps built on its Agent SDK. Read [its rules on signing in](https://code.claude.com/docs/en/legal-and-compliance) before you use a Claude subscription instead.
+
+## What the AI sees
+
+Your files stay on your computer and the code runs there. To answer you, the AI gets your questions, notes and pictures, the names of tables and columns, what steps print and their first plot, and 20 sample rows of a table it looks at. You can turn the sample rows off in **Settings**.
+
+By default Lathe asks before it runs each step. You can also let it ask only when a step does something risky, such as writing files or going online. It decides that by reading the code, so treat it as a check and not as a sandbox: code written to hide what it does could get past it.
+
+## Documentation
+
+- [Asking and answering](docs/guide.md#asking-and-answering)
+- [Staying in control](docs/guide.md#staying-in-control): permissions, privacy and usage
+- [Data](docs/guide.md#data) and databases
+- [Results and charts](docs/guide.md#results-and-charts)
+- [Checking the work](docs/guide.md#checking-the-work)
+- [Writing it up](docs/guide.md#writing-it-up) as an article, a report or a paper
+- [Build, test and release the app](app/README.md)
+
+## In this repository
+
+| Folder | What's there |
+| --- | --- |
+| [`app/`](app) | The desktop app, and how to build, test and release it |
+| [`docs/`](docs) | The guide to what Lathe does |
+| [`site/`](site) | The web page: plain HTML, CSS and JavaScript with no build step |
+
+To see the web page, open `site/index.html` in a browser. To deploy it, run `npx wrangler deploy` here with your own Cloudflare account, or upload the `site/` folder to any static host.
+
+## Help out
+
+Bug reports are the most useful thing you can send, above all when Lathe gets a number wrong or says something the data doesn't support. [CONTRIBUTING](CONTRIBUTING.md) explains how to report one and how to change the code. For security problems, read [SECURITY](SECURITY.md) first.
+
+## Licence
+
+Lathe is under the [MIT licence](LICENSE). It relies on Anthropic's Claude Agent SDK, which npm installs separately and which isn't open source: Anthropic's [terms](https://code.claude.com/docs/en/legal-and-compliance) cover it. Lathe isn't made or endorsed by Anthropic. The example data has [its own source](app/demo/README.md).

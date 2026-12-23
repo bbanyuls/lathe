@@ -1,0 +1,6 @@
+{
+  // The web page in site/. Deploy with: npx wrangler deploy (set CLOUDFLARE_ACCOUNT_ID to your account)
+  "name": "lathe",
+  "compatibility_date": "2026-12-15",
+  "assets": { "directory": "./site" }
+}
