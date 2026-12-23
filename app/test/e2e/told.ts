@@ -14,7 +14,7 @@ writeFileSync(SCRIPT, JSON.stringify({
 const app = await _electron.launch({ executablePath: ELECTRON, args: [APP], cwd: APP, env: { ...process.env, LATHE_PROJECT: P, LATHE_USER_DATA: U, LATHE_CLAUDE: FIX + "/claude.mjs", LATHE_CLAUDE_PROMPT: TOLD, LATHE_CLAUDE_SCRIPT: SCRIPT } });
 const w = await app.firstWindow(); await w.setViewportSize({ width: 1440, height: 1000 });
 w.on("pageerror", (e: Error) => { bad++; console.log("FAIL page error", e.message); });
-await w.waitForFunction(() => !!document.querySelector('.app[data-r="idle"][data-python="idle"]'), null, { timeout: 60000 });
+await w.waitForSelector(".app"); // the first question comes before R and Python are ready
 const L = (f: string, ...a: any[]) => w.evaluate(([f, a]: any) => (window as any).lathe[f](...a), [f, a]);
 /** Asks, and gives the instructions and the message the AI got. */
 const ask = async (q: string) => { await L("ask", q); const all = readFileSync(TOLD, "utf8"), at = all.lastIndexOf("\n<lathe>\n"); return at < 0 ? { rules: all, news: "" } : { rules: all.slice(0, at), news: all.slice(at, all.indexOf("</lathe>", at)) }; };
@@ -22,6 +22,7 @@ const rules = (all: string) => all.slice(all.indexOf("You are the analyst")).tri
 await L("settings", { ask: "never" });
 
 const first = await ask("How many people are there?");
+ok("the first question knows the packages, however soon it is asked", /Python: [^.]*pandas/.test(first.rules));
 ok("the first question comes with what is in the file", /What is in people\.csv:\n121 rows, 1 of them repeated/.test(first.news) && /income \(\w+\): 0 missing, 120 distinct.*min 1000.*max 1119/.test(first.news));
 ok("with the common values of a group", /region .*most common: South \(61\), North \(60\)/.test(first.news));
 ok("but not the names of single people", first.news.includes("- name (") && !first.news.includes("Person"));
