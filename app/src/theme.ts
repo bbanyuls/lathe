@@ -63,13 +63,13 @@ export function resolveTheme(s: Settings, systemDark: boolean): Theme {
 
 /** The validated categorical slots (dataviz reference palette), stepped for each mode. */
 const CYCLE = {
-  dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
-  light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
+  dark: ["#8f86ea", "#d9722e", "#1fa287", "#c08a12", "#d85f93", "#84922c", "#3d92dc", "#dc5a55"],
+  light: ["#5a50c0", "#e2702c", "#1a9c82", "#d08f08", "#d65a92", "#7a8a12", "#2f8fd8", "#cf4540"],
 };
 
 /** Other colours for plots. Okabe and Ito's set stays apart for every kind of colour blindness; greys survive any printer. */
 export const PLOT_COLORS: Record<Settings["plotColors"], { name: string; about: string; dark: string[]; light: string[] }> = {
-  lathe: { name: "Lathe", about: "Bright and well apart", ...CYCLE },
+  lathe: { name: "Lathe", about: "The app’s own, calm and well apart", ...CYCLE },
   safe: { name: "Okabe–Ito", about: "Safe for colour blindness, asked for by many journals",
     dark: ["#56b4e9", "#e69f00", "#009e73", "#f0e442", "#d55e00", "#cc79a7", "#0072b2", "#b8bcc4"],
     light: ["#0072b2", "#e69f00", "#009e73", "#d55e00", "#cc79a7", "#56b4e9", "#1d1f22", "#8a857c"] },

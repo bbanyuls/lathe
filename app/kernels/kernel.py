@@ -23,8 +23,14 @@ if _missing:
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False, "axes.grid": True, "grid.alpha": .25,
-                     "font.size": 10, "axes.titlesize": 11, "axes.titleweight": "bold", "figure.figsize": (7, 4.6)})
+# Quiet by default: a grid to read values from, no box and no tick marks, and the title where reading starts.
+plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False, "axes.spines.left": False, "axes.grid": True, "grid.linewidth": .8,
+                     "xtick.major.size": 0, "ytick.major.size": 0, "xtick.minor.size": 0, "ytick.minor.size": 0, "xtick.major.pad": 6, "ytick.major.pad": 6,
+                     "font.size": 10, "axes.titlesize": 12, "axes.titleweight": "bold", "axes.titlelocation": "left", "axes.titlepad": 14, "axes.labelpad": 8,
+                     "lines.linewidth": 2, "lines.solid_capstyle": "round", "lines.solid_joinstyle": "round", "legend.frameon": False, "figure.figsize": (7, 4.4)})
+# The font of the page around it, where there is one, with matplotlib's own for the signs it lacks.
+_fonts = {f.name for f in matplotlib.font_manager.fontManager.ttflist}
+plt.rcParams["font.family"] = [f for f in ("Segoe UI", "Arial", "Liberation Sans") if f in _fonts][:1] + ["DejaVu Sans"]
 import duckdb
 import pandas as pd
 import numpy as np
@@ -55,9 +61,72 @@ warnings.formatwarning = one_line_warning
 FIGURE_FILES: list = []  # what the current step drew
 
 
+def finish(fig):
+    """What a style sheet can't say, as it depends on what was drawn. Only what is still at its default is touched."""
+    from matplotlib.container import BarContainer
+    from matplotlib.patches import PathPatch, Rectangle
+    from matplotlib.path import Path
+    fig.canvas.draw()
+    edge = fig.get_facecolor()
+    for ax in fig.axes:
+        if ax.name != "rectilinear" or not ax.axison:
+            continue
+        for dots in ax.collections:  # a thin ring keeps dots that overlap apart
+            if isinstance(dots, matplotlib.collections.PathCollection) and len(dots.get_offsets()) > 1 and len(dots.get_edgecolors()) <= 1:
+                dots.set_edgecolor(edge)
+                dots.set_linewidth(.6)
+        bars = [c for c in ax.containers if isinstance(c, BarContainer) and len(c)]
+        if not bars:
+            continue
+        flat = bars[0].orientation == "horizontal"
+        (ax.yaxis if flat else ax.xaxis).grid(False)  # names need no grid
+        if sum(1 for t in ax.texts if t.get_text().strip()) >= sum(len(c) for c in bars):
+            ax.grid(False)  # nor do bars with their values written on them
+        if flat:
+            ax.spines["left"].set_visible(True)
+            ax.spines["bottom"].set_visible(False)
+        # Rounded where a bar ends, square where it starts. Not for stacks, histograms or thin bars.
+        boxes = sorted((r for c in bars for r in c if isinstance(r, Rectangle)), key=lambda r: r.get_y() if flat else r.get_x())
+        starts = [r.get_x() if flat else r.get_y() for r in boxes]
+        along = [(r.get_y(), r.get_y() + r.get_height()) if flat else (r.get_x(), r.get_x() + r.get_width()) for r in boxes]
+        touching = any(b[0] - a[1] < 1e-9 * max(1, abs(b[0])) for a, b in zip(along, along[1:]))
+        stacked = any(starts)
+        if stacked or (touching and len(bars) == 1):
+            for r in boxes:
+                r.set_edgecolor(edge)
+                r.set_linewidth(.8)
+        if touching or stacked or len(boxes) > 60 or "log" in (ax.get_xscale(), ax.get_yscale()):
+            continue
+        # Worked out in inches, so corners are round, and kept as shares of the axes, which move when the margins are trimmed.
+        corner, size = np.array([ax.bbox.x0, ax.bbox.y0]) / fig.dpi, np.array([ax.bbox.width, ax.bbox.height]) / fig.dpi
+        for r in boxes:
+            (x0, y0), (x1, y1) = r.get_transform().transform([(0, 0), (1, 1)]) / fig.dpi
+            if flat:
+                x0, x1, y0, y1 = y0, y1, x0, x1  # drawn as if upright, then turned back
+            c = min(.045, abs(x1 - x0) / 4, abs(y1 - y0))
+            if c < .015 or r.get_hatch() or not r.get_visible():
+                continue
+            v, h = (c if y1 > y0 else -c), (c if x1 > x0 else -c)
+            points = [(x0, y0), (x0, y1 - v), (x0, y1), (x0 + h, y1), (x1 - h, y1), (x1, y1), (x1, y1 - v), (x1, y0), (x0, y0)]
+            codes = [Path.MOVETO, Path.LINETO, Path.CURVE3, Path.CURVE3, Path.LINETO, Path.CURVE3, Path.CURVE3, Path.LINETO, Path.CLOSEPOLY]
+            spots = (np.array([(b, a) if flat else (a, b) for a, b in points]) - corner) / size
+            end = PathPatch(Path(spots, codes), transform=ax.transAxes, facecolor=r.get_facecolor(),
+                            edgecolor=r.get_edgecolor(), linewidth=r.get_linewidth(), zorder=r.get_zorder(),
+                            clip_on=bool(spots.min() < 0 or spots.max() > 1))  # cut where the axis starts above zero
+            ax.add_artist(end)
+            r.set_visible(False)
+    if len(fig.axes) == 1 and fig.axes[0].get_title(loc="left"):  # over the names of the bars, not beside them
+        ax = fig.axes[0]
+        box, names = ax.get_window_extent(), ax.yaxis.get_tightbbox(fig.canvas.get_renderer())
+        if names is not None and names.x0 < box.x0:
+            ax.set_title(ax.get_title(loc="left"), loc="left", x=(names.x0 - box.x0) / box.width)
+
+
 def collect(*_, **__):
     """Save the open figures and close them, as a notebook does, so what is drawn next starts on a clean figure."""
     for num in plt.get_fignums():
+        with contextlib.suppress(Exception):  # looks never stop a step
+            finish(plt.figure(num))
         path = os.path.join(PLOTS, f"{RUN}-{len(FIGURE_FILES)}.{FIGURES}")
         plt.figure(num).savefig(path, dpi=216, bbox_inches="tight")
         FIGURE_FILES.append(path)
@@ -643,9 +712,11 @@ def handle(msg):
         plt.rcParams.update({
             "figure.facecolor": msg["bg"], "axes.facecolor": msg["bg"], "savefig.facecolor": msg["bg"],
             "text.color": msg["fg"], "axes.titlecolor": msg["fg"], "axes.labelcolor": msg["fg2"],
-            "xtick.color": msg["fg2"], "ytick.color": msg["fg2"], "axes.edgecolor": msg["line"],
+            "xtick.color": msg["fg2"], "ytick.color": msg["fg2"], "axes.edgecolor": msg["line"], "legend.labelcolor": msg["fg2"],
             "grid.color": msg["grid"], "grid.alpha": 1, "legend.facecolor": msg["bg"], "legend.edgecolor": msg["line"],
             "axes.prop_cycle": cycler(color=msg["cycle"]), "axes.axisbelow": True,
+            "boxplot.boxprops.color": msg["fg2"], "boxplot.whiskerprops.color": msg["fg2"], "boxplot.capprops.color": msg["fg2"],
+            "boxplot.flierprops.markeredgecolor": msg["fg2"], "boxplot.medianprops.color": msg["cycle"][0], "boxplot.medianprops.linewidth": 2,
         })
         return {"ok": True}
     if op == "attach":

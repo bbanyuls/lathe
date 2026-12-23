@@ -78,6 +78,11 @@ ok("Python draws in the chosen colours, without a grid: " + out("Colours").stdou
 ok("so does R: " + out("Colours in R").stdout.trim(), out("Colours in R").stdout.toLowerCase().includes("#e69f00") && !out("Colours in R").error);
 ok("and ggplot2: " + out("Colours in ggplot2").stdout.trim(), /^(#0072b2 #e69f00|no ggplot2)/i.test(out("Colours in ggplot2").stdout));
 ok("more groups than greys still draw", !out("Six greys in R").error);
+// Bars are redrawn with rounded ends. An axis that starts above zero still has to cut them.
+await py("Marks above fifty", "plt.bar(['a', 'b'], [70, 90], color='#ff0000'); plt.ylim(50, 100)");
+const cut = (Object.values((await L("state")).steps) as any[]).find((x) => x.title === "Marks above fifty");
+await L("runCode", "python", `px = plt.imread(${JSON.stringify(cut.plots[0])})\nred = (px[..., 0] > .9) & (px[..., 1] < .2)\nprint('drawn', bool(red.any()), 'past the axis', bool(red[-30:].any()))`, undefined, "Look at the picture");
+ok("bars stop where the axis starts", (Object.values((await L("state")).steps) as any[]).find((x) => x.title === "Look at the picture")?.stdout.includes("drawn True past the axis False"));
 await w.waitForTimeout(400); await app.close();
 ok("the star is saved with the project", JSON.parse(readFileSync(P + "/.lathe/project.json", "utf8")).stars.length === 1);
 console.log(bad, "failures"); process.exit(bad ? 1 : 0);
