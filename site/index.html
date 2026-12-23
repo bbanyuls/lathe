@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Lathe: ask your data a question, and check the answer</title>
-<meta name="description" content="A desktop app for data analysis. Ask in plain English. Lathe runs R, SQL and Python on your computer and links numbers in the answer to the output.">
+<title>Lathe: ask your data a question and check the answer</title>
+<meta name="description" content="A desktop app for data analysis. Ask in plain words. Lathe runs SQL, R and Python on your computer and links the numbers in its answer to the step that produced them.">
 <meta property="og:title" content="Lathe">
-<meta property="og:description" content="Ask your data a question. Check how it got the answer.">
+<meta property="og:description" content="Ask your data a question. Check the answer.">
 <meta property="og:image" content="https://lathe.bernardbanyuls.workers.dev/preview.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
@@ -24,171 +24,193 @@ try {
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="wrap">
-  <a class="brand" href="#main"><img src="lathe.png" alt="" width="30" height="30">Lathe</a>
-  <nav aria-label="Main"><a href="#tour">Tour</a><a href="#study">Example</a><a href="#privacy">Privacy</a><a href="#questions">FAQ</a></nav>
-  <div class="tools">
-    <button class="appearance" aria-label="Switch theme" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20Z"/><path fill="currentColor" d="M12 2a10 10 0 0 1 0 20Z"/></svg>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#main"><img src="lathe.png" alt="" width="28" height="28">Lathe</a>
+    <nav aria-label="Main"><a href="#check">Check a number</a><a href="#graphs">Graphs</a><a href="#keep">Dashboards</a><a href="#example">Example</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a></nav>
+    <button class="appearance" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
     </button>
-    <a class="paper" href="lathe-example.pdf">Sample paper ↗</a>
   </div>
 </header>
 
 <main id="main">
 <section class="hero wrap">
-  <svg class="engraving" viewBox="0 0 420 420" aria-hidden="true">
-    <defs><ellipse id="cut" cx="210" cy="210" rx="200" ry="97"/></defs>
-    <g id="turns"></g>
-  </svg>
-  <h1>Ask your data a question.<br><i>Check the math.</i></h1>
-  <p class="lead">Lathe turns plain English into SQL, R and Python on your desktop. Trace a result back to the code that produced it.</p>
-  <p class="actions"><a class="button" href="#tour">Take the tour ↓</a><a href="#trace">Trace a result ↓</a></p>
+  <h1>Ask your data a question. <br>Check the answer.</h1>
+  <div>
+    <p>Lathe is a desktop app for data analysis. You ask in plain words. It runs the SQL, R or Python on your computer and links the numbers it tells you to the step that produced them.</p>
+    <p class="actions"><a class="button" href="#check">Check a number</a><a class="button quiet" href="lathe-example.pdf">Read a sample paper</a></p>
+  </div>
 </section>
 
-<figure class="plot wrap" hidden>
-  <figcaption><strong>Did poorer countries catch up?</strong></figcaption>
-  <div class="explorer">
-  <div class="scatter">
-  <p class="axis-name">Annual growth in GDP per person <span>152 countries · 1970–2003</span></p>
-  <div class="field">
-    <div class="points" aria-hidden="true"></div>
-    <input type="range" min="0" max="151" aria-label="Country ordered by GDP per person in 1970" aria-describedby="hint" aria-keyshortcuts="ArrowLeft ArrowRight">
-    <output></output>
-  </div>
-  <div class="scale"><span>Lower</span><span id="hint">1970 GDP per person · log scale</span><span>Higher</span></div>
-  </div>
-  <div class="history">
-    <select aria-label="Explore a country"></select>
-    <div class="rate"><strong></strong> per year</div>
-    <svg viewBox="0 0 300 92" role="img" aria-label="GDP per person, 1970 to 2003" preserveAspectRatio="none">
-      <path class="area"/><path class="trend"/>
-    </svg>
-    <dl><div><dt>1970</dt><dd></dd></div><div><dt>2003</dt><dd></dd></div></dl>
-  </div>
-  </div>
-  <a class="compare" href="#study">Compare groups ↓</a>
+<figure class="wide">
+  <a class="window" href="answer.webp"><picture>
+    <source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="answer-small-dark.webp" width="1120" height="2480">
+    <source data-dark media="(prefers-color-scheme: dark)" srcset="answer-dark.webp" width="2880" height="2160">
+    <source media="(max-width: 640px)" srcset="answer-small.webp" width="1120" height="2480">
+    <img src="answer.webp" width="2880" height="2160" fetchpriority="high" alt="A thread in Lathe. Someone asks which countries grew fastest from 1970 to 2003. Lathe replies with a bar chart of the top ten, led by China at 7.2% a year, and a short written answer with its numbers underlined.">
+  </picture></a>
+  <figcaption>A real thread about GDP per person in 152 countries. Lathe is coming to macOS and Windows, and works with your own Claude plan.</figcaption>
 </figure>
 
-<div class="wrap" id="tour">
-  <h2>One question, <i>three views.</i></h2>
-  <div class="views" role="group" aria-label="Workspace view" hidden>
-    <button aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v16h18 M6 15l5-6 4 3 6-8"/></svg>Analysis</button>
-    <button aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z"/></svg>Dashboard</button>
-    <button aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5z M9 8h6 M9 12h6 M9 16h4"/></svg>Article</button>
-  </div>
-  <figure class="shot">
-    <a data-view="answer" href="answer.webp"><picture><source media="(max-width: 640px)" srcset="answer-small.webp" width="1080" height="1080"><img loading="lazy" src="answer.webp" width="2720" height="1700" alt="Lathe with a source preview over a growth rate in the answer, and the chart and regression behind it on the right"></picture></a>
-    <figcaption>Follow the written answer back to the chart, code and statistical output behind it.</figcaption>
-  </figure>
-  <figure class="shot" hidden>
-    <a data-view="dashboard" href="dashboard.webp"><picture><source media="(max-width: 640px)" srcset="dashboard-small.webp" width="1096" height="912"><img loading="lazy" src="dashboard.webp" width="2720" height="2180" alt="A dashboard with a line chart of median GDP per person and two histograms of its spread across countries"></picture></a>
-    <figcaption>Pin charts to a dashboard and use one set of filters to explore them together.</figcaption>
-  </figure>
-  <figure class="shot" hidden>
-    <a data-view="article" href="article.webp"><picture><source media="(max-width: 640px)" srcset="article-small.webp" width="1460" height="1360"><img loading="lazy" src="article.webp" width="2720" height="1700" alt="An article in Lathe titled Did poorer countries catch up, with a figure placed in the text"></picture></a>
-    <figcaption>Write alongside the analysis. Figures and tables update when you rerun a step.</figcaption>
-  </figure>
-  <p class="small">Coming to macOS and Windows. Requires your own Claude plan.</p>
-</div>
-
-<section class="study wrap" id="study" aria-labelledby="study-title">
-  <div class="intro">
-    <h2 id="study-title">Which group grew <i>faster?</i></h2>
-    <p>We ranked 152 countries by income in 1970 and split them into two equal groups. The richer half grew slightly faster on average. Switch to the median to see how much the fastest and slowest countries affect the comparison.</p>
-  </div>
-  <div class="chart">
-    <h3>Annual growth in GDP per person</h3>
-    <div class="metric" role="group" aria-label="Growth statistic" hidden>
-      <button aria-pressed="true">Mean</button><button aria-pressed="false">Median</button>
-    </div>
-    <div aria-live="polite">
-      <p>Poorer in 1970 <strong>1.34%</strong></p><div class="bar"><span></span></div>
-      <p>Richer in 1970 <strong>1.68%</strong></p><div class="bar"><span></span></div>
-      <div class="axis" aria-hidden="true"><span>0%</span><span>1%</span><span>2%</span></div>
-      <p class="gap">Mean gap of 0.34 percentage points</p>
-    </div>
-    <a class="inspect" href="#trace">See the Python output ↓</a>
-  </div>
-</section>
-
-<section class="trace wrap" id="trace">
-  <div class="intro">
-    <h2>Where did that number come from?</h2>
-    <p>Select an underlined number to see where it appears in the Python output.</p>
+<section class="wrap" id="check">
+  <div class="head">
+    <h2>Click a number to see where it came from</h2>
+    <p>Lathe looks for each number in what the code printed. Try it on the answer above.</p>
   </div>
   <div class="demo">
-    <div class="findings">
     <blockquote>
-      <p>Across <button data-step="3" data-find="152">152</button> countries, annual growth averaged <button data-step="3" data-find="1.68">1.68%</button> in the richer half and <button data-step="3" data-find="1.34">1.34%</button> in the poorer half.</p>
-      <p>The gap was <button data-step="4" data-find="0.34">0.34</button> percentage points. The 95% confidence interval includes zero, ranging from <button data-step="4" data-find="-0.3">−0.30</button> to <span><button data-step="4" data-find="0.99">0.99</button>.</span></p>
+      <p>China grew fastest from 1970 to 2003, at <button data-find="7.21">7.2%</button> a year in GDP per person (about <button data-find="9.940364" data-step="3">9.9</button> times its 1970 level). Equatorial Guinea <span>(<button data-find="7.08">7.1%</button>)</span> and the Maldives <span>(<button data-find="6.59">6.6%</button>)</span> follow, then Taiwan, Botswana, South Korea, Malta, Malaysia, Macao and Thailand, at <button data-find="4.42">4.4%</button> to <button data-find="6.04">6.0%</button> a year. Growth was not simply a catch-up effect: across all <button data-find="152">152</button> countries the correlation between starting GDP and growth is about zero <span>(<button data-find="-0.02">−0.02</button>).</span> The ranking rests on two single years, 1970 and 2003, so a different pair of endpoints could reorder the list, and I haven’t tested that.</p>
     </blockquote>
-    <blockquote inert>
-      <p>Median annual growth was <button data-step="3" data-find="1.84">1.84%</button> in the richer half and <button data-step="3" data-find="1.11">1.11%</button> in the poorer half.</p>
-      <p>Subtracting the two medians gives a gap of 0.73 percentage points. The median describes the middle country in each group, so extreme growth rates have less influence.</p>
+    <div class="source" aria-live="polite" aria-atomic="true"><p id="where"></p><pre id="printed" tabindex="0"></pre></div>
+  </div>
+  <div class="caught">
+    <div>
+      <h3>It marks the ones it can’t find</h3>
+      <p>In another thread about the same data, the AI got a number wrong. No step had printed 33, so Lathe marked it. The right count is 32 of 33.</p>
+    </div>
+    <blockquote>
+      <p>China was the steadiest: it had growth in 97% of years (positive in <mark>33</mark> of 34 year-on-year changes).</p>
+      <p class="said">No step above printed <b>33</b>. <span>Ask to show the working</span></p>
     </blockquote>
+  </div>
+  <p class="small">A match means the value was printed. It doesn’t prove that the sentence around it is right.</p>
+</section>
+
+<section class="wrap" id="graphs">
+  <div class="head">
+    <h2>Graphs you can show as they are</h2>
+    <p>The finding on top, names beside the lines, and colour only where it matters. The code stays plain matplotlib or ggplot2.</p>
+  </div>
+  <div class="same">
+    <figure>
+      <figcaption>Plain matplotlib</figcaption>
+      <img src="graph-plain.webp" width="1240" height="930" loading="lazy" alt="A default matplotlib line chart in a black box, with five countries in a legend and four of them in the same grey">
+    </figure>
+    <figure>
+      <figcaption>The same code in Lathe</figcaption>
+      <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lathe-dark.webp"><img src="graph-lathe.webp" width="1240" height="756" loading="lazy" alt="The same chart drawn by Lathe. China is in colour and ends near ten times its 1970 income; Botswana, Indonesia, India and the United States are grey, each named at the end of its line"></picture>
+    </figure>
+  </div>
+  <div class="more">
+    <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-lines-dark.webp"><img src="graph-lines.webp" width="1240" height="812" loading="lazy" alt="Four lines in ggplot2, median household income by region from 2015 to 2024, with Madrid on top every year"></picture>
+    <picture><source data-dark media="(prefers-color-scheme: dark)" srcset="graph-tiles-dark.webp"><img src="graph-tiles.webp" width="1240" height="812" loading="lazy" alt="A ggplot2 heat map of median income by region and work, where students earn least in every region"></picture>
+  </div>
+  <p class="small">Both are ggplot2, from a made-up survey of 4,000 households.</p>
+</section>
+
+<section id="keep">
+  <div class="wrap head">
+    <h2>One filter changes every chart</h2>
+    <p>Pin the charts you want to keep, or ask for a dashboard. They read every row of your data, and each one opens with what it found.</p>
+  </div>
+  <figure class="wide">
+    <a class="window" href="dashboard.webp"><picture>
+    <source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="dashboard-small-dark.webp" width="1120" height="1800">
+    <source data-dark media="(prefers-color-scheme: dark)" srcset="dashboard-dark.webp" width="2880" height="2000">
+    <source media="(max-width: 640px)" srcset="dashboard-small.webp" width="1120" height="1800">
+    <img src="dashboard.webp" width="2880" height="2000" loading="lazy" alt="A dashboard in Lathe with filters for region and work above three charts: income by year, typical income by region and income by household size, all for people in work.">
+  </picture></a>
+    <figcaption>Made-up survey of 4,000 households.</figcaption>
+  </figure>
+</section>
+
+<section class="wrap pair">
+  <div>
+    <h2>Write next to the analysis</h2>
+    <p>Put a figure or a table in the text. When its step runs again, the article follows.</p>
+    <a class="window" href="article.webp"><picture>
+      <source data-dark media="(prefers-color-scheme: dark)" srcset="article-small-dark.webp">
+      <img src="article-small.webp" width="1120" height="1280" loading="lazy" alt="An article in Lathe titled Which countries grew fastest, with the bar chart placed in the text">
+    </picture></a>
+  </div>
+  <div>
+    <h2>Hand it in as a paper</h2>
+    <p>The steps you keep become a PDF, a web page or LaTeX with its figures. <a href="lathe-example.zip" download>Download the LaTeX</a> of this one.</p>
+    <a class="papers" href="lathe-example.pdf" aria-label="Read the sample paper, PDF">
+      <img src="paper.webp" width="800" height="1036" loading="lazy" alt="">
+      <img src="paper2.webp" width="800" height="1036" loading="lazy" alt="">
+    </a>
+  </div>
+</section>
+
+<section class="wrap allow" id="allow">
+  <div>
+    <h2>You decide what runs</h2>
+    <p>Read a step before it runs, change it, or skip it. When you trust it with more, say so under the message box.</p>
+    <dl>
+      <div><dt>Talk only</dt><dd>Answers in words. No code runs.</dd></div>
+      <div><dt>Ask every time</dt><dd>You approve each step. This is the default.</dd></div>
+      <div><dt>Ask when it matters</dt><dd>Analysis runs. Writing files and going online wait for you.</dd></div>
+      <div><dt>Full access</dt><dd>Runs everything without asking.</dd></div>
+    </dl>
+  </div>
+  <a class="window" href="approve.webp"><picture>
+    <source data-dark media="(prefers-color-scheme: dark)" srcset="approve-dark.webp">
+    <img src="approve.webp" width="1400" height="1040" loading="lazy" alt="Lathe shows the R code for a t test and waits, with buttons to run, edit, change or skip it">
+  </picture></a>
+</section>
+
+<section class="wrap" id="example">
+  <div class="head">
+    <h2>Did poorer countries catch up?</h2>
+    <p>Another question for the same file. Each dot is a country, placed by its income in 1970 and how fast it grew after. Pick one to see its path.</p>
+  </div>
+  <div class="plot" hidden>
+    <div class="scatter">
+      <p class="finding"><b>Where a country started says little about how fast it grew</b>Growth in GDP per person a year, 1970 to 2003</p>
+      <div class="field">
+        <ul class="ticks" aria-hidden="true"><li>8%</li><li>6%</li><li>4%</li><li>2%</li><li>0%</li><li>−2%</li><li>−4%</li><li>−6%</li></ul>
+        <div class="points" aria-hidden="true"></div>
+        <input type="range" min="0" max="151" aria-label="Country, ordered by GDP per person in 1970" aria-describedby="hint">
+        <output></output>
+      </div>
+      <div class="scale"><span>Poorer</span><span id="hint">GDP per person in 1970, log scale</span><span>Richer</span></div>
     </div>
-    <div class="source">
-      <div aria-live="polite" aria-atomic="true"><p class="where" id="where"></p><pre id="printed" tabindex="0"></pre></div>
-      <figure class="interval">
-        <figcaption>95% confidence interval for the mean gap</figcaption>
-        <div class="bounds" aria-hidden="true">
-          <span>−0.30</span><span class="zero">0</span><span class="estimate">0.34</span><span>0.99</span>
-        </div>
-      </figure>
+    <div class="history">
+      <select aria-label="Country"></select>
+      <p class="rate"><strong></strong> a year</p>
+      <svg viewBox="0 0 300 92" role="img" aria-label="GDP per person, 1970 to 2003" preserveAspectRatio="none"><path class="area"/><path class="trend"/></svg>
+      <dl><div><dt>1970</dt><dd></dd></div><div><dt>2003</dt><dd></dd></div></dl>
     </div>
   </div>
-  <p class="small">Lathe flags numbers it can’t trace. You decide whether the evidence supports the conclusion.</p>
 </section>
 
-<section class="publication wrap">
-  <div><h2>Read the <i>study.</i></h2>
-    <p>See how the growth analysis became a paper, or open the LaTeX source to inspect the figures and tables.</p>
-    <p class="links"><a class="button" href="lathe-example.pdf">Open PDF ↗</a><a href="lathe-example.zip" download>Download LaTeX ↓</a></p>
+<section class="wrap works">
+  <h2>Works with what you have</h2>
+  <dl>
+    <div><dt>Files</dt><dd>CSV, Excel, JSON and Parquet</dd></div>
+    <div><dt>Databases</dt><dd>PostgreSQL, MySQL, SQLite and DuckDB, opened read-only</dd></div>
+    <div><dt>Notebooks</dt><dd>R Markdown, Quarto, Jupyter and Markdown, opened as a thread</dd></div>
+    <div><dt>Languages</dt><dd>SQL, R and Python in one session. A table made in one can be used by name in the others</dd></div>
+    <div><dt>Packages</dt><dd>Each project can have its own, and projects share one copy on disk</dd></div>
+    <div><dt>Statistics</dt><dd>Models and tests as readable tables, and a check of each regression’s residuals</dd></div>
+  </dl>
+</section>
+
+<section class="wrap" id="privacy">
+  <div class="head">
+    <h2>What leaves your computer</h2>
+    <p>The code runs on your machine. To answer you, the AI has to see part of the work.</p>
   </div>
-  <a class="paper-preview" href="lathe-example.pdf" aria-label="Read the growth study PDF">
-    <img src="paper2.webp" width="800" height="1036" loading="lazy" alt="">
-    <img src="paper.webp" width="800" height="1036" loading="lazy" alt="">
-  </a>
-</section>
-
-<section class="wrap inputs">
-  <h2>Start with your own data</h2>
-  <div class="formats">
-    <div><h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v6h5 M9 13h6 M9 17h4"/></svg>Files</h3><p>Open a spreadsheet or a local dataset and ask your first question.</p><code>CSV · Excel · JSON · Parquet</code></div>
-    <div><h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6a8 3 0 1 0 16 0a8 3 0 1 0 -16 0v12a8 3 0 0 0 16 0V6 M4 12a8 3 0 0 0 16 0"/></svg>Databases</h3><p>Query tables directly through a read-only connection.</p><code>DuckDB · SQLite · PostgreSQL · MySQL</code></div>
-    <div><h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h14v18H6z M3 7h5 M3 12h5 M3 17h5 M12 9l4 3-4 3"/></svg>Notebooks</h3><p>Import an existing analysis as a thread. You decide when to run it.</p><code>.ipynb · .Rmd · .qmd · .md</code></div>
-  </div>
-</section>
-
-<section class="privacy wrap" id="privacy">
-  <div class="intro"><h2>What leaves your computer?</h2><p>Your files stay where they are, and the code runs on your machine. To answer you, the AI has to see part of the work.</p></div>
   <div class="sides">
     <div><h3>Sent to the AI</h3><ul><li>Your questions, notes and any picture you add</li><li>Names of tables and columns</li><li>What the steps print, and their first plot</li><li>20 sample rows of a table it looks at, unless you turn that off</li></ul></div>
-    <div><h3>Up to you</h3><ul><li>Talk only, with no code run</li><li>Ask before every step, which is the default</li><li>Ask only for risky steps, such as writing files or going online</li><li>Full access</li></ul></div>
+    <div><h3>Stays with you</h3><ul><li>Your data files, apart from what a step prints</li><li>Your databases. Lathe can’t write to them</li><li>Database passwords, encrypted by your system</li><li>Threads, figures and papers, in the project folder</li></ul></div>
   </div>
-  <p class="small">Lathe checks the code for risky steps. It runs without a sandbox, so code that hides what it does can get past this check.</p>
+  <p class="small">Lathe reads the code to find risky steps. It has no sandbox, so code that hides what it does can get past this check.</p>
 </section>
 
-<section class="faq wrap" id="questions">
+<section class="wrap faq" id="questions">
   <h2>Questions</h2>
   <div>
-  <details><summary>How is the growth chart calculated?</summary><p>Each dot represents one country. Its horizontal position shows GDP per person in 1970 on a logarithmic scale. For the annual rate, divide the 2003 value by the 1970 value, take the natural log of that ratio, then multiply by 100 and divide by 33. Green dots show growth and red dots show decline. The chart uses Penn World Table 6.2.</p></details>
-  <details><summary>Which AI does it use?</summary><p>Claude, through the Claude Code already on your computer. Lathe sells no tokens and adds no charge. You sign in with your own Claude account.</p></details>
-  <details><summary>Can I write the code myself?</summary><p>Yes. Write a step in SQL, R or Python from the + menu, or change one the AI wrote. A table made in one language can be used by name in the others.</p></details>
-  <details><summary>Which data can I open?</summary><p>CSV, Parquet, Excel and JSON files, and DuckDB, SQLite, PostgreSQL and MySQL databases. Databases are opened read-only.</p></details>
-  <details><summary>Can I open my R Markdown or Jupyter notebooks?</summary><p>Yes. Lathe opens .Rmd, .qmd, .ipynb and .md files as a new thread. The file is only read, and nothing runs until you say so.</p></details>
   <details><summary>When can I try it?</summary><p>There’s no download yet. When the macOS and Windows builds are ready, you’ll find them here.</p></details>
+  <details><summary>Which AI does it use?</summary><p>Claude, through the Claude Code already on your computer. You sign in with your own account. Lathe sells no tokens and adds no charge.</p></details>
+  <details><summary>Can I write the code myself?</summary><p>Yes. Write a step in SQL, R or Python from the + menu, or change one the AI wrote.</p></details>
+  <details><summary>What happens when the AI’s code fails?</summary><p>It corrects the step in place and you see the version that works. The failed attempts stay in the step’s details.</p></details>
+  <details><summary>Where does the example data come from?</summary><p>Penn World Table 6.2, with 152 countries from 1970 to 2003. Growth is the constant yearly rate that takes a country from its first value to its last. The household survey is made up.</p></details>
   </div>
 </section>
 </main>
-<footer class="wrap"><a href="#main">Back to top ↑</a><p>Lathe is made by Bernard Banyuls.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006.</p></footer>
-<dialog aria-labelledby="viewer-title">
-  <form method="dialog"><strong id="viewer-title"></strong>
-    <button type="button" aria-controls="image-canvas">Zoom in</button>
-    <button autofocus>Close ×</button>
-  </form>
-  <div class="canvas" id="image-canvas" tabindex="0" role="region" aria-label="Screenshot"><img alt=""></div>
-</dialog>
+<footer class="wrap"><p>Lathe is made by Bernard Banyuls.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006.</p></footer>
 </body>
 </html>

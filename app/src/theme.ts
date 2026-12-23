@@ -61,10 +61,10 @@ export function resolveTheme(s: Settings, systemDark: boolean): Theme {
   return THEMES[darkMode ? s.darkTheme : s.lightTheme] ?? THEMES[darkMode ? "graphite" : "paper"];
 }
 
-/** The validated categorical slots (dataviz reference palette), stepped for each mode. */
+/** Colours for plots, checked against each background for colour blindness between neighbours. */
 const CYCLE = {
   dark: ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
-  light: ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
+  light: ["#0b84a5", "#f0703a", "#6a4ce2", "#e0a100", "#e4619b", "#1f8a4c", "#2f5fd0", "#c43d3d"],
 };
 
 /** Other colours for plots. Okabe and Ito's set stays apart for every kind of colour blindness; greys survive any printer. */
@@ -93,6 +93,7 @@ export function applyTheme(s: Settings, systemDark: boolean) {
     line: t.line, line2: t.line2, text: t.text, text2: t.text2, text3: t.text3,
     accent, green: t.green, amber: t.amber, red: t.red, r: t.r, py: t.py, sql: t.sql,
     kw: t.kw, st: t.st, nu: t.nu, fn: t.fn, cm: t.cm,
+    chart: PLOT_COLORS[s.plotColors][t.mode][0], // Lathe's own charts match what R and Python draw
     action: classic ? "#346bf1" : accent,
     "action-text": classic ? "#ffffff" : t.mode === "dark" ? t.bg : "#ffffff",
     "ink-on": t.mode === "dark" ? t.bg : t.surface,

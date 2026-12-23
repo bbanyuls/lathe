@@ -84,11 +84,14 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   };
   const keyOf = (n: number) => { const it = s.items[n]; return it.kind === "step" || it.kind === "note" || it.kind === "learned" || it.kind === "wrote" ? it.id : n; };
   // The thread in pieces: an item on its own, or steps that were only working, one after another, folded into a line.
-  const parts: { at: number; folded: number[] }[] = [];
+  // What the AI said between them is news while it works. Once the answer is there it folds with them.
+  const parts: { at: number; folded: number[] }[] = [], asked = s.items.findLastIndex((i) => i.kind === "you");
   s.items.forEach((it, n) => {
-    const fold = it.kind === "step" && !stale.has(it.id) && onlyWorking(s.steps[it.id]), last = parts.findLast((p) => !["learned", "wrote"].includes(s.items[p.at].kind)); // noting something doesn't break up the work around it
+    const fold = it.kind === "step" ? !stale.has(it.id) && onlyWorking(s.steps[it.id]) : it.kind === "say" && (!working || n < asked) && brief(n), last = parts.findLast((p) => !["learned", "wrote"].includes(s.items[p.at].kind)); // noting something doesn't break up the work around it
     if (fold && last?.folded.length) last.folded.push(n); else parts.push({ at: n, folded: fold ? [n] : [] });
   });
+  const stepsIn = (folded: number[]) => folded.flatMap((n) => { const it = s.items[n]; return it.kind === "step" ? [s.steps[it.id]] : []; });
+  const pieces = parts.flatMap((p) => (p.folded.length && !stepsIn(p.folded).length ? p.folded.map((at) => ({ at, folded: [] })) : [p])); // words alone stay in view
   const busy = s.agent.status === "working" || order.some((x) => x.status === "running");
   return (
     <>
@@ -106,9 +109,9 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
             <button className="btn pri sm" onClick={() => lathe.rebuild()}>Rerun the kept steps</button>
           </div>
         )}
-        {parts.map(({ at, folded }) => <Fragment key={keyOf(at)}>
+        {pieces.map(({ at, folded }) => <Fragment key={keyOf(at)}>
           <div className="ins" data-position={at}><button tabIndex={-1} onClick={() => lathe.addNote(at)}><Icon.plus />Note</button></div>
-          {folded.length ? <Work steps={folded.map((n) => s.steps[(s.items[n] as { id: string }).id])} spot={spot?.step}>{folded.map((n) => <Fragment key={keyOf(n)}>{item(s.items[n], n)}</Fragment>)}</Work> : item(s.items[at], at)}
+          {folded.length ? <Work steps={stepsIn(folded)} spot={spot?.step}>{folded.map((n) => <div key={keyOf(n)} data-at={n}>{item(s.items[n], n)}</div>)}</Work> : item(s.items[at], at)}
         </Fragment>)}
         {working && !waiting && <Now s={s} quiet={lastStep?.status === "running" || order.some(fixing)} names={a.names} grew={() => { if (following.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight; }} />}
         {s.paper.status !== "idle" && <button className="thread-paper" onClick={a.paper}>
@@ -218,21 +221,26 @@ export function Start({ s, suggest, openNotebook, addDb }: { s: State; suggest: 
   </div>;
 }
 
-function InlinePlot({ src, label, title, print, open, ask, add, beside }: { title: string; print: PlotTheme; add: () => void; beside: boolean; src: string; label: string; open: () => void; ask: () => void }) {
+function InlinePlot({ src, label, title, print, open, ask, add, beside, numbers }: { numbers?: { on: boolean; flip: () => void }; title: string; print: PlotTheme; add: () => void; beside: boolean; src: string; label: string; open: () => void; ask: () => void }) {
   const [missing, setMissing] = useState(false);
   if (missing) return <div className="result">Figure unavailable. Rerun this step to recreate it.</div>;
   return <div className={`inline-plot ${beside ? "beside" : ""}`}>
     <button className="figure-image" onClick={open} title="Edit the figure">
     <img loading="lazy" src={fileUrl(src)} alt={label} onLoad={(e) => { const el = e.currentTarget; el.style.maxWidth = `${Math.round(el.naturalWidth / 1.4)}px`; }} onError={() => setMissing(true)} />
     </button>
-    <div className="fig-f"><span className="ell">{label}</span>{beside && <em>Open on the right</em>}<button className="add" onClick={ask}>Ask about this</button><button className="add" onClick={add}>Add to article</button><FigureActions file={src} title={title} print={print} />{!beside && <button className="icon-b" title="Edit figure" aria-label="Edit figure" onClick={open}><Icon.pencil /></button>}</div>
+    <div className="fig-f"><span className="ell">{label}</span>{beside && <em>Open on the right</em>}{numbers && <button className="add" aria-expanded={numbers.on} title="The table this figure was drawn from" onClick={numbers.flip}>Numbers</button>}<button className="add" onClick={ask}>Ask about this</button><button className="add" onClick={add}>Add to article</button><FigureActions file={src} title={title} print={print} />{!beside && <button className="icon-b" title="Edit figure" aria-label="Edit figure" onClick={open}><Icon.pencil /></button>}</div>
   </div>;
 }
 
 const lines = (t: string) => t.split("\n");
 
-/** A step of the AI's that ran and has nothing to show for itself: the AI said so, or it only printed text. */
-const onlyWorking = (x: Step) => x.by === "ai" && x.kept && x.status === "done" && !(x.show ?? (x.plots.length > 0 || !!x.models?.length || !!x.blocks?.some((b) => b.kind !== "text")));
+/** A step of the AI's that ran and has nothing to show for itself: the AI said so, or it only printed text, which the answer puts in words. */
+const onlyWorking = (x: Step) => x.by === "ai" && x.kept && x.status === "done"
+  && (x.show === false || !(x.plots.length || x.models?.length || (x.show && x.made.length) || x.blocks?.some((b) => b.kind !== "text")));
+
+/** A figure of the AI's that came with nothing but the numbers it was drawn from. Models, tests and warnings are results of their own. */
+const onlyFigure = (x: Step) => x.by === "ai" && x.status === "done" && x.plots.length > 0 && (!!x.stdout.trim() || resultsOf(x).length > 0)
+  && !x.models?.length && !x.blocks?.some((b) => b.kind === "stats") && !/^Warning: /m.test(x.stdout);
 
 /** Working steps in one quiet line; click to see them. `spot`: a step inside that something points at. */
 function Work({ steps, spot, children }: { steps: Step[]; spot?: string; children: React.ReactNode }) {
@@ -253,10 +261,15 @@ function Card({ step, open, a, stale, spot, fixing, busy }: { fixing: boolean; b
   // In the conversation the result comes first, and where it came from is a quiet line under it. A notebook's steps keep their headings.
   const talk = step.typed || step.by === "ai";
   const card = useRef<HTMLDivElement>(null);
+  const [numbers, setNumbers] = useState(false); // what a figure was drawn from, in view
   useEffect(() => {
     if (!spot) return;
+    if (spot.raws.length) setNumbers(true);
     requestAnimationFrame(() => (card.current?.querySelector("mark") ?? card.current)?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
   }, [spot?.k]);
+  const output = <StepOutput key={spot?.k} step={step} raws={spot?.raws} open={a.showTable} add={(part) => a.toArticle(embed(`${a.thread}/${step.id}/${part}`, step.title))} />;
+  const tables = resultsOf(step).length > 0 && <div className="result">{resultsOf(step).map((t) => <TableResult key={t.name} table={t} show={a.showTable} />)}</div>;
+  const behind = !fixing && onlyFigure(step);
   const act = (e: React.MouseEvent, f: () => void) => { e.stopPropagation(); f(); };
   const code = isOpen && step.status !== "skipped" && <><Code code={step.code} lang={step.lang} whole={shown === true} />{!step.typed && <Tried step={step} />}</>;
   const head = (
@@ -289,17 +302,14 @@ function Card({ step, open, a, stale, spot, fixing, busy }: { fixing: boolean; b
       {step.cut?.length ? <p className="cut" role="note">This used only part of the data: {step.cut.map((c) => `${num(c.rows)} of ${num(c.of)} rows in ${c.name}`).join(", ")}.</p> : null}
       {(step.typed || !talk) && <>{!talk && head}{code}</>}
       {fixing ? <div className="working"><span className="pulse" />Correcting the code</div> : <>
-      <StepOutput key={spot?.k} step={step} raws={spot?.raws} open={a.showTable} add={(part) => a.toArticle(embed(`${a.thread}/${step.id}/${part}`, step.title))} />
+      {!behind && output}
       <StepError step={step} busy={busy} /></>}
-      {step.plots.length > 0 && <div className={step.plots.length > 1 ? "plots many" : "plots"}>{step.plots.map((p, i) => <InlinePlot key={p} src={p} title={step.title} print={a.print} label={`Figure ${i + 1} of step ${step.n}`} add={() => a.toArticle(embed(`${a.thread}/${step.id}/plot-${i + 1}`, step.title))} beside={a.beside === step.id} open={() => a.openStep(step.id)}
+      {step.plots.length > 0 && <div className={step.plots.length > 1 ? "plots many" : "plots"}>{step.plots.map((p, i) => <InlinePlot key={p} src={p} title={step.title} print={a.print} label={`Figure ${i + 1} of step ${step.n}`} add={() => a.toArticle(embed(`${a.thread}/${step.id}/plot-${i + 1}`, step.title))} beside={a.beside === step.id} numbers={behind && i === step.plots.length - 1 ? { on: numbers, flip: () => setNumbers(!numbers) } : undefined} open={() => a.openStep(step.id)}
         ask={() => a.suggest(`Explain figure ${i+1} from step ${step.n} (${step.title}). What pattern matters most, and what should I check next?`)} />)}</div>}
-      {resultsOf(step).length > 0 && (
-        <div className="result">
-          {resultsOf(step).map((t) => <TableResult key={t.name} table={t} show={a.showTable} />)}
-        </div>
-      )}
+      {!behind && tables}
       {!!step.models?.length && <button className="link-b see-models" onClick={a.showModels}><Icon.models />Check and compare models</button>}
       {talk && head}
+      {behind && numbers && <>{output}{tables}</>}
       {step.typed ? shown && <Tried step={step} /> : talk && code}
     </div>
   );

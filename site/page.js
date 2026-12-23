@@ -1,33 +1,44 @@
-// What steps 3 and 4 of the thread printed, as Lathe kept it. Only the rows that matter here.
+// What two steps of the thread in the first picture printed. `years`: the columns that leave on a phone, where the
+// table would be cut in the middle of a number.
 const steps = {
-  3: { title: "Growth by starting income", printed: `R2 0.0 N 152
-corr -0.021
-
-group          mean median count
-Poorer in 1970 1.34   1.11    76
-Richer in 1970 1.68   1.84    76` },
-  4: { title: "Difference in mean growth", printed: `Richer minus poorer mean growth:
-0.34 95% CI -0.3 0.99 p 0.291` },
+  3: { title: "Growth 1970 to 2003 by country", years: [23, 48], text: `                country           g0           g1     ratio  cagr_pct
+0                 China    500.02714   4970.45200  9.940364  7.207289
+1     Equatorial Guinea   1212.51400  11600.34600  9.567185  7.083050
+2              Maldives    626.64875   5153.89850  8.224541  6.593484
+3                Taiwan   2872.18870  19885.64700  6.923517  6.038713
+4              Botswana   1184.10900   8053.53840  6.801349  5.981522
+5    Korea, Republic of   2621.30980  17595.13700  6.712345  5.939226
+..                  ...          ...          ...       ...       ...` },
+  4: { title: "Top ten growers, 1970 to 2003", years: [18, 35], text: `           country      g0       g1  cagr_pct
+          Thailand 1748.07  7275.02      4.42
+             Macao 7004.75 30419.53      4.55
+          Malaysia 2571.76 12130.75      4.81
+             Malta 3015.74 18786.72      5.70
+Korea, Republic of 2621.31 17595.14      5.94
+          Botswana 1184.11  8053.54      5.98
+            Taiwan 2872.19 19885.65      6.04
+          Maldives  626.65  5153.90      6.59
+ Equatorial Guinea 1212.51 11600.35      7.08
+             China  500.03  4970.45      7.21
+Correlation of log 1970 GDP with growth rate, all 152 countries: -0.02` },
 };
-const numbers = document.querySelectorAll("blockquote button");
+const numbers = document.querySelectorAll(".demo button");
 const where = document.getElementById("where"), printed = document.getElementById("printed");
-
-const interval = document.querySelector(".interval");
-let pinned, current;
+let pinned;
 function show(button) {
-  if (current === button) return;
-  current = button;
-  const { step, find } = button.dataset, { title, printed: text } = steps[step], at = text.indexOf(find), value = find.trim();
+  const { find, step = 4 } = button.dataset, { title, years, text } = steps[step];
   for (const b of numbers) b.classList.toggle("current", b === button);
-  interval.hidden = step !== "4";
-  for (const tick of interval.querySelectorAll(".bounds span")) {
-    tick.classList.toggle("current", Number(tick.textContent.replace("−", "-")) === Number(find));
-  }
   const name = document.createElement("b"), mark = document.createElement("mark");
-  name.textContent = title; mark.textContent = value;
-  where.replaceChildren(name, `Step ${step} · Python output`);
-  printed.replaceChildren(text.slice(0, at), mark, text.slice(at + value.length));
-  printed.scrollLeft = mark.getBoundingClientRect().left - printed.getBoundingClientRect().left + printed.scrollLeft - printed.clientWidth / 2;
+  name.textContent = title; mark.textContent = find;
+  where.replaceChildren(name, `Step ${step}, what the Python printed`);
+  const marked = (part) => { const hit = part.indexOf(find); return hit < 0 ? [part] : [part.slice(0, hit), mark, part.slice(hit + find.length)]; };
+  printed.replaceChildren(...text.split("\n").map((line) => {
+    const row = document.createElement("span"), aside = document.createElement("span");
+    if (/^Corr/.test(line)) { row.className = "sentence"; row.append(...marked(line)); return row; }
+    aside.textContent = line.slice(...years);
+    row.append(line.slice(0, years[0]), aside, ...marked(line.slice(years[1])));
+    return row;
+  }));
 }
 function pin(button) {
   pinned = button;
@@ -35,75 +46,15 @@ function pin(button) {
   show(button);
 }
 for (const b of numbers) {
-  b.onpointerenter = e => { if (e.pointerType === "mouse") show(b); };
+  b.onpointerenter = (e) => { if (e.pointerType === "mouse") show(b); };
   b.onpointerleave = () => show(pinned);
   b.onfocus = () => show(b);
   b.onblur = () => show(pinned);
-  b.onkeydown = e => { if (e.key === "Escape") show(pinned); };
   b.onclick = () => pin(b);
 }
-pin(document.querySelector('[data-find="0.34"]'));
+pin(numbers[0]);
 
-const views = document.querySelector(".views");
-const buttons = views.querySelectorAll("button");
-const shots = document.querySelectorAll(".shot");
-buttons.forEach((button, index) => {
-  button.addEventListener("click", () => {
-    buttons.forEach((option, i) => {
-      option.setAttribute("aria-pressed", String(i === index));
-      shots[i].hidden = i !== index;
-    });
-  });
-});
-views.hidden = false;
-
-const metric = document.querySelector(".metric");
-const chart = document.querySelector(".chart");
-const statistics = [[1.34, 1.68], [1.11, 1.84]];
-metric.querySelectorAll("button").forEach((button, index) => {
-  button.addEventListener("click", () => {
-    const values = statistics[index];
-    const findings = document.querySelectorAll(".findings blockquote");
-    findings.forEach((text, i) => { text.inert = i !== index; });
-    pin(findings[index].querySelector(index === 0 ? '[data-find="0.34"]' : "button"));
-    for (const option of metric.children) option.setAttribute("aria-pressed", String(option === button));
-    chart.querySelectorAll("strong").forEach((label, group) => {
-      label.textContent = values[group].toFixed(2) + "%";
-      chart.querySelectorAll(".bar span")[group].style.transform = `scaleX(${values[group] / 2})`;
-    });
-    chart.querySelector(".gap").textContent =
-      button.textContent + " gap of " + (values[1] - values[0]).toFixed(2) + " percentage points";
-  });
-});
-metric.hidden = false;
-
-const viewer = document.querySelector("dialog");
-const canvas = viewer.querySelector(".canvas");
-const zoom = viewer.querySelector("button");
-function setZoom(expanded) {
-  zoom.textContent = expanded ? "Fit image" : "Zoom in";
-  canvas.classList.toggle("expanded", expanded);
-  canvas.scrollTo(0, 0);
-}
-zoom.onclick = () => setZoom(!canvas.classList.contains("expanded"));
-viewer.onclick = event => {
-  if (event.target === viewer) viewer.close();
-};
-shots.forEach((figure, index) => {
-  figure.addEventListener("click", event => {
-    const link = event.target.closest('a[href$=".webp"]');
-    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    const image = canvas.querySelector("img");
-    image.src = link.href;
-    image.alt = link.querySelector("img").alt;
-    viewer.querySelector("strong").textContent = buttons[index].textContent;
-    viewer.showModal();
-    setZoom(window.matchMedia("(max-width: 640px)").matches);
-  });
-});
-
-// Use the same annualized log change as the growth study.
+// Growth is the constant yearly rate from the first value to the last, as in the thread at the top.
 function setupPlot(plot) {
   const field = plot.querySelector(".field");
   const slider = plot.querySelector("input");
@@ -115,10 +66,11 @@ function setupPlot(plot) {
   const trend = plot.querySelector(".trend");
   const area = plot.querySelector(".area");
   const formatIncome = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+  const percent = (value) => value.toFixed(1).replace("-", "−") + "%";
   const observations = incomes.map(([country, series], index) => {
     const start = series[0], end = series.at(-1);
     return { country, index, series, start, end, income: Math.log(start),
-      growth: 100 * Math.log(end / start) / (series.length - 1) };
+      growth: 100 * ((end / start) ** (1 / (series.length - 1)) - 1) };
   });
   for (const { country, index } of [...observations].sort((a,b) => a.country.localeCompare(b.country, "en"))) {
     picker.add(new Option(country, index));
@@ -126,18 +78,19 @@ function setupPlot(plot) {
   const min = observations[0].income;
   const span = observations.at(-1).income - min;
   slider.max = observations.length - 1;
-  for (const { income, growth } of observations) {
+  const landmarks = ["Equatorial Guinea", "Liberia", "Kuwait"];
+  for (const { country, income, growth } of observations) {
     const dot = document.createElement("span");
     dot.style.left = (income - min) / span * 100 + "%";
     dot.style.top = (8 - growth) / 14 * 100 + "%";
-    dot.classList.toggle("loss", growth < 0);
+    if (landmarks.includes(country)) dot.dataset.name = country;
     points.append(dot);
   }
   function selectCountry(index) {
     if (points.children[index].classList.contains("selected")) return;
     const { country, growth, start, end, series } = observations[index];
     const dot = points.children[index];
-    const label = country + "  " + (growth > 0 ? "+" : "") + growth.toFixed(2) + "%";
+    const label = country + " " + percent(growth);
     slider.value = index;
     slider.setAttribute("aria-valuetext", label);
     readout.textContent = label;
@@ -146,8 +99,7 @@ function setupPlot(plot) {
     picker.value = index;
     first.textContent = formatIncome.format(start);
     last.textContent = formatIncome.format(end);
-    rate.textContent = (growth > 0 ? "+" : "") + growth.toFixed(2) + "%";
-    plot.classList.toggle("decline", growth < 0);
+    rate.textContent = percent(growth);
     const low = Math.min(...series), range = Math.max(...series) - low || 1;
     const line = series.map((value, i) =>
       (i * 300 / (series.length - 1)).toFixed(2) + " " + (86 - (value - low) * 80 / range).toFixed(2)
@@ -157,7 +109,6 @@ function setupPlot(plot) {
     trend.parentElement.setAttribute("aria-label", country + ", GDP per person from " +
       first.textContent + " in 1970 to " + last.textContent + " in 2003");
     positionLabel();
-    field.style.setProperty("--x", dot.style.left);
     field.style.setProperty("--y", dot.style.top);
     readout.classList.toggle("below", parseFloat(dot.style.top) < 24);
   }
@@ -205,60 +156,22 @@ function setupPlot(plot) {
 }
 setupPlot(document.querySelector(".plot"));
 
-// Keep the current chapter visible in the sticky navigation.
-const chapters = Array.from(document.querySelectorAll("nav a"), link => ({
-  link, section: document.querySelector(link.hash)
-}));
-let currentChapter;
-function trackChapter() {
-  const atBottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
-  const active = atBottom ? chapters.at(-1) :
-    chapters.findLast(({ section }) => section.getBoundingClientRect().top <= 110);
-  if (active === currentChapter) return;
-  currentChapter?.link.removeAttribute("aria-current");
-  active?.link.setAttribute("aria-current", "location");
-  currentChapter = active;
-}
-window.addEventListener("scroll", trackChapter, { passive: true });
-window.addEventListener("resize", trackChapter);
-trackChapter();
-
-const appearance = document.querySelector(".appearance");
-const root = document.documentElement;
+// The pictures of the app follow the page, whether your system or the button chose its theme.
+const appearance = document.querySelector(".appearance"), root = document.documentElement;
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
-function currentTheme() {
-  return root.style.colorScheme || (systemDark.matches ? "dark" : "light");
-}
+const isDark = () => (root.style.colorScheme || (systemDark.matches ? "dark" : "light")) === "dark";
 function applyTheme() {
-  const dark = currentTheme() === "dark";
-  for (const shot of shots) {
-    const link = shot.querySelector("a");
-    const name = link.dataset.view + (dark ? "-dark" : "");
-    shot.querySelector("source").srcset = name + "-small.webp";
-    link.href = shot.querySelector("img").src = name + ".webp";
-  }
-  appearance.title = dark ? "Switch to Paper" : "Switch to Graphite";
+  const dark = isDark();
+  for (const source of document.querySelectorAll("source[data-dark]")) source.media = !dark ? "not all" : source.dataset.dark || "all";
+  for (const link of document.querySelectorAll("a.window")) link.href = link.href.replace(/(-dark)?\.webp$/, dark ? "-dark.webp" : ".webp");
+  appearance.title = dark ? "Use the light theme" : "Use the dark theme";
   appearance.setAttribute("aria-label", appearance.title);
 }
 appearance.onclick = () => {
-  root.style.colorScheme = currentTheme() === "light" ? "dark" : "light";
+  root.style.colorScheme = isDark() ? "light" : "dark";
   try { localStorage.setItem("lathe-theme", root.style.colorScheme); } catch {}
   applyTheme();
 };
 systemDark.addEventListener("change", applyTheme);
 applyTheme();
 appearance.hidden = false;
-
-// Repeated elliptical cuts form a lathe engraving.
-const engraving = document.querySelector(".engraving");
-const turns = engraving.querySelector("g");
-for (let angle = 0; angle < 180; angle += 5) {
-  const cut = document.createElementNS(engraving.namespaceURI, "use");
-  cut.setAttribute("href", "#cut");
-  cut.setAttribute("transform", "rotate(" + angle + " 210 210)");
-  turns.append(cut);
-}
-const opposite = engraving.cloneNode(true);
-opposite.querySelector("defs").remove();
-opposite.querySelector("g").removeAttribute("id");
-engraving.after(opposite);
