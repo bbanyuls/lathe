@@ -397,7 +397,7 @@ footer{margin-top:var(--gap);padding-block:26px 44px;display:flex;flex-wrap:wrap
   .by button{padding-inline:10px}
 }
 @media(max-width:640px){
-  .request{min-height:508px}
+  .request{min-height:530px}
   :root{--gap:76px;--big:20px}
   body{font-size:16px}
   .wrap,header .wrap{width:calc(100% - 40px)}
