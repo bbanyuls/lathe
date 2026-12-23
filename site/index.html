@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
+<link rel="canonical" href="https://lathe.bernardbanyuls.workers.dev/">
 <title>Lathe: ask your data a question and check the answer</title>
 <meta name="description" content="A desktop app for data analysis. Ask in plain words. Lathe runs SQL, R and Python on your computer and links the numbers in its answer to the step that produced them.">
 <meta property="og:title" content="Lathe">
@@ -29,7 +29,7 @@ try {
 <header>
   <div class="wrap">
     <a class="brand" href="#main"><img src="lathe.png" alt="" width="28" height="28">Lathe</a>
-    <nav id="nav" aria-label="Main"><a href="#kinds">Examples</a><a href="#graphs">Graphs</a><a href="#dashboard">Dashboards</a><a href="#write">Papers</a><a href="#privacy">Privacy</a></nav>
+    <nav id="nav" aria-label="Main"><a href="#kinds">Examples</a><a href="#graphs">Graphs</a><a href="#dashboard">Dashboards</a><a href="#write">Papers</a><a href="#privacy">Privacy</a><a href="https://github.com/bbanyuls/lathe">GitHub</a></nav>
     <div class="actions">
       <a href="#examples"><span>Try a demo</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></a>
       <button class="appearance" hidden>
@@ -72,7 +72,7 @@ try {
           <picture>
             <source media="(max-width: 640px)" srcset="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='1'%20height='1'/%3E">
             <source data-dark media="(prefers-color-scheme: dark)" srcset="answer-dark.webp">
-            <img src="answer.webp" width="2200" height="1840" fetchpriority="high" alt="Lathe ranks ten countries by growth in GDP per person. China leads at 7.2% a year.">
+            <img src="answer.webp" width="2200" height="1900" fetchpriority="high" alt="Lathe ranks ten countries by growth in GDP per person. China leads at 7.2% a year.">
           </picture>
         </a>
         <figcaption><a href="#examples">Explore the top ten <span aria-hidden="true">↓</span></a></figcaption>
@@ -96,7 +96,7 @@ try {
           <picture>
             <source media="(max-width: 640px)" srcset="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='1'%20height='1'/%3E">
             <source data-dark media="(prefers-color-scheme: dark)" srcset="trace-dark.webp">
-            <img src="trace.webp" width="2200" height="1840" fetchpriority="low" alt="Lathe highlights 7.21 in the Python output that supports 7.2% in the answer.">
+            <img src="trace.webp" width="2200" height="1900" fetchpriority="low" alt="Lathe highlights 7.21 in the Python output that supports 7.2% in the answer.">
           </picture>
         </a>
         <figcaption><a href="#examples">Check the 7.2% figure <span aria-hidden="true">↓</span></a></figcaption>
@@ -118,7 +118,7 @@ try {
           <picture>
             <source media="(max-width: 640px)" srcset="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='1'%20height='1'/%3E">
             <source data-dark media="(prefers-color-scheme: dark)" srcset="article-dark.webp">
-            <img src="article.webp" width="2200" height="1840" fetchpriority="low" alt="The article editor with the GDP chart inserted below the first paragraph.">
+            <img src="article.webp" width="2200" height="1900" fetchpriority="low" alt="The article editor with the GDP chart inserted below the first paragraph.">
           </picture>
         </a>
         <figcaption><a href="lathe-example.pdf">Read the sample report <span aria-hidden="true">↗</span></a></figcaption>
@@ -400,16 +400,17 @@ t.test(income ~ region,
 <section class="wrap faq" id="questions">
   <h2>Questions</h2>
   <div>
-  <details><summary>When can I try it?</summary><p>There’s no download yet. When the macOS and Windows builds are ready, you’ll find them here.</p></details>
-  <details><summary>Which AI does it use?</summary><p>Claude, through the Claude Code already on your computer. You sign in with your own account. Lathe sells no tokens and adds no charge.</p></details>
+  <details><summary>When can I try it?</summary><p>Now, if you’re happy to run it from source on macOS or Windows. The <a href="https://github.com/bbanyuls/lathe#run-it">steps are on GitHub</a>. There’s no installer yet.</p></details>
+  <details><summary>Which AI does it use?</summary><p>Claude, through the Claude Code on your computer, with your own API key. Lathe sells no tokens and adds no charge.</p></details>
+  <details><summary>Is it open source?</summary><p>Yes, under the MIT licence, so you can read it, change it and share your version. The toolkit it uses to talk to Claude belongs to Anthropic and has its own terms.</p></details>
   <details><summary>Can I write the code myself?</summary><p>Yes. Write a step in SQL, R or Python from the + menu, or change one the AI wrote.</p></details>
   <details><summary>What happens when the AI’s code fails?</summary><p>It corrects the step in place and you see the version that works. The failed attempts stay in the step’s details.</p></details>
   <details><summary>Where does the example data come from?</summary><p>Penn World Table 6.2, with 152 countries from 1970 to 2003. Growth is the constant yearly rate that takes a country from its first value to its last. The household survey is made up.</p><p>The airline passengers, the CO₂ record from Mauna Loa and the Palmer penguins come with R. The shop is made up.</p></details>
   </div>
 </section>
-<section class="tone night soon"><canvas class="ridges" aria-hidden="true"></canvas><div class="wrap"><img src="lathe.png" alt="" width="72" height="72"><h2>Coming to macOS and Windows</h2><p>Works with your own Claude plan. <a href="#examples">Explore the examples again</a></p></div></section>
+<section class="tone night soon"><canvas class="ridges" aria-hidden="true"></canvas><div class="wrap"><img src="lathe.png" alt="" width="72" height="72"><h2>Open source, on your computer</h2><p>Run it from source on macOS or Windows.</p><div class="downloads"><a href="https://github.com/bbanyuls/lathe">See the code on GitHub <span aria-hidden="true">↗</span></a><a href="https://github.com/bbanyuls/lathe/blob/main/docs/guide.md">Read the guide <span aria-hidden="true">↗</span></a></div></div></section>
 </main>
-<footer class="wrap"><p>Lathe is made by Bernard Banyuls.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006. Penguins: Gorman, Williams and Fraser, 2014. CO₂: Keeling and Whorf, Scripps.</p></footer>
+<footer class="wrap"><p>Lathe is made by Bernard Banyuls. It isn’t made or endorsed by Anthropic.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006. Penguins: Gorman, Williams and Fraser, 2014. CO₂: Keeling and Whorf, Scripps.</p></footer>
 <dialog class="viewer" aria-labelledby="picture-title">
   <div class="tools">
     <b id="picture-title"></b>

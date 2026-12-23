@@ -425,6 +425,8 @@ dt{font-weight:500}
 .soon .ridges{inset:auto 0 0;height:78%;color:#a9a0f2;mask-image:linear-gradient(transparent 12%,black 70%)}
 .soon img{margin:0 auto 24px}
 .soon p{margin-top:16px;font-size:19px}
+.soon .downloads span{color:#a9a0f2}
+@media(min-width:641px){.soon .downloads{justify-content:center}}
 footer{margin-top:12px;padding-block:26px 44px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 32px;font-size:15px;color:var(--soft)}
 
 /* The scatter plot of the second answer */
