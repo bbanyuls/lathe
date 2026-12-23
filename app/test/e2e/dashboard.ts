@@ -29,6 +29,10 @@ const told = () => app.evaluate(() => (globalThis as any).told);
 const inFront = (yes: boolean) => app.evaluate(({ BrowserWindow }, yes) => { BrowserWindow.getAllWindows()[0].isFocused = () => yes; }, yes);
 await inFront(false);
 try {
+  await w.click('[aria-label="Search or run a command"]'); await w.fill(".palette input", "dashboard"); await w.keyboard.press("Enter"); await w.waitForSelector(".whole .board"); await shot("0-empty");
+  await w.click('text="Ask for a dashboard"'); await w.waitForSelector(".results .board"); await w.waitForTimeout(100);
+  ok("asking from the page goes to the thread, the page beside it, ready to send", await w.locator(".composer textarea").evaluate((e: HTMLTextAreaElement) => document.activeElement === e && e.value.startsWith("Make a dashboard")));
+  await w.click(".tab-x"); await w.fill(".composer textarea", "");
   await ask(MAKE); await w.locator(".thread", { hasText: "Your dashboard is ready" }).waitFor(); await idle();
   const replies = readFileSync(LOG, "utf8").trim().split("\n");
   ok("the AI is told what a missing column, a missing file and a repeat are", /No column town/.test(replies[5]) && /Nothing called gone\.csv/.test(replies[6]) && /^.*Added/.test(replies[7]) && /there already/.test(replies[8]));
@@ -43,6 +47,9 @@ try {
   await w.selectOption('.board-by select[aria-label="region"]', "Galicia"); await w.locator(".board-grid .chart-foot", { hasText: /(9|1,0)\d\d rows/ }).nth(3).waitFor();
   ok("a chart without that column says it isn't filtered", (await cards.nth(4).innerText()).includes("Not filtered by region")); await w.waitForTimeout(300); await shot("4-filtered");
   await w.click('[title="Back beside the thread"]'); ok("and back", await w.locator("main.thread").isVisible());
+  await w.locator(".page-i", { hasText: "Dashboard" }).click(); await w.locator(".whole .board-grid .chart-preview svg").nth(4).waitFor(); await w.waitForTimeout(400); await shot("4-page");
+  ok("the sidebar opens it as a page of its own, with one chart across when they are odd", await w.locator(".results").count() === 0 && await w.locator(".crumb-now").innerText() === "Dashboard" && await w.locator(".board-grid > .wide").count() === 1);
+  await w.locator(".thread-i").first().click(); ok("a thread is one click back, with the dashboard still beside it", await w.locator(".composer").isVisible() && await w.locator(".results .board").count() === 1);
 
   const png = await w.evaluate(() => { const c = document.createElement("canvas"); c.width = 2800; c.height = 1800; const g = c.getContext("2d")!; g.fillStyle = "#fff"; g.fillRect(0, 0, 2800, 1800); g.fillStyle = "#2c6e5a"; [600, 1000, 1400].forEach((h, i) => g.fillRect(400 + i * 700, 1650 - h, 480, h)); return c.toDataURL("image/png").split(",")[1]; });
   const paste = () => w.locator(".composer textarea").evaluate((t: HTMLElement, b: string) => { const d = new DataTransfer(); d.items.add(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "chart.png", { type: "image/png" })); t.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }, png);

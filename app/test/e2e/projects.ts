@@ -37,7 +37,7 @@ try {
   ok("A's threads listed without opening it: " + other.length, other.length >= 2);
   await shot(w, "0-tree");
   const target = other[1].split("\n")[0].trim();
-  ok("each project shows its own data: " + (await w.locator(".proj:not(.here) .part ~ .thread-o").allInnerTexts()).join(", ").replace(/\n/g, " "), (await w.locator(".proj:not(.here) .part ~ .thread-o").count()) > 0 && await w.locator(".proj.here .part").count() === 1);
+  ok("each project shows its own data: " + (await w.locator(".proj:not(.here) .part ~ .thread-o").allInnerTexts()).join(", ").replace(/\n/g, " "), (await w.locator(".proj:not(.here) .part ~ .thread-o").count()) > 0 && (await w.locator(".proj.here .part").allInnerTexts()).join() === "Threads,Data");
   await w.screenshot({ path: SHOTS + "/projects-data.png" });
   await w.locator(".proj:not(.here) .thread-o").nth(1).click();
   await w.waitForFunction(() => document.querySelector(".proj.here .proj-i")?.textContent?.includes("growth"), null, { timeout: 60000 });

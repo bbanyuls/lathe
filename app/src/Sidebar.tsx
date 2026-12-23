@@ -5,17 +5,19 @@ import { Icon } from "./icons";
 import { UpdateRow } from "./Updates";
 import { Dot, Kbd, Menu, ago, bytes, fileUrl, home, keys, lathe, num, toast, useLocal } from "./ui";
 
+/** What a project has besides its threads, each a page of its own. */
+export type Page = "home" | "dashboard" | "article";
+
 export type SideActions = {
   openTable: (name: string) => void; openFile: (name: string) => void;
   projectNotes: () => void;
-  article: () => void;
   openFigure: (f: Figure) => void; figure?: string; // the step open on the right
   openDb: (conn: string, schema: string, table: string) => void;
   addDb: () => void;
   newProject: () => void;
   env: (lang: "r" | "python") => void;
   settings: (section?: string) => void;
-  home: boolean; showHome: (on: boolean) => void;
+  page: Page | null; show: (p: Page | null) => void; // null: the open thread
   search: () => void; hide: () => void; flipMode: () => void;
 };
 
@@ -36,14 +38,14 @@ export function Sidebar({ s, a }: { s: State; a: SideActions }) {
   return (
     <aside className="side">
       <div className="side-top">
-        <button className="lathe-brand" title={keys(a.home ? "Back to thread  ⌘⇧H" : "Project overview  ⌘⇧H")} aria-label={a.home ? "Lathe — back to thread" : "Lathe — project overview"} onClick={() => a.showHome(!a.home)}>
+        <button className="lathe-brand" title={keys(a.page === "home" ? "Back to thread  ⌘⇧H" : "Project overview  ⌘⇧H")} aria-label={a.page === "home" ? "Lathe — back to thread" : "Lathe — project overview"} onClick={() => a.show(a.page === "home" ? null : "home")}>
           <img alt="" src={new URL("./lathe.png", import.meta.url).href} />Lathe
         </button>
         <span className="grow" />
         <button className="icon-b" title={keys("Sidebar  ⌘B")} onClick={a.hide}><Icon.sidebar /></button>
       </div>
       <div className="side-do">
-        <button className={`item ${blank && !a.home ? "on" : ""}`} onClick={() => { a.showHome(false); if (!blank) void lathe.newThread(); }}><Icon.compose />New thread<Kbd k="⌘ N" /></button>
+        <button className={`item ${blank && !a.page ? "on" : ""}`} onClick={() => { a.show(null); if (!blank) void lathe.newThread(); }}><Icon.compose />New thread<Kbd k="⌘ N" /></button>
         <button className="item" title="Search or run a command" aria-label="Search or run a command" onClick={a.search}><Icon.search />Search<Kbd k="⌘ K" /></button>
       </div>
       <div className="side-scroll">
@@ -93,7 +95,7 @@ function Data({ s, a }: { s: State; a: SideActions }) {
       <button className="item t-sub" key={f.name} title={`Look at ${f.name}`} onClick={() => a.openFile(f.name)}><Icon.file /><span className="ell">{f.name.replace(/^data\//, "")}</span><span className="meta">{bytes(f.size)}</span></button>
     ))}
     <Saved s={s} />
-    {ws.facts.length > 0 && <button className="item notes-i" onClick={a.projectNotes}><Icon.doc />Project notes<span className="meta">{ws.facts.length}</span></button>}
+    {ws.facts.length > 0 && <button className="item t-sub notes-i" onClick={a.projectNotes}><Icon.doc />Project notes<span className="meta">{ws.facts.length}</span></button>}
     {ws.connections.map((c) => <Database key={c.id} c={c} a={a} />)}
     <button className="item t-sub add" onClick={a.addDb}><Icon.plus /><span className="ell">Connect a database</span></button>
   </Part>;
@@ -235,14 +237,14 @@ function Projects({ s, a, shows }: { s: State; a: SideActions; shows: (p: PartNa
               <button className="proj-fold" aria-expanded={isOpen(p.dir)} title={`${isOpen(p.dir) ? "Hide" : "Show"} what is in ${p.name}`} onClick={() => toggle(p.dir)}>
                 <Icon.chev className={`fold ${isOpen(p.dir) ? "open" : ""}`} />
               </button>
-              <button className="proj-open" aria-current={here ? "true" : undefined} onClick={() => here ? a.showHome(true) : lathe.openProject(p.dir)}>
+              <button className="proj-open" aria-current={here ? "true" : undefined} onClick={() => here ? a.show("home") : lathe.openProject(p.dir)}>
                 {here ? <Icon.folderOpen /> : <Icon.folder />}<span className="ell">{p.name}</span>
               </button>
               <span className="meta">{count > 0 ? count : ""}</span>
               <button className="row-x" title={`New thread in ${p.name}`} onClick={(e) => { e.stopPropagation(); setOpen({ ...open, [p.dir]: true }); void (here ? lathe.newThread() : lathe.openProject(p.dir, "new")); }}><Icon.plus /></button>
               {!here && <button className="row-x" title="Remove from this list (the folder stays)" onClick={(e) => { e.stopPropagation(); void lathe.forgetProject(p.dir); }}><Icon.x /></button>}
             </div>
-            {isOpen(p.dir) && (here ? <><Threads s={s} a={a} tables={shows("Tables")} />{s.workspace.article && <button className="item t-sub art-side" onClick={a.article}><Icon.pencil /><span className="ell">Article</span></button>}{shows("Plots") && <Plots s={s} a={a} />}{shows("Data") && <Data s={s} a={a} />}</> : <OtherProject dir={p.dir} has={outlines[p.dir]} />)}
+            {isOpen(p.dir) && (here ? <><Pages s={s} a={a} /><Threads s={s} a={a} tables={shows("Tables")} />{shows("Plots") && <Plots s={s} a={a} />}{shows("Data") && <Data s={s} a={a} />}</> : <OtherProject dir={p.dir} has={outlines[p.dir]} />)}
           </div>
         );
       })}
@@ -275,17 +277,25 @@ function OtherProject({ dir, has }: { dir: string; has?: Outline }) {
 /** Open, but nothing in it yet. The sidebar marks "New thread" instead of listing it. */
 const isBlank = (s: State) => !s.items.length && !s.workspace.threads.find((t) => t.id === s.workspace.active)?.titleSet;
 
+/** The project's own pages, before its threads. A project with nothing in it yet has none to show. */
+function Pages({ s, a }: { s: State; a: SideActions }) {
+  const ws = s.workspace, row = (p: Page, icon: React.ReactNode, name: string, more?: number) =>
+    <button className={`item t-sub page-i ${a.page === p ? "on" : ""}`} aria-current={a.page === p ? "page" : undefined} onClick={() => a.show(p)}>{icon}<span className="ell">{name}</span>{!!more && <span className="meta" title={`${more} ${more === 1 ? "chart" : "charts"}`}>{more}</span>}</button>;
+  if (!a.page && isBlank(s) && !ws.board.length && !ws.article && !ws.threads.some((t) => t.steps > 0 || t.titleSet)) return null;
+  return <>{row("home", <Icon.grid />, "Overview")}{row("dashboard", <Icon.board />, "Dashboard", ws.board.length)}{row("article", <Icon.pencil />, "Article")}</>;
+}
+
 function Threads({ s, a, tables }: { s: State; a: SideActions; tables: boolean }) {
   const ws = s.workspace;
   const [editing, setEditing] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const shown = ws.threads.filter((t) => t.steps > 0 || t.titleSet || (t.id === ws.active && !isBlank(s)));
   const list = showAll ? shown : shown.slice(0, 8);
+  if (!shown.length) return null;
   return (
-    <>
-      {shown.length > 0 && <button className={`item t-sub overview-i ${a.home ? "on" : ""}`} onClick={() => a.showHome(true)}><Icon.grid />Overview</button>}
+    <Part id={`threads.${s.project.dir}`} name="Threads">
       {list.map((t) => <Fragment key={t.id}>
-        <div className={`item t-sub thread-i ${t.id === ws.active && !a.home ? "on" : ""}`} onClick={() => { a.showHome(false); if (t.id !== ws.active) void lathe.openThread(t.id); }} onDoubleClick={() => setEditing(t.id)} title={t.title}>
+        <div className={`item t-sub thread-i ${t.id === ws.active && !a.page ? "on" : ""}`} onClick={() => { a.show(null); if (t.id !== ws.active) void lathe.openThread(t.id); }} onDoubleClick={() => setEditing(t.id)} title={t.title}>
           {t.status === "working" || t.status === "waiting" ? <Dot status={t.status} /> : <span className={`tdot ${t.live ? "live" : ""}`} />}
           {editing === t.id
             ? <input className="rename" autoFocus defaultValue={t.title} onClick={(e) => e.stopPropagation()}
@@ -298,7 +308,7 @@ function Threads({ s, a, tables }: { s: State; a: SideActions; tables: boolean }
         {tables && t.id === ws.active && <Tables s={s} a={a} />}
       </Fragment>)}
       {shown.length > 8 && <button className="item t-sub more" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `${shown.length - 8} more`}</button>}
-    </>
+    </Part>
   );
 }
 

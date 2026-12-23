@@ -8,8 +8,14 @@ import { pathToFileURL } from "node:url";
 let bad = 0; const ok = (n: string, v: unknown) => { if (!v) bad++; console.log(v ? "ok  " : "FAIL", n); };
 
 const js = path.join(S, "notebook.mjs");
-await build({ stdin: { contents: `export * from "./src/notebook.ts"; export { prose } from "./src/paint.ts"; export { relink } from "./src/links.ts";`, resolveDir: APP }, outfile: js, bundle: true, format: "esm" });
-const { readNotebook, prose, relink } = await import(pathToFileURL(js).href);
+await build({ stdin: { contents: `export * from "./src/notebook.ts"; export { prose } from "./src/paint.ts"; export { relink } from "./src/links.ts"; export { written } from "./src/article.ts";`, resolveDir: APP }, outfile: js, bundle: true, format: "esm" });
+const { readNotebook, prose, relink, written } = await import(pathToFileURL(js).href);
+// The order a report and an article's first draft are read in. A step is written as its id: "a1" ran by the AI, "u1" by you.
+const order = (...list: string[]) => written(list.map((x) => (/^[au]\d$/.test(x) ? { kind: "step", id: x } : { kind: x.split(":")[0], text: x })), Object.fromEntries(list.map((x) => [x, { by: x[0] === "a" ? "ai" : "you" }]))).map((i: any) => i.id ?? i.text).join(" ");
+ok("the answer comes before what it rests on, the plan is left out", order("you:q", "say:plan", "a1", "say:found", "a2", "say:answer", "note:n") === "you:q say:answer a1 say:found a2 note:n");
+ok("each question keeps its own answer", order("you:q", "a1", "say:one", "you:r", "a2", "say:two") === "you:q say:one a1 you:r say:two a2");
+ok("an answer that needed no step is kept, also before your own step", order("you:q", "say:answer", "u1") === "you:q say:answer u1");
+ok("so is work without a question, and one cut short", order("note:n", "u1", "u2") === "note:n u1 u2" && order("you:q", "say:plan", "a1") === "you:q a1");
 const read = (text: string, name = "a.Rmd") => readNotebook(name, text);
 const rmd = read(readFileSync(FIX + "/catch-up.Rmd", "utf8"), "catch-up.Rmd");
 ok("title from the front matter", rmd.title === "Do poorer countries catch up?");
