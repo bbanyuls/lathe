@@ -1,15 +1,14 @@
-// What two steps of the thread in the first picture printed. `years`: the columns that leave on a phone, where the
-// table would be cut in the middle of a number.
+// What the steps behind the three answers printed, cut to the lines the numbers come from.
 const steps = {
-  3: { title: "Growth 1970 to 2003 by country", years: [23, 48], text: `                country           g0           g1     ratio  cagr_pct
+  a3: ["Growth 1970 to 2003 by country", "Step 3, SQL output", `                country           g0           g1     ratio  cagr_pct
 0                 China    500.02714   4970.45200  9.940364  7.207289
 1     Equatorial Guinea   1212.51400  11600.34600  9.567185  7.083050
 2              Maldives    626.64875   5153.89850  8.224541  6.593484
 3                Taiwan   2872.18870  19885.64700  6.923517  6.038713
 4              Botswana   1184.10900   8053.53840  6.801349  5.981522
 5    Korea, Republic of   2621.30980  17595.13700  6.712345  5.939226
-..                  ...          ...          ...       ...       ...` },
-  4: { title: "Top ten growers, 1970 to 2003", years: [18, 35], text: `           country      g0       g1  cagr_pct
+..                  ...          ...          ...       ...       ...`],
+  a4: ["Top ten growers, 1970 to 2003", "Step 4, Python output", `           country      g0       g1  cagr_pct
           Thailand 1748.07  7275.02      4.42
              Macao 7004.75 30419.53      4.55
           Malaysia 2571.76 12130.75      4.81
@@ -20,150 +19,223 @@ Korea, Republic of 2621.31 17595.14      5.94
           Maldives  626.65  5153.90      6.59
  Equatorial Guinea 1212.51 11600.35      7.08
              China  500.03  4970.45      7.21
-Correlation of log 1970 GDP with growth rate, all 152 countries: -0.02` },
+Correlation of log 1970 GDP with growth rate, all 152 countries: -0.02`],
+  b4: ["Check convergence by sub-period", "Step 4, R output", `       period   n    slope   ci_low ci_high
+l0  1970-1986 152 -0.00235 -0.00602 0.00132
+l01 1986-2003 152  0.00383  0.00036 0.00730
+l02 1970-2003 152 -0.00038 -0.00334 0.00258`],
+  b5: ["Test the later-period result for outliers", "Step 5, R output", `Spearman rho 1986-2003: 0.234
+Trimmed (5-95% growth) slope: 0.00257  CI: 0.00031 0.00483  n= 136
+                  grp    g
+1 Poorer half in 1986 0.80
+2 Richer half in 1986 1.74
+...`],
+  c2: ["Check duplicates and raw gap", "Step 2, R output", `...
+     region  income.n income.mean income.median income.sd
+1 Andalusia   979.000   20722.425     20831.000  4857.036
+2    Madrid   964.000   28094.878     27899.500  5082.436
+...`],
+  c3: ["Adjust gap for composition", "Step 3, R output", `...
+Madrid vs Andalusia: 7372 EUR, 95% CI [6930, 7815]
+Madrid vs Andalusia: 7514 EUR, 95% CI [7153, 7876]
+...`],
+  c4: ["Gap by year", "Step 4, R output", `     year n_and n_mad  gap   lo   hi
+2015 2015   100    94 6944 5568 8319
+2016 2016   101    88 6555 5170 7940
+2017 2017    98    86 7344 5870 8818
+2018 2018   101    96 6737 5316 8157
+2019 2019    96    98 7616 6291 8941
+2020 2020    99   108 7354 6059 8650
+2021 2021   105    92 6798 5489 8107
+2022 2022   101    81 7724 6296 9151
+2023 2023    82   106 7201 5792 8610
+2024 2024    96   115 8681 7415 9947
+Years where Madrid > Andalusia: 10 of 10`],
 };
-const numbers = document.querySelectorAll(".demo button");
-const where = document.getElementById("where"), printed = document.getElementById("printed");
-let pinned;
-function show(button) {
-  const { find, step = 4 } = button.dataset, { title, years, text } = steps[step];
-  for (const b of numbers) b.classList.toggle("current", b === button);
-  const name = document.createElement("b"), mark = document.createElement("mark");
-  name.textContent = title; mark.textContent = find;
-  where.replaceChildren(name, `Step ${step}, what the Python printed`);
-  const marked = (part) => { const hit = part.indexOf(find); return hit < 0 ? [part] : [part.slice(0, hit), mark, part.slice(hit + find.length)]; };
-  printed.replaceChildren(...text.split("\n").map((line) => {
-    const row = document.createElement("span"), aside = document.createElement("span");
-    if (/^Corr/.test(line)) { row.className = "sentence"; row.append(...marked(line)); return row; }
-    aside.textContent = line.slice(...years);
-    row.append(line.slice(0, years[0]), aside, ...marked(line.slice(years[1])));
-    return row;
-  }));
-}
-function pin(button) {
-  pinned = button;
-  for (const b of numbers) b.setAttribute("aria-pressed", String(b === button));
-  show(button);
-}
-for (const b of numbers) {
-  b.onpointerenter = (e) => { if (e.pointerType === "mouse") show(b); };
-  b.onpointerleave = () => show(pinned);
-  b.onfocus = () => show(b);
-  b.onblur = () => show(pinned);
-  b.onclick = () => pin(b);
-}
-pin(numbers[0]);
+const $ = (selector, within = document) => within.querySelector(selector), $$ = (selector, within = document) => [...within.querySelectorAll(selector)];
+const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
+const press = (buttons, on) => buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === on)));
+const comma = (value) => Math.round(value).toLocaleString("en-US");
+const percent = (value) => value.toFixed(1).replace("-", "−") + "%";
+const still = matchMedia("(prefers-reduced-motion: reduce)");
 
-// Growth is the constant yearly rate from the first value to the last, as in the thread at the top.
-function setupPlot(plot) {
-  const field = plot.querySelector(".field");
-  const slider = plot.querySelector("input");
-  const readout = plot.querySelector("output");
-  const points = plot.querySelector(".points");
-  const picker = plot.querySelector("select");
-  const rate = plot.querySelector(".rate strong");
-  const [first, last] = plot.querySelectorAll("dd");
-  const trend = plot.querySelector(".trend");
-  const area = plot.querySelector(".area");
-  const formatIncome = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-  const percent = (value) => value.toFixed(1).replace("-", "−") + "%";
-  const observations = incomes.map(([country, series], index) => {
-    const start = series[0], end = series.at(-1);
-    return { country, index, series, start, end, income: Math.log(start),
-      growth: 100 * ((end / start) ** (1 / (series.length - 1)) - 1) };
-  });
-  for (const { country, index } of [...observations].sort((a,b) => a.country.localeCompare(b.country, "en"))) {
-    picker.add(new Option(country, index));
+// A number in an answer opens what its step printed.
+const where = $("#where"), printed = $("#printed");
+let pinned;
+function show(number) {
+  const { find, step } = number.dataset, [title, by, text] = steps[step], hit = text.search(new RegExp("(?<![\\d.])" + find.replace(".", "\\.") + "(?!\\d)"));
+  $$(".answer button").forEach((b) => b.classList.toggle("current", b === number));
+  where.replaceChildren(make("b", { textContent: title }), by);
+  const mark = make("mark", { textContent: find }), sentence = text.lastIndexOf("\nCorr");
+  printed.replaceChildren(text.slice(0, hit), mark, text.slice(hit + find.length));
+  if (sentence > 0) { // a long last line wraps, so nothing hides at its end
+    const line = make("span", { className: "sentence" });
+    if (hit > sentence) line.append(text.slice(sentence + 1, hit), mark, text.slice(hit + find.length)); else line.append(text.slice(sentence + 1));
+    printed.replaceChildren(...(hit > sentence ? [text.slice(0, sentence + 1)] : [text.slice(0, hit), mark, text.slice(hit + find.length, sentence + 1)]), line);
   }
-  const min = observations[0].income;
-  const span = observations.at(-1).income - min;
-  slider.max = observations.length - 1;
-  const landmarks = ["Equatorial Guinea", "Liberia", "Kuwait"];
-  for (const { country, income, growth } of observations) {
-    const dot = document.createElement("span");
-    dot.style.left = (income - min) / span * 100 + "%";
-    dot.style.top = (8 - growth) / 14 * 100 + "%";
-    if (landmarks.includes(country)) dot.dataset.name = country;
-    points.append(dot);
-  }
-  function selectCountry(index) {
-    if (points.children[index].classList.contains("selected")) return;
-    const { country, growth, start, end, series } = observations[index];
-    const dot = points.children[index];
-    const label = country + " " + percent(growth);
-    slider.value = index;
-    slider.setAttribute("aria-valuetext", label);
-    readout.textContent = label;
-    points.querySelector(".selected")?.classList.remove("selected");
-    dot.classList.add("selected");
-    picker.value = index;
-    first.textContent = formatIncome.format(start);
-    last.textContent = formatIncome.format(end);
-    rate.textContent = percent(growth);
-    const low = Math.min(...series), range = Math.max(...series) - low || 1;
-    const line = series.map((value, i) =>
-      (i * 300 / (series.length - 1)).toFixed(2) + " " + (86 - (value - low) * 80 / range).toFixed(2)
-    ).join(" L");
-    trend.setAttribute("d", "M" + line);
-    area.setAttribute("d", "M" + line + " V92 H0 Z");
-    trend.parentElement.setAttribute("aria-label", country + ", GDP per person from " +
-      first.textContent + " in 1970 to " + last.textContent + " in 2003");
-    positionLabel();
-    field.style.setProperty("--y", dot.style.top);
-    readout.classList.toggle("below", parseFloat(dot.style.top) < 24);
-  }
-  let chosen;
-  function choose(index) {
-    points.children[chosen]?.classList.remove("chosen");
-    chosen = index;
-    points.children[index].classList.add("chosen");
-    selectCountry(index);
-  }
-  picker.onchange = () => choose(Number(picker.value));
-  slider.oninput = () => choose(slider.valueAsNumber);
-  function positionLabel() {
-    const x = points.querySelector(".selected").offsetLeft;
-    const half = readout.offsetWidth / 2;
-    field.style.setProperty("--tip", Math.max(half, Math.min(x, field.clientWidth - half)) + "px");
-  }
-  function inspectPoint(event) {
-    const box = points.getBoundingClientRect();
-    const x = (event.clientX - box.left) / box.width;
-    const y = (event.clientY - box.top) / box.height;
-    let nearest = 0, distance = Infinity;
-    observations.forEach(({ income, growth }, index) => {
-      const dx = (x - (income - min) / span) * box.width;
-      const dy = (y - (8 - growth) / 14) * box.height;
-      const d = dx * dx + dy * dy;
-      if (d < distance) {
-        nearest = index;
-        distance = d;
-      }
-    });
-    return nearest;
-  }
-  field.onpointermove = event => {
-    if (event.pointerType !== "touch") selectCountry(inspectPoint(event));
-  };
-  field.onpointerleave = () => selectCountry(chosen);
-  field.onclick = event => {
-    slider.focus({ preventScroll: true });
-    choose(inspectPoint(event));
-  };
-  plot.hidden = false;
-  choose(observations.findIndex(row => row.country === "China"));
-  new ResizeObserver(positionLabel).observe(field);
+  printed.scrollLeft = Math.max(0, mark.offsetLeft + mark.offsetWidth + 3 - printed.clientWidth);
 }
-setupPlot(document.querySelector(".plot"));
+function pin(number) {
+  pinned = number;
+  press($$(".answer button"), number);
+  show(number);
+}
+for (const b of $$(".answer button")) {
+  b.onpointerenter = (e) => { if (e.pointerType === "mouse") show(b); };
+  b.onpointerleave = b.onblur = () => show(pinned);
+  b.onfocus = () => show(b);
+  b.onclick = () => {
+    pin(b);
+    // On a phone the source is under the answer, and may be off the screen.
+    if (matchMedia("(max-width: 960px)").matches) $(".source").scrollIntoView({ block: "nearest", behavior: still.matches ? "instant" : "smooth" });
+  };
+}
+
+// Behind the thread: every country's path from 1970, up when it grew. One is lit.
+const years = 33, paths = $(".paths"), low = -2.35, high = 2.4;
+const byName = new Map(incomes);
+const path = (series) => "M" + series.map((v, i) => `${i * 1000 / years} ${((high - Math.log(v / series[0])) / (high - low) * 1000).toFixed(1)}`).join(" L");
+paths.setAttribute("viewBox", "0 0 1000 1000");
+$(".every", paths).setAttribute("d", incomes.map(([, series]) => path(series)).join(""));
+let lit;
+function light(country) {
+  if (country === lit) return;
+  lit = country;
+  const one = $(".one", paths), again = one.cloneNode();
+  again.setAttribute("d", path(byName.get(country)));
+  one.replaceWith(again); // a new element draws itself from the start
+}
+for (const bar of $$(".bars li")) bar.onpointerenter = () => light(bar.dataset.country);
+
+// The scatter plot of the second answer, with the line and interval its figure drew.
+function setupScatter(field) {
+  const slider = $("input", field), readout = $("output", field), points = $(".points", field), from = 1986 - 1970;
+  const rows = incomes.map(([country, s]) => ({ country, x: Math.log(s[from]), y: 100 * Math.log(s.at(-1) / s[from]) / (years - from) })).sort((a, b) => a.x - b.x);
+  const min = rows[0].x, span = rows.at(-1).x - min, left = (x) => (x - min) / span * 100, top = (y) => 55 - y * 4.5;
+  for (const { x, y } of rows) { const dot = make("span"); dot.style.cssText = `left:${left(x)}%;top:${top(y)}%`; points.append(dot); }
+  const n = rows.length, mean = (f) => rows.reduce((t, r) => t + f(r), 0) / n, mx = mean((r) => r.x), my = mean((r) => r.y);
+  const sxx = rows.reduce((t, r) => t + (r.x - mx) ** 2, 0), slope = rows.reduce((t, r) => t + (r.x - mx) * (r.y - my), 0) / sxx, at = (x) => my + slope * (x - mx);
+  const se = Math.sqrt(rows.reduce((t, r) => t + (r.y - at(r.x)) ** 2, 0) / (n - 2)), half = (x) => 1.976 * se * Math.sqrt(1 / n + (x - mx) ** 2 / sxx);
+  const xs = Array.from({ length: 25 }, (_, i) => min + span * i / 24), line = (f, list = xs) => list.map((x) => `${left(x)} ${top(f(x))}`).join(" L");
+  $(".fit", field).setAttribute("d", "M" + line(at));
+  $(".band", field).setAttribute("d", `M${line((x) => at(x) + half(x))} L${line((x) => at(x) - half(x), [...xs].reverse())}Z`);
+  let chosen;
+  function select(index) {
+    const { country, x, y } = rows[index], dot = points.children[index];
+    $(".selected", points)?.classList.remove("selected"); dot.classList.add("selected");
+    slider.value = index; readout.textContent = `${country} ${percent(y)}`; slider.setAttribute("aria-valuetext", readout.textContent);
+    const width = field.clientWidth, side = readout.offsetWidth / 2;
+    readout.style.left = Math.max(side, Math.min(left(x) / 100 * width, width - side)) + "px"; readout.style.top = top(y) + "%";
+    readout.classList.toggle("below", top(y) < 14);
+    if (!$("#t2").inert) light(country);
+  }
+  const choose = (index) => select(chosen = index);
+  const nearest = (e) => {
+    const box = points.getBoundingClientRect(), px = e.clientX - box.left, py = e.clientY - box.top;
+    const far = ({ x, y }) => (left(x) / 100 * box.width - px) ** 2 + (top(y) / 100 * box.height - py) ** 2;
+    return rows.reduce((best, row, i) => (far(row) < far(rows[best]) ? i : best), 0);
+  };
+  field.onpointermove = (e) => { if (e.pointerType !== "touch") select(nearest(e)); };
+  field.onpointerleave = () => select(chosen);
+  field.onclick = (e) => { slider.focus({ preventScroll: true }); choose(nearest(e)); };
+  slider.oninput = () => choose(slider.valueAsNumber);
+  chosen = rows.findIndex((r) => r.country === "China");
+  new ResizeObserver(() => select(chosen)).observe(field);
+  return () => select(chosen);
+}
+const scatter = setupScatter($(".field"));
+
+const asks = $$(".asks button"), threads = $$(".threads article");
+function open(ask) {
+  press(asks, ask);
+  for (const t of threads) {
+    const on = t.id === ask.getAttribute("aria-controls");
+    t.classList.toggle("away", !on); t.inert = !on;
+    if (on) pin($(".answer button", t));
+  }
+  if (ask === asks[0]) light("China");
+  if (ask === asks[1]) scatter();
+}
+asks.forEach((b) => { b.onclick = () => open(b); });
+light("China");
+pin($(".answer button"));
+
+// The dashboard. Every number is worked out from the survey beforehand, one set for each pair of filters.
+const regions = ["Andalusia", "Catalonia", "Galicia", "Madrid"], kinds = ["Employed", "Self-employed", "Retired", "Student"];
+const picked = [undefined, undefined], [byYear, byRegion, bySize] = $$(".card svg"), svgNS = "http://www.w3.org/2000/svg";
+const flat = ([, , trend, region, size]) => [trend.flat(), region, size.flat()];
+const draw = (svg, parts) => svg.replaceChildren(...parts.map(([tag, props, text]) => { const e = document.createElementNS(svgNS, tag); for (const k in props) e.setAttribute(k, props[k]); if (text != null) e.textContent = text; return e; }));
+const cell = () => survey[`${picked[1] ?? "All"}|${picked[0] ?? "All"}`];
+let now = flat(cell()), frame;
+function trend(values) {
+  const W = byYear.clientWidth, H = byYear.clientHeight, L = 58, B = H - 28, x = (i) => L + 6 + i * (W - L - 66) / 9, y = (v) => 10 + (35000 - v) / 25000 * (B - 10);
+  const mid = values.filter((_, i) => i % 2 === 0), half = values.filter((_, i) => i % 2);
+  draw(byYear, [
+    ...[10, 15, 20, 25, 30, 35].flatMap((k) => [["line", { x1: L, x2: W, y1: y(k * 1000), y2: y(k * 1000), class: "grid" }], ["text", { x: L - 10, y: y(k * 1000) + 4, "text-anchor": "end" }, k + ",000"]]),
+    ["path", { class: "band", d: `M${mid.map((v, i) => `${x(i)} ${y(v + half[i])}`).join(" L")} L${mid.map((v, i) => `${x(i)} ${y(v - half[i])}`).reverse().join(" L")}Z` }],
+    ["path", { class: "line", d: "M" + mid.map((v, i) => `${x(i)} ${y(v)}`).join(" L") }],
+    ["text", { x: x(9) + 9, y: y(mid[9]) + 4, class: "value" }, comma(mid[9])],
+    ...mid.flatMap((_, i) => (i % (W < 480 ? 3 : 1) ? [] : [["text", { x: x(i), y: H - 6, "text-anchor": "middle" }, 2015 + i]])),
+  ]);
+}
+function dots(svg, names, values, halves) {
+  const W = svg.clientWidth, H = svg.clientHeight, L = names[0].length > 1 ? 82 : 28, B = H - 28, x = (v) => L + 8 + (v - 10000) / 25000 * (W - L - 24), y = (i) => (i + .5) * B / names.length;
+  draw(svg, [
+    ...[10, 20, 30].flatMap((k) => [["line", { x1: x(k * 1000), x2: x(k * 1000), y1: 0, y2: B, class: "grid" }], ["text", { x: x(k * 1000), y: H - 6, "text-anchor": "middle" }, k + ",000"]]),
+    ...names.flatMap((name, i) => (values[i] == null ? [["text", { x: 0, y: y(i) + 4, opacity: .5 }, name]] : [["text", { x: 0, y: y(i) + 4 }, name],
+      ...(halves ? [["line", { x1: x(values[i] - halves[i]), x2: x(values[i] + halves[i]), y1: y(i), y2: y(i), class: "line" }]] : []),
+      ["circle", { cx: x(values[i]), cy: y(i), r: 5 }], ["text", { x: x(values[i]), y: y(i) - 11, "text-anchor": "middle", class: "value" }, comma(values[i])]])),
+  ]);
+}
+function paint() {
+  trend(now[0]); dots(byRegion, regions, now[1]);
+  dots(bySize, ["1", "2", "3", "4", "5"], now[2].filter((_, i) => i % 2 === 0), now[2].filter((_, i) => i % 2));
+}
+function filter() {
+  const [answers, left, trendRows, region, size] = cell(), to = flat(cell()), was = now, began = performance.now();
+  const first = trendRows[0][0], last = trendRows[9][0], change = Math.round((last / first - 1) * 100), known = regions.map((r, i) => [region[i], r]).filter(([v]) => v != null).sort((a, b) => b[0] - a[0]);
+  const sizes = size.map(([v], i) => [v, i + 1]).sort((a, b) => b[0] - a[0]);
+  const found = [`From ${comma(first)} in 2015 to ${comma(last)} in 2024 (${change < 0 ? "−" : "+"}${Math.abs(change)}%).`,
+    known.length > 1 ? `${known[0][1]} is highest at ${comma(known[0][0])}, ${known.at(-1)[1]} lowest at ${comma(known.at(-1)[0])}.` : `${known[0][1]} is at ${comma(known[0][0])}.`,
+    `Size ${sizes[0][1]} is highest at ${comma(sizes[0][0])}, size ${sizes[4][1]} lowest at ${comma(sizes[4][0])}.`];
+  $$(".card").forEach((card, i) => { $("b", card).textContent = found[i]; $("svg", card).setAttribute("aria-label", card.innerText.split("\n")[0] + ". " + found[i]); });
+  $(".board [role=status]").textContent = `${comma(answers)} rows of a made-up survey, ${left} left out because income is empty. Lines and bands show 95% intervals.`;
+  cancelAnimationFrame(frame);
+  const step = (time) => {
+    const t = still.matches ? 1 : Math.min(1, Math.max(0, time - began) / 320), ease = 1 - (1 - t) ** 3;
+    now = to.map((list, i) => list.map((v, k) => (v == null ? null : was[i][k] == null ? v : was[i][k] + (v - was[i][k]) * ease)));
+    paint();
+    if (t < 1) frame = requestAnimationFrame(step);
+  };
+  step(began);
+}
+$$(".by").forEach((group, i) => {
+  for (const name of [undefined, ...(i ? regions : kinds)]) {
+    const b = make("button", { textContent: name ?? "All", onclick: () => { picked[i] = name; press($$("button", group), b); filter(); } });
+    b.setAttribute("aria-pressed", String(!name)); group.append(b);
+  }
+});
+filter();
+new ResizeObserver(paint).observe($(".board"));
+
+// What each level of trust lets through without a question.
+const levels = { "Talk only": "ynnn", "Ask every time": "yaaa", "Ask when it matters": "yyaa", "Full access": "yyyy" }, says = { y: "Goes ahead", a: "Asks you first", n: "Doesn’t" };
+const modes = $$(".modes button"), results = $$(".allow dd");
+function trust(mode) {
+  press(modes, mode);
+  results.forEach((dd, i) => { const k = levels[mode.textContent][i]; dd.className = k; dd.textContent = says[k]; });
+}
+modes.forEach((b) => { b.onclick = () => trust(b); });
+trust(modes[1]);
 
 // The pictures of the app follow the page, whether your system or the button chose its theme.
-const appearance = document.querySelector(".appearance"), root = document.documentElement;
+const appearance = $(".appearance"), root = document.documentElement;
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const isDark = () => (root.style.colorScheme || (systemDark.matches ? "dark" : "light")) === "dark";
 function applyTheme() {
   const dark = isDark();
-  for (const source of document.querySelectorAll("source[data-dark]")) source.media = !dark ? "not all" : source.dataset.dark || "all";
-  for (const link of document.querySelectorAll("a.window")) link.href = link.href.replace(/(-dark)?\.webp$/, dark ? "-dark.webp" : ".webp");
+  for (const source of $$("source[data-dark]")) source.media = !dark ? "not all" : source.dataset.dark || "all";
+  for (const link of $$("a.window")) link.href = link.href.replace(/(-dark)?\.webp$/, dark ? "-dark.webp" : ".webp");
   appearance.title = dark ? "Use the light theme" : "Use the dark theme";
   appearance.setAttribute("aria-label", appearance.title);
 }
