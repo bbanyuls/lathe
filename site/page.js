@@ -96,7 +96,11 @@ Years where Madrid > Andalusia: 10 of 10`],
 };
 const $ = (selector, within = document) => within.querySelector(selector), $$ = (selector, within = document) => [...within.querySelectorAll(selector)];
 const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
-const press = (buttons, on) => buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === on)));
+const pills = new Map(); // a group of buttons, and what moves its highlight
+const press = (buttons, on) => {
+  buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === on)));
+  pills.get(on?.parentElement)?.();
+};
 const comma = (value) => Math.round(value).toLocaleString("en-US");
 const percent = (value) => value.toFixed(1).replace("-", "−") + "%";
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -197,29 +201,52 @@ $(".paths .one").setAttribute("d", path(china));
 const gain = china.at(-1) - china[0];
 $(".stage em path").setAttribute("d", "M" + china.map((v, i) => `${196 * i / years} ${14 * (china.at(-1) - v) / gain}`).join(" L"));
 
-// A contour for each country. The ridges use the same series as the live chart.
-const contours = incomes.slice().sort((a, b) => ratio(b[1], years) - ratio(a[1], years));
-const ridges = $(".ridges");
-for (const [i, [, series]] of contours.entries()) {
-  const t = i / contours.length;
-  const points = series.map((_, j) => {
-    const x = j / years;
-    const wave = 82 * Math.sin(14 * x - 5 * t + .4);
-    const dip = 265 * Math.sin(Math.PI * x) ** 2;
-    return [Math.round(1440 * x), Math.round(94 + 510 * t + wave + dip - 13 * Math.log(ratio(series, j)))];
-  });
-  const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  let d = "M" + points[0];
-  for (let j = 1; j < years; j++) {
-    const [x, y] = points[j], [u, v] = points[j + 1];
-    d += " Q" + points[j] + " " + [(x + u) / 2, (y + v) / 2];
+// A line for each country, from the same series as the live chart. They sway slowly while the first screen is in view.
+const ridges = $(".ridges"), pen = ridges.getContext("2d");
+const contours = incomes.slice().sort((a, b) => ratio(b[1], years) - ratio(a[1], years)).map(([, series], i) => {
+  const t = i / incomes.length;
+  return { t, heights: series.map((_, j) => 94 + 510 * t + 265 * Math.sin(Math.PI * j / years) ** 2 - 13 * Math.log(ratio(series, j))) };
+});
+function drawRidges(time) {
+  const width = ridges.clientWidth, height = ridges.clientHeight, density = Math.min(devicePixelRatio, 2);
+  if (ridges.width !== Math.round(width * density) || ridges.height !== Math.round(height * density)) {
+    ridges.width = Math.round(width * density); ridges.height = Math.round(height * density);
   }
-  line.setAttribute("d", d + " L" + points[years]);
-  line.setAttribute("opacity", .22 + t * .45);
-  ridges.append(line);
+  pen.setTransform(density, 0, 0, density, 0, 0);
+  pen.clearRect(0, 0, width, height);
+  pen.strokeStyle = getComputedStyle(ridges).color;
+  const sway = .5 * Math.sin(time / 5);
+  for (const { t, heights } of contours) {
+    const x = (j) => width * j / years;
+    const y = (j) => height / 650 * (heights[j] + 82 * Math.sin(14 * j / years - 5 * t + .4 + sway) + 9 * Math.sin(6 * j / years + 4 * t - time / 2.5));
+    pen.globalAlpha = .22 + t * .45;
+    pen.beginPath(); pen.moveTo(0, y(0));
+    for (let j = 1, at = y(1); j < years; j++) { const next = y(j + 1); pen.quadraticCurveTo(x(j), at, (x(j) + x(j + 1)) / 2, (at + next) / 2); at = next; }
+    pen.lineTo(width, y(years)); pen.stroke();
+  }
 }
+let time = 0, drawn = 0, moving = 0;
+function sway(now) {
+  moving = requestAnimationFrame(sway);
+  if (now - drawn < 30) return; // 30 pictures a second are enough for something this slow
+  time += Math.min(now - drawn, 100) / 1000; drawn = now;
+  drawRidges(time);
+}
+let inView = true;
+function setSway() { cancelAnimationFrame(moving); if (inView && !still.matches) moving = requestAnimationFrame(sway); }
+new IntersectionObserver(([e]) => { inView = e.isIntersecting; setSway(); }).observe(ridges);
+new ResizeObserver(() => drawRidges(time)).observe(ridges);
+still.addEventListener("change", setSway);
+
+// Graphs draw themselves when they are reached, not while they are still below the screen.
+const arrivals = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) if (isIntersecting) { target.classList.remove("unseen"); arrivals.unobserve(target); }
+}, { rootMargin: "0px 0px -18% 0px" });
+for (const part of $$(".kinds figure, .examples .app, .changes, .same figure, .papers")) { part.classList.add("unseen"); arrivals.observe(part); }
 
 function selectPanel(buttons, selected) {
+  const before = buttons.findIndex((b) => b.getAttribute("aria-pressed") === "true"), after = buttons.indexOf(selected);
+  document.getElementById(selected.getAttribute("aria-controls")).parentElement.style.setProperty("--side", Math.sign(after - before));
   press(buttons, selected);
   for (const b of buttons) document.getElementById(b.getAttribute("aria-controls")).hidden = b !== selected;
 }
@@ -267,6 +294,7 @@ trackYears($(".plot input"), (i) => {
 });
 
 const gaps = $$(".gaps li");
+gaps.forEach((point, i) => point.style.setProperty("--i", i));
 trackYears($(".intervals input"), (i) => {
   const point = gaps[i], amount = "€" + $("b", point).textContent;
   $(".gaps .selected")?.classList.remove("selected");
@@ -277,9 +305,10 @@ trackYears($(".intervals input"), (i) => {
 
 // Compare each year with its predecessor, starting in 1971.
 const changes = china.slice(1).map((value, i) => 100 * (value / china[i] - 1));
-const columns = changes.map((value) => {
+const columns = changes.map((value, i) => {
   const bar = make("i", { className: value < 0 ? "decline" : "" });
   bar.style.height = Math.abs(value) / 16 * 100 + "%";
+  bar.style.setProperty("--i", i);
   return bar;
 });
 $(".columns").append(...columns);
@@ -501,6 +530,7 @@ function applyTheme() {
   const dark = isDark();
   for (const source of $$("source[data-dark]")) source.media = !dark ? "not all" : source.dataset.dark || "all";
   for (const link of $$("a.window")) link.href = link.href.replace(/(-dark)?\.webp$/, dark ? "-dark.webp" : ".webp");
+  drawRidges(time);
   appearance.title = dark ? "Use the light theme" : "Use the dark theme";
   appearance.setAttribute("aria-label", appearance.title);
 }
@@ -554,3 +584,16 @@ bar.addEventListener("focusout", (e) => { if (e.relatedTarget && !bar.contains(e
 narrow.addEventListener("change", () => unfold(false));
 document.addEventListener("click", (e) => { if (!e.target.closest(".menu, .appearance")) unfold(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && bar.classList.contains("unfolded")) { unfold(false); menu.focus(); } });
+
+// The highlight of the tabs glides to the one that was chosen. A dark highlight would hide the words it passes, so those only fade.
+for (const group of $$(".tour, .asks")) {
+  const pill = group.appendChild(make("i", { className: "pill" }));
+  const place = () => {
+    const on = $("[aria-pressed=true]", group);
+    pill.style.width = on.offsetWidth + "px"; pill.style.height = on.offsetHeight + "px";
+    pill.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+  };
+  group.classList.add("glides");
+  pills.set(group, place);
+  new ResizeObserver(() => { pill.style.transition = "none"; place(); pill.offsetWidth; pill.style.transition = ""; }).observe(group);
+}
