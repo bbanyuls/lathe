@@ -58,10 +58,10 @@ function SourcePreview({ el, n, close }: Preview & { close: () => void }) {
     const tip = box.current!;
     if (!el.isConnected) return close();
     tip.showPopover({ source: el });
-    // A hover preview must leave Escape available to the focused control.
+    // The focused control can also handle Escape, but the app should not stop the analysis.
     function escape(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
-      if (e.target === el) e.stopPropagation();
+      e.preventDefault();
       close();
     }
     window.addEventListener("keydown", escape, true);
