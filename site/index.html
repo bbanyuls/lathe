@@ -42,8 +42,8 @@ try {
 
 <main id="main">
 <section class="wrap stage">
-  <h1>Ask your data.<br>Check the <em>answer.</em></h1>
-  <p class="lede">Lathe runs SQL, R and Python on your desktop. Select an underlined number to see the work.</p>
+  <h1>Ask your data.<br>Check the <em>answer.<svg aria-hidden="true" viewBox="0 0 196 14" preserveAspectRatio="none"><path/><circle cx="196" cy="0" r="3.4"/></svg></em></h1>
+  <p class="lede">Lathe writes and runs SQL, R or Python on your computer. Trace any underlined number to its source.</p>
   <div class="asks" role="group" aria-label="Example analyses">
     <button aria-pressed="true" aria-controls="t1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15l5-6 4 3 7-8m-5 0h5v5"/></svg>Growth</button>
     <button aria-pressed="false" aria-controls="t2"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 16 18 5"/><path stroke-width="3" d="M3 9h.1M9 5h.1M12 15h.1M17 11h.1"/></svg>Catch-up</button>
@@ -148,23 +148,43 @@ try {
         <p class="checked">Every number matches the step output.</p>
       </article>
     </div>
-    <aside class="source" id="output" aria-label="Step output"><div class="grip"><b>Steps and output</b><button aria-label="Close step output"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p class="hint">Steps and output</p><p id="where" aria-live="polite"></p><ol class="steps"></ol><p class="small">A match means the value was printed. The sentence around it can still be wrong, so read the step before you rely on it.</p></aside>
+    <aside class="source" id="output" aria-label="Step output">
+      <div class="grip">
+        <div class="match">
+          <div><span class="origin"></span><b class="raw"></b></div>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></svg>
+          <div><span>In the answer</span><b class="rounded"></b></div>
+        </div>
+        <b class="manual" hidden></b>
+        <button aria-label="Close step output"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </div>
+      <p id="where" aria-live="polite"></p><ol class="steps"></ol>
+      <p class="small">A number can match the output even when the conclusion is wrong. Check the step in context.</p>
+    </aside>
   </div>
 </section>
 <p class="wrap small note">Adapted from three Lathe conversations. We shortened the answers and redrew the charts.</p>
 
 <section class="wrap lost">
-  <h2>What if a number doesn’t match?</h2>
-  <blockquote>
-    <p>China was the steadiest: it had growth in 97% of years (positive in <mark>33</mark> of 34 year-on-year changes).</p>
-    <p class="said">No step returned <b>33</b>.</p>
-  </blockquote>
-  <p class="small">Lathe flagged this count in another conversation. China’s GDP per person rose in 32 of 33 years.</p>
+  <div>
+    <h2>When the AI miscounts</h2>
+    <p>The AI reported that China’s GDP per person grew in <span class="mistake">33 of 34</span> years. Lathe flagged 33 because it didn’t appear in the output.</p>
+    <p>The 34 years give us 33 changes to check. GDP per person rose 32 times and fell once, in 1974.</p>
+  </div>
+  <figure class="changes">
+    <figcaption>China’s GDP per person <span>Annual change, 1971–2003</span></figcaption>
+    <div class="readout"><output aria-hidden="true"></output><span></span></div>
+    <div class="history">
+      <div class="columns" aria-hidden="true"></div>
+      <input type="range" min="1971" max="2003" value="1974" aria-label="Annual change in China’s GDP per person">
+    </div>
+    <div class="years" aria-hidden="true"><span>1971</span><span>1979</span><span>1987</span><span>1995</span><span>2003</span></div>
+  </figure>
 </section>
 
 <section class="wrap" id="app">
-  <div class="mid"><h2>Your project in one window</h2><p>Threads, tables, plots, notes and data are in the sidebar, next to the conversation they came from.</p></div>
-  <a class="window" href="answer.webp"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="answer-small-dark.webp" width="1520" height="1920"><source data-dark media="(prefers-color-scheme: dark)" srcset="answer-dark.webp"><source media="(max-width: 640px)" srcset="answer-small.webp" width="1520" height="1920"><img src="answer.webp" width="2880" height="2160" loading="lazy" alt="Lathe with a project open. The sidebar lists its threads, tables, plots and data. In the middle, a question about growth, a bar chart of the top ten countries and a short answer."></picture></a>
+  <div class="mid"><h2>Your project in one window</h2><p>Keep your data, charts and notes beside the conversation that produced them.</p></div>
+  <a class="window" href="answer.webp" data-title="Project workspace"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="answer-small-dark.webp" width="1520" height="1920"><source data-dark media="(prefers-color-scheme: dark)" srcset="answer-dark.webp"><source media="(max-width: 640px)" srcset="answer-small.webp" width="1520" height="1920"><img src="answer.webp" width="2880" height="2160" loading="lazy" alt="Lathe with a project open. The sidebar lists its threads, tables, plots and data. In the middle, a question about growth, a bar chart of the top ten countries and a short answer."></picture></a>
 </section>
 
 <section class="wrap" id="graphs">
@@ -183,26 +203,26 @@ try {
 </section>
 
 <section class="wrap" id="dashboard">
-  <div class="mid"><h2>One filter changes every chart</h2><p>Pin a chart from any answer, or ask for a dashboard. Try the filters.</p></div>
+  <div class="mid"><h2>One filter changes every chart</h2><p>Pin charts from a conversation to build a dashboard. Try filtering this sample household survey.</p></div>
   <div class="board">
     <div class="by" role="group" aria-label="Work"><span aria-hidden="true">Work</span></div>
     <div class="by" role="group" aria-label="Region"><span aria-hidden="true">Region</span></div>
-    <figure class="card"><figcaption>Average income by year<b></b></figcaption><svg role="img" aria-label="Average income by year"></svg></figure>
-    <figure class="card"><figcaption>Typical income by region<b></b></figcaption><svg role="img" aria-label="Median income by region"></svg></figure>
-    <figure class="card"><figcaption>Average income by household size<b></b></figcaption><svg role="img" aria-label="Average income by household size"></svg></figure>
+    <figure class="card"><figcaption>Average income in 2024<b></b><span></span></figcaption><svg role="img" aria-label="Average income by year"></svg></figure>
+    <figure class="card"><figcaption>Median income by region<b></b><span></span></figcaption><svg role="img" aria-label="Median income by region"></svg></figure>
+    <figure class="card"><figcaption>Average by household size<b></b><span></span></figcaption><svg role="img" aria-label="Average income by household size"></svg></figure>
     <p class="small" role="status"></p>
   </div>
 </section>
 
 <section class="wrap pair" id="write">
   <div>
-    <h2>Write next to the analysis</h2>
-    <p>Put a figure or a table in the text. When its step runs again, the article follows.</p>
-    <a class="window" href="article.webp"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="article-phone-dark.webp" width="840" height="1410"><source data-dark media="(prefers-color-scheme: dark)" srcset="article-small-dark.webp"><source media="(max-width: 640px)" srcset="article-phone.webp" width="840" height="1410"><img src="article-small.webp" width="1120" height="1280" loading="lazy" alt="An article in Lathe titled Which countries grew fastest, with the bar chart placed in the text"></picture></a>
+    <h2>Write alongside your analysis</h2>
+    <p>Insert a chart or table in your draft. Rerun its step and the draft updates too.</p>
+    <a class="window" href="article.webp" data-title="Article editor"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="article-phone-dark.webp" width="840" height="1410"><source data-dark media="(prefers-color-scheme: dark)" srcset="article-small-dark.webp"><source media="(max-width: 640px)" srcset="article-phone.webp" width="840" height="1410"><img src="article-small.webp" width="1120" height="1280" loading="lazy" alt="An article in Lathe titled Which countries grew fastest, with the bar chart placed in the text"></picture></a>
   </div>
   <div>
-    <h2>Hand it in as a paper</h2>
-    <p>The steps you keep become a PDF, a web page or LaTeX. <a href="lathe-example.pdf">Read this one</a> or <a href="lathe-example.zip" download>download its LaTeX</a>.</p>
+    <h2>Share the finished paper</h2>
+    <p>Export a PDF, web page or LaTeX project. <a href="lathe-example.pdf">Read the sample paper</a> or <a href="lathe-example.zip" download>download its LaTeX files</a>.</p>
     <a class="papers" href="lathe-example.pdf" aria-label="Read the sample paper, PDF">
       <img src="paper.webp" width="800" height="1036" loading="lazy" alt="">
       <img src="paper2.webp" width="800" height="1036" loading="lazy" alt="">
@@ -224,7 +244,7 @@ try {
       <div><dt>Go online</dt><dd></dd></div>
     </dl>
   </div>
-  <a class="window" href="approve.webp"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="approve-phone-dark.webp" width="840" height="1120"><source data-dark media="(prefers-color-scheme: dark)" srcset="approve-dark.webp"><source media="(max-width: 640px)" srcset="approve-phone.webp" width="840" height="1120"><img src="approve.webp" width="1400" height="1040" loading="lazy" alt="Lathe shows the R code for a t test and waits, with buttons to run, edit, change or skip it"></picture></a>
+  <a class="window" href="approve.webp" data-title="Code approval"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="approve-phone-dark.webp" width="840" height="1120"><source data-dark media="(prefers-color-scheme: dark)" srcset="approve-dark.webp"><source media="(max-width: 640px)" srcset="approve-phone.webp" width="840" height="1120"><img src="approve.webp" width="1400" height="1040" loading="lazy" alt="Lathe shows the R code for a t test and waits, with buttons to run, edit, change or skip it"></picture></a>
 </section>
 
 <section class="wrap works">
@@ -264,5 +284,15 @@ try {
 <section class="wrap soon"><img src="lathe.png" alt="" width="72" height="72"><h2>Coming to macOS and Windows</h2><p>Works with your own Claude plan. <a href="#main">Explore the examples again</a></p></section>
 </main>
 <footer class="wrap"><p>Lathe is made by Bernard Banyuls.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006.</p></footer>
+<dialog class="viewer" aria-labelledby="picture-title">
+  <div class="tools">
+    <b id="picture-title"></b>
+    <button class="zoom" aria-pressed="false" aria-label="Zoom in">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6M7 10h6"/><path d="M10 7v6"/></svg>
+    </button>
+    <button class="dismiss" aria-label="Close preview" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="pan" tabindex="0" role="region" aria-label="Screenshot"></div>
+</dialog>
 </body>
 </html>

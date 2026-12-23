@@ -107,7 +107,18 @@ let thread, pinned;
 function show({ step, number }) {
   const [title, language, text] = steps[thread][step], find = number?.dataset.find;
   $$(".answer button").forEach((b) => b.classList.toggle("current", b === number));
-  where.textContent = `Step ${step + 1}, ${title}, ${language} output`;
+  const description = `Step ${step + 1}, ${title}, ${language} output`;
+  $(".match").hidden = !number;
+  $(".manual").hidden = !!number;
+  if (number) {
+    $(".origin").textContent = language + " output";
+    $(".raw").textContent = find;
+    $(".rounded").textContent = number.textContent;
+    where.textContent = `${description} ${find}, shown as ${number.textContent}`;
+  } else {
+    $(".manual").textContent = `Step ${step + 1} of ${steps[thread].length} · ${language} output`;
+    where.textContent = description;
+  }
   $$("button", list).forEach((b, i) => b.setAttribute("aria-expanded", String(i === step)));
   $("#printed")?.remove();
   const printed = make("pre", { id: "printed", tabIndex: 0 }), sentence = text.lastIndexOf("\nCorr") + 1;
@@ -182,9 +193,12 @@ const y = (value) => 1 - value / 12;
 const path = (series) => "M" + series.map((_, i) => `${i * 1000 / years} ${(y(ratio(series, i)) * 1000).toFixed(1)}`).join(" L");
 $(".paths .every").setAttribute("d", incomes.map(([, series]) => path(series)).join(""));
 $(".paths .one").setAttribute("d", path(china));
+// The headline underline is the same series in miniature.
+const gain = china.at(-1) - china[0];
+$(".stage em path").setAttribute("d", "M" + china.map((v, i) => `${196 * i / years} ${14 * (china.at(-1) - v) / gain}`).join(" L"));
 
 // A native range handles taps, dragging and arrow keys. Hover previews the year under the pointer.
-function trackYears(input, draw) {
+function trackYears(input, draw, discrete = false) {
   function update() {
     const label = draw(input.valueAsNumber - Number(input.min));
     input.setAttribute("aria-valuetext", input.value + ", " + label);
@@ -192,7 +206,8 @@ function trackYears(input, draw) {
   input.oninput = update;
   input.onpointermove = (e) => {
     if (e.pointerType === "mouse" && !e.buttons) {
-      input.value = Number(input.min) + Math.round((input.max - input.min) * e.offsetX / input.clientWidth);
+      const span = input.max - input.min, x = e.offsetX / input.clientWidth;
+      input.value = Number(input.min) + (discrete ? Math.floor((span + 1) * x) : Math.round(span * x));
       update();
     }
   };
@@ -215,7 +230,24 @@ trackYears($(".intervals input"), (i) => {
   point.classList.add("selected");
   $(".intervals output").textContent = `${2015 + i} · ${amount}`;
   return amount;
+}, true);
+
+// Compare each year with its predecessor, starting in 1971.
+const changes = china.slice(1).map((value, i) => 100 * (value / china[i] - 1));
+const columns = changes.map((value) => {
+  const bar = make("i", { className: value < 0 ? "decline" : "" });
+  bar.style.height = Math.abs(value) / 16 * 100 + "%";
+  return bar;
 });
+$(".columns").append(...columns);
+$(".readout span").textContent = `${changes.filter(v => v > 0).length} increases`;
+trackYears($(".history input"), (i) => {
+  const change = changes[i], amount = (change > 0 ? "+" : "−") + Math.abs(change).toFixed(2) + "%";
+  $(".columns .selected")?.classList.remove("selected");
+  columns[i].classList.add("selected");
+  $(".readout output").textContent = `${1971 + i}  ${amount}`;
+  return amount;
+}, true);
 
 const views = $$(".views button");
 for (const view of views) view.onclick = () => {
@@ -294,50 +326,77 @@ next.onclick = () => moveChart(1);
 gallery.onscroll = updateCounter;
 new ResizeObserver(updateCounter).observe(gallery);
 
-// The dashboard. Every number is worked out from the survey beforehand, one set for each pair of filters.
+// Each combination of survey filters has a precomputed set of results.
 const regions = ["Andalusia", "Catalonia", "Galicia", "Madrid"], kinds = ["Employed", "Self-employed", "Retired", "Student"];
 const picked = [undefined, undefined], [byYear, byRegion, bySize] = $$(".card svg"), svgNS = "http://www.w3.org/2000/svg";
-const flat = ([, , trend, region, size]) => [trend.flat(), region, size.flat()];
+// Keep the other regions as context when a single region is selected.
+const flat = ([, , trend, , size]) => [trend.flat(), survey[`All|${picked[0] ?? "All"}`][3], size.flat()];
 const draw = (svg, parts) => svg.replaceChildren(...parts.map(([tag, props, text]) => { const e = document.createElementNS(svgNS, tag); for (const k in props) e.setAttribute(k, props[k]); if (text != null) e.textContent = text; return e; }));
 const cell = () => survey[`${picked[1] ?? "All"}|${picked[0] ?? "All"}`];
 let now = flat(cell()), frame;
 function trend(values) {
-  const W = byYear.clientWidth, H = byYear.clientHeight, L = 58, B = H - 28, x = (i) => L + 6 + i * (W - L - 66) / 9, y = (v) => 10 + (35000 - v) / 25000 * (B - 10);
+  const W = byYear.clientWidth, H = byYear.clientHeight, L = 42, B = H - 28, x = (i) => L + 3 + i * (W - L - 21) / 9, y = (v) => 10 + (35000 - v) / 25000 * (B - 10);
   const mid = values.filter((_, i) => i % 2 === 0), half = values.filter((_, i) => i % 2);
   draw(byYear, [
-    ...[10, 15, 20, 25, 30, 35].flatMap((k) => [["line", { x1: L, x2: W, y1: y(k * 1000), y2: y(k * 1000), class: "grid" }], ["text", { x: L - 10, y: y(k * 1000) + 4, "text-anchor": "end" }, k + ",000"]]),
+    ...[10, 15, 20, 25, 30, 35].flatMap((k) => [["line", { x1: L, x2: W, y1: y(k * 1000), y2: y(k * 1000), class: "grid" }], ["text", { x: L - 10, y: y(k * 1000) + 4, "text-anchor": "end" }, "€" + k + "k"]]),
     ["path", { class: "band", d: `M${mid.map((v, i) => `${x(i)} ${y(v + half[i])}`).join(" L")} L${mid.map((v, i) => `${x(i)} ${y(v - half[i])}`).reverse().join(" L")}Z` }],
     ["path", { class: "line", d: "M" + mid.map((v, i) => `${x(i)} ${y(v)}`).join(" L") }],
-    ["text", { x: x(9) + 9, y: y(mid[9]) + 4, class: "value" }, comma(mid[9])],
+    ["circle", { cx: x(9), cy: y(mid[9]), r: 4 }],
     ...mid.flatMap((_, i) => (i % (W < 480 ? 3 : 1) ? [] : [["text", { x: x(i), y: H - 6, "text-anchor": "middle" }, 2015 + i]])),
   ]);
 }
-function dots(svg, names, values, halves) {
-  const W = svg.clientWidth, H = svg.clientHeight, L = names[0].length > 1 ? 82 : 28, B = H - 28, x = (v) => L + 8 + (v - 10000) / 25000 * (W - L - 24), y = (i) => (i + .5) * B / names.length;
-  draw(svg, [
-    ...[10, 20, 30].flatMap((k) => [["line", { x1: x(k * 1000), x2: x(k * 1000), y1: 0, y2: B, class: "grid" }], ["text", { x: x(k * 1000), y: H - 6, "text-anchor": "middle" }, k + ",000"]]),
-    ...names.flatMap((name, i) => (values[i] == null ? [["text", { x: 0, y: y(i) + 4, opacity: .5 }, name]] : [["text", { x: 0, y: y(i) + 4 }, name],
-      ...(halves ? [["line", { x1: x(values[i] - halves[i]), x2: x(values[i] + halves[i]), y1: y(i), y2: y(i), class: "line" }]] : []),
-      ["circle", { cx: x(values[i]), cy: y(i), r: 5 }], ["text", { x: x(values[i]), y: y(i) - 11, "text-anchor": "middle", class: "value" }, comma(values[i])]])),
+function compareRegions(values) {
+  const width = byRegion.clientWidth, height = byRegion.clientHeight / regions.length;
+  draw(byRegion, regions.flatMap((name, i) => {
+    const top = i * height, active = !picked[1] || name === picked[1];
+    return [
+      ["text", { x: 0, y: top + 14 }, name],
+      ["text", { x: width, y: top + 14, "text-anchor": "end", class: active ? "value" : "" }, "€" + comma(values[i])],
+      ["rect", { x: 0, y: top + 22, height: 9, width: width * values[i] / 35000, rx: 3, class: active ? "primary" : "comparison" }],
+    ];
+  }));
+}
+function households(values) {
+  const W = bySize.clientWidth, H = bySize.clientHeight, B = H - 28;
+  const x = (v) => 38 + (v - 10000) / 25000 * (W - 68), y = (i) => (i + .5) * B / 5 + 6;
+  draw(bySize, [
+    ...[10, 20, 30].flatMap((k) => [["line", { x1: x(k * 1000), x2: x(k * 1000), y1: 0, y2: B, class: "grid" }], ["text", { x: x(k * 1000), y: H - 6, "text-anchor": "middle" }, "€" + k + "k"]]),
+    ...[1, 2, 3, 4, 5].flatMap((size, i) => {
+      const v = values[i * 2], half = values[i * 2 + 1];
+      return [
+        ["text", { x: 0, y: y(i) + 4 }, size],
+        ["line", { x1: x(v - half), x2: x(v + half), y1: y(i), y2: y(i), class: "line" }],
+        ["circle", { cx: x(v), cy: y(i), r: 4 }],
+        ["text", { x: x(v), y: y(i) - 9, "text-anchor": "middle", class: "value" }, comma(v)],
+      ];
+    }),
   ]);
 }
 function paint() {
-  trend(now[0]); dots(byRegion, regions, now[1]);
-  dots(bySize, ["1", "2", "3", "4", "5"], now[2].filter((_, i) => i % 2 === 0), now[2].filter((_, i) => i % 2));
+  trend(now[0]); compareRegions(now[1]); households(now[2]);
 }
 function filter() {
-  const [answers, left, trendRows, region, size] = cell(), to = flat(cell()), was = now, began = performance.now();
-  const first = trendRows[0][0], last = trendRows[9][0], change = Math.round((last / first - 1) * 100), known = regions.map((r, i) => [region[i], r]).filter(([v]) => v != null).sort((a, b) => b[0] - a[0]);
-  const sizes = size.map(([v], i) => [v, i + 1]).sort((a, b) => b[0] - a[0]);
-  const found = [`From ${comma(first)} in 2015 to ${comma(last)} in 2024 (${change < 0 ? "−" : "+"}${Math.abs(change)}%).`,
-    known.length > 1 ? `${known[0][1]} is highest at ${comma(known[0][0])}, ${known.at(-1)[1]} lowest at ${comma(known.at(-1)[0])}.` : `${known[0][1]} is at ${comma(known[0][0])}.`,
-    `Size ${sizes[0][1]} is highest at ${comma(sizes[0][0])}, size ${sizes[4][1]} lowest at ${comma(sizes[4][0])}.`];
-  $$(".card").forEach((card, i) => { $("b", card).textContent = found[i]; $("svg", card).setAttribute("aria-label", card.innerText.split("\n")[0] + ". " + found[i]); });
-  $(".board [role=status]").textContent = `${comma(answers)} rows of a made-up survey, ${left} left out because income is empty. Lines and bands show 95% intervals.`;
+  const data = cell(), [answers, left, trendRows, region, size] = data;
+  const to = flat(data), was = now, began = performance.now();
+  const first = trendRows[0][0], last = trendRows[9][0], change = Math.round((last / first - 1) * 100);
+  const best = Math.max(...region.filter(v => v != null)), place = regions[region.indexOf(best)];
+  const largest = size.reduce((hi, row) => row[0] > hi[0] ? row : hi);
+  const found = [
+    [last, `${change < 0 ? "−" : "+"}${Math.abs(change)}% since 2015`],
+    [best, picked[1] ? place : `${place} ranks first`],
+    [largest[0], `Highest for ${size.indexOf(largest) + 1}-person households`],
+  ];
+  $$(".card").forEach((card, i) => {
+    const [value, caption] = found[i];
+    $("b", card).textContent = "€" + comma(value);
+    $("span", card).textContent = caption;
+    $("svg", card).setAttribute("aria-label", `${$("figcaption", card).firstChild.textContent}. €${comma(value)}. ${caption}`);
+  });
+  $(".board [role=status]").textContent = `${comma(answers)} simulated responses with income data. Excluded ${left} missing values. Bands and whiskers show 95% confidence intervals.`;
   cancelAnimationFrame(frame);
   const step = (time) => {
     const t = still.matches ? 1 : Math.min(1, Math.max(0, time - began) / 320), ease = 1 - (1 - t) ** 3;
-    now = to.map((list, i) => list.map((v, k) => (v == null ? null : was[i][k] == null ? v : was[i][k] + (v - was[i][k]) * ease)));
+    now = to.map((list, i) => list.map((v, k) => was[i][k] + (v - was[i][k]) * ease));
     paint();
     if (t < 1) frame = requestAnimationFrame(step);
   };
@@ -394,6 +453,36 @@ appearance.onclick = () => {
 systemDark.addEventListener("change", applyTheme);
 applyTheme();
 appearance.hidden = false;
+
+// Keep the place the visitor tapped in view when enlarging the app.
+const viewer = $(".viewer"), pan = $(".pan"), zoom = $(".zoom");
+function magnify(on, x = .5, y = .5) {
+  pan.classList.toggle("enlarged", on);
+  zoom.setAttribute("aria-pressed", String(on));
+  zoom.setAttribute("aria-label", on ? "Fit image" : "Zoom in");
+  pan.scrollLeft = x * pan.scrollWidth - pan.clientWidth / 2;
+  pan.scrollTop = y * pan.scrollHeight - pan.clientHeight / 2;
+}
+for (const link of $$("a.window")) {
+  link.setAttribute("aria-haspopup", "dialog");
+  link.onclick = (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const image = $("img", link);
+    $("#picture-title").textContent = link.dataset.title;
+    pan.replaceChildren(make("img", { src: image.currentSrc, alt: image.alt }));
+    viewer.showModal();
+    magnify(false);
+  };
+}
+zoom.onclick = () => magnify(!pan.classList.contains("enlarged"));
+pan.onclick = (e) => {
+  if (e.target.tagName !== "IMG") return;
+  if (pan.classList.contains("enlarged")) magnify(false);
+  else magnify(true, e.offsetX / e.target.clientWidth, e.offsetY / e.target.clientHeight);
+};
+$(".dismiss").onclick = () => viewer.close();
+viewer.onclick = (e) => { if (e.target === viewer) viewer.close(); };
 
 // On a phone the links fold into a menu.
 const bar = $("header"), menu = $(".menu");
