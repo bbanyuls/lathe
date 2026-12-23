@@ -136,9 +136,12 @@ function sheet(open, under) {
   source.scrollTop += $("#printed").parentElement.getBoundingClientRect().top - $(".grip").getBoundingClientRect().bottom;
   const mark = $("#printed mark"), below = mark ? mark.getBoundingClientRect().bottom + 16 - source.getBoundingClientRect().top - source.clientHeight : 0;
   if (below > 0) source.scrollTop += below;
+  // For the opening answer, bring the question and its tabs into view together.
+  const tabs = $(".asks").getBoundingClientRect().top - $("header").offsetHeight;
   const hidden = under.getBoundingClientRect().bottom + 28 - (innerHeight - source.offsetHeight);
+  const shift = Math.max(hidden, tabs);
   if (under.matches(":focus-visible")) $(".grip button").focus({ preventScroll: true });
-  if (hidden > 0) scrollBy({ top: hidden, behavior: still.matches ? "instant" : "smooth" });
+  if (shift > 0) scrollBy({ top: shift, behavior: still.matches ? "instant" : "smooth" });
 }
 document.addEventListener("click", (e) => { if (!e.target.closest(".source, .answer button, .ran")) sheet(false); });
 function closeSheet() {
@@ -172,21 +175,53 @@ for (const b of $$(".answer button")) {
   };
 }
 
-// Behind the thread: every country's path from 1970, up when it grew. One is lit.
-const years = 33, paths = $(".paths"), low = -2.35, high = 2.4;
-const byName = new Map(incomes);
-const path = (series) => "M" + series.map((v, i) => `${i * 1000 / years} ${((high - Math.log(v / series[0])) / (high - low) * 1000).toFixed(1)}`).join(" L");
-paths.setAttribute("viewBox", "0 0 1000 1000");
-$(".every", paths).setAttribute("d", incomes.map(([, series]) => path(series)).join(""));
-let lit;
-function light(country) {
-  if (country === lit) return;
-  lit = country;
-  const one = $(".one", paths), again = one.cloneNode();
-  again.setAttribute("d", path(byName.get(country)));
-  one.replaceWith(again); // a new element draws itself from the start
+// Each line starts at 1× its own 1970 GDP per person. The largest value is just under 11×.
+const years = 33, china = incomes.find(([name]) => name === "China")[1];
+const ratio = (series, i) => series[i] / series[0];
+const y = (value) => 1 - value / 12;
+const path = (series) => "M" + series.map((_, i) => `${i * 1000 / years} ${(y(ratio(series, i)) * 1000).toFixed(1)}`).join(" L");
+$(".paths .every").setAttribute("d", incomes.map(([, series]) => path(series)).join(""));
+$(".paths .one").setAttribute("d", path(china));
+
+// A native range handles taps, dragging and arrow keys. Hover previews the year under the pointer.
+function trackYears(input, draw) {
+  function update() {
+    const label = draw(input.valueAsNumber - Number(input.min));
+    input.setAttribute("aria-valuetext", input.value + ", " + label);
+  }
+  input.oninput = update;
+  input.onpointermove = (e) => {
+    if (e.pointerType === "mouse" && !e.buttons) {
+      input.value = Number(input.min) + Math.round((input.max - input.min) * e.offsetX / input.clientWidth);
+      update();
+    }
+  };
+  update();
 }
-for (const bar of $$(".bars li")) bar.onpointerenter = () => light(bar.dataset.country);
+const cursor = $(".cursor");
+trackYears($(".plot input"), (i) => {
+  const multiple = ratio(china, i);
+  cursor.style.setProperty("--x", i / years * 100 + "%");
+  cursor.style.setProperty("--y", y(multiple) * 100 + "%");
+  cursor.classList.toggle("start", i < years / 2);
+  $("output", cursor).textContent = `${1970 + i} · ${multiple.toFixed(1)}×`;
+  return `${multiple.toFixed(1)} times the 1970 level`;
+});
+
+const gaps = $$(".gaps li");
+trackYears($(".intervals input"), (i) => {
+  const point = gaps[i], amount = "€" + $("b", point).textContent;
+  $(".gaps .selected")?.classList.remove("selected");
+  point.classList.add("selected");
+  $(".intervals output").textContent = `${2015 + i} · ${amount}`;
+  return amount;
+});
+
+const views = $$(".views button");
+for (const view of views) view.onclick = () => {
+  press(views, view);
+  for (const b of views) document.getElementById(b.getAttribute("aria-controls")).hidden = b !== view;
+};
 
 // The scatter plot of the second answer, with the line and interval its figure drew.
 function setupScatter(field) {
@@ -208,7 +243,6 @@ function setupScatter(field) {
     const width = field.clientWidth, side = readout.offsetWidth / 2;
     readout.style.left = Math.max(side, Math.min(left(x) / 100 * width, width - side)) + "px"; readout.style.top = top(y) + "%";
     readout.classList.toggle("below", top(y) < 14);
-    if (!$("#t2").inert) light(country);
   }
   const choose = (index) => select(chosen = index);
   const nearest = (e) => {
@@ -234,7 +268,6 @@ function open(ask) {
     t.classList.toggle("away", !on); t.inert = !on;
     if (on) { const first = $(".answer button", t); setSteps(first.dataset.step[0]); pin(from(first)); }
   }
-  if (ask === asks[0]) light("China");
   if (ask === asks[1]) scatter();
 }
 asks.forEach((b) => { b.onclick = () => open(b); });
@@ -362,7 +395,7 @@ systemDark.addEventListener("change", applyTheme);
 applyTheme();
 appearance.hidden = false;
 
-// On a phone the links fold into a menu, and the bar is part of the first screen until you scroll past it.
+// On a phone the links fold into a menu.
 const bar = $("header"), menu = $(".menu");
 const unfold = (on) => { bar.classList.toggle("unfolded", on); menu.setAttribute("aria-expanded", String(on)); };
 menu.onclick = () => {
@@ -373,4 +406,3 @@ bar.addEventListener("focusout", (e) => { if (e.relatedTarget && !bar.contains(e
 narrow.addEventListener("change", () => unfold(false));
 document.addEventListener("click", (e) => { if (!e.target.closest(".menu, .appearance")) unfold(false); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && bar.classList.contains("unfolded")) { unfold(false); menu.focus(); } });
-new IntersectionObserver(([e]) => bar.classList.toggle("over", e.isIntersecting || e.boundingClientRect.top > 0), { rootMargin: "-56px 0px 0px" }).observe($(".asks"));

@@ -26,57 +26,81 @@ try {
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="over">
+<header>
   <div class="wrap">
     <a class="brand" href="#main"><img src="lathe.png" alt="" width="28" height="28">Lathe</a>
     <nav id="nav" aria-label="Main"><a href="#graphs">Graphs</a><a href="#dashboard">Dashboards</a><a href="#write">Papers</a><a href="#privacy">Privacy</a><a href="#questions">Questions</a></nav>
-    <button class="appearance" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
-    </button>
+    <div class="actions">
+      <a href="#app"><span>See the app</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m-6-6 6 6 6-6"/></svg></a>
+      <button class="appearance" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/><path fill="currentColor" d="M12 3a9 9 0 0 1 0 18Z"/></svg>
+      </button>
+    </div>
     <button class="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16M4 15h16"/><path d="m5 5 14 14M5 19 19 5"/></svg></button>
   </div>
 </header>
 
 <main id="main">
-<section class="stage">
-  <svg class="paths" preserveAspectRatio="none" aria-hidden="true"><path class="every"/><path class="one"/></svg>
-  <h1>Ask your data<span> a question</span>.<br>Check the answer.</h1>
-  <p class="lede">Lathe runs SQL, R and Python on your desktop. Trace any underlined number back to the step that produced it.</p>
-  <div class="asks" role="group" aria-label="Pick a question">
-    <button aria-pressed="true" aria-controls="t1"><span>Which countries grew fastest?</span><span class="short">Growth</span></button>
-    <button aria-pressed="false" aria-controls="t2"><span>Did poorer countries catch up?</span><span class="short">Catch-up</span></button>
-    <button aria-pressed="false" aria-controls="t3"><span>Is Madrid’s income gap real?</span><span class="short">Income gap</span></button>
+<section class="wrap stage">
+  <h1>Ask your data.<br>Check the <em>answer.</em></h1>
+  <p class="lede">Lathe runs SQL, R and Python on your desktop. Select an underlined number to see the work.</p>
+  <div class="asks" role="group" aria-label="Example analyses">
+    <button aria-pressed="true" aria-controls="t1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 15l5-6 4 3 7-8m-5 0h5v5"/></svg>Growth</button>
+    <button aria-pressed="false" aria-controls="t2"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 16 18 5"/><path stroke-width="3" d="M3 9h.1M9 5h.1M12 15h.1M17 11h.1"/></svg>Catch-up</button>
+    <button aria-pressed="false" aria-controls="t3"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v10M10 8v9M16 3v10"/><path stroke-width="4" d="M4 10h.1M10 13h.1M16 8h.1"/></svg>Income gap</button>
   </div>
   <div class="app">
     <div class="threads">
       <article id="t1">
-        <p class="you">Which countries grew fastest from 1970 to 2003? Show me the top ten.</p>
-        <button class="ran">4 steps in SQL and Python</button>
-        <figure class="graph">
-          <figcaption><b>China, Equatorial Guinea and Maldives grew fastest, near 7% a year</b>Average annual GDP per person growth, 1970–2003</figcaption>
-          <ol class="bars">
-          <li data-country="China" style="--v:7.21"><span>China</span><i></i><b>7.2%</b></li>
-          <li data-country="Equatorial Guinea" style="--v:7.08"><span>Equatorial Guinea</span><i></i><b>7.1%</b></li>
-          <li data-country="Maldives" style="--v:6.59"><span>Maldives</span><i></i><b>6.6%</b></li>
-          <li data-country="Taiwan" style="--v:6.04"><span>Taiwan</span><i></i><b>6.0%</b></li>
-          <li data-country="Botswana" style="--v:5.98"><span>Botswana</span><i></i><b>6.0%</b></li>
-          <li data-country="Korea, Republic of" style="--v:5.94"><span>Korea, Republic of</span><i></i><b>5.9%</b></li>
-          <li data-country="Malta" style="--v:5.7"><span>Malta</span><i></i><b>5.7%</b></li>
-          <li data-country="Malaysia" style="--v:4.81"><span>Malaysia</span><i></i><b>4.8%</b></li>
-          <li data-country="Macao" style="--v:4.55"><span>Macao</span><i></i><b>4.6%</b></li>
-          <li data-country="Thailand" style="--v:4.42"><span>Thailand</span><i></i><b>4.4%</b></li>
-          </ol>
-        </figure>
+        <p class="you">Which countries grew fastest?</p>
         <div class="answer">
-          <p>China grew fastest from 1970 to 2003, at <button data-step="a4" data-find="7.21">7.2%</button> a year in GDP per person (about <button data-step="a3" data-find="9.940364">9.9</button> times its 1970 level). Equatorial Guinea <span>(<button data-step="a4" data-find="7.08">7.1%</button>)</span> and the Maldives <span>(<button data-step="a4" data-find="6.59">6.6%</button>)</span> follow, then Taiwan, Botswana, South Korea, Malta, Malaysia, Macao and Thailand, at <button data-step="a4" data-find="4.42">4.4%</button> to <button data-step="a4" data-find="6.04">6.0%</button> a year. Growth was not simply a catch-up effect: across all <button data-step="a4" data-find="152">152</button> countries the correlation between starting GDP and growth is about zero <span>(<button data-step="a4" data-find="-0.02">−0.02</button>).</span> The ranking rests on two single years, 1970 and 2003, so a different pair of endpoints could reorder the list, and I haven’t tested that.</p>
+          <p>China’s GDP per person grew <button data-step="a4" data-find="7.21">7.2%</button> a year, reaching <button data-step="a3" data-find="9.940364">9.9×</button> its 1970 level by 2003.</p>
         </div>
-        <p class="checked">All 8 numbers appear in the results above.</p>
+        <figure class="graph growth">
+          <figcaption>
+            <span class="measure"><span>China</span><span>151 others</span></span>
+            <span class="period">Annual growth, 1970–2003</span>
+            <div class="views" role="group" aria-label="GDP chart">
+              <button aria-pressed="true" aria-controls="trend">Trend</button>
+              <button aria-pressed="false" aria-controls="ranking">Top 10</button>
+            </div>
+          </figcaption>
+          <div id="trend">
+            <div class="plot" role="group" aria-label="GDP per person in 152 countries relative to 1970">
+              <div class="levels" aria-hidden="true"><span>10×</span><span>5×</span><span>1×</span></div>
+              <svg class="paths" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path class="every"/><path class="one"/></svg>
+              <div class="cursor" aria-hidden="true"><output></output></div>
+              <input type="range" min="1970" max="2003" value="2003" aria-label="China’s GDP per person relative to 1970">
+            </div>
+            <div class="years" aria-hidden="true"><span>1970</span><span>1981</span><span>1992</span><span>2003</span></div>
+          </div>
+          <div id="ranking" hidden>
+            <ol class="bars">
+              <li style="--v:7.21"><span>China</span><i></i><b>7.2%</b></li>
+              <li style="--v:7.08"><span>Equatorial Guinea</span><i></i><b>7.1%</b></li>
+              <li style="--v:6.59"><span>Maldives</span><i></i><b>6.6%</b></li>
+              <li style="--v:6.04"><span>Taiwan</span><i></i><b>6.0%</b></li>
+              <li style="--v:5.98"><span>Botswana</span><i></i><b>6.0%</b></li>
+              <li style="--v:5.94"><span>Korea, Republic of</span><i></i><b>5.9%</b></li>
+              <li style="--v:5.7"><span>Malta</span><i></i><b>5.7%</b></li>
+              <li style="--v:4.81"><span>Malaysia</span><i></i><b>4.8%</b></li>
+              <li style="--v:4.55"><span>Macao</span><i></i><b>4.6%</b></li>
+              <li style="--v:4.42"><span>Thailand</span><i></i><b>4.4%</b></li>
+            </ol>
+          </div>
+        </figure>
+        <button class="ran">4 steps in SQL and Python</button>
+        <div class="answer">
+          <p>Equatorial Guinea <span>(<button data-step="a4" data-find="7.08">7.1%</button>)</span> and the Maldives <span>(<button data-step="a4" data-find="6.59">6.6%</button>)</span> came next. The rest of the top ten grew <button data-step="a4" data-find="4.42">4.4%</button> to <button data-step="a4" data-find="6.04">6.0%</button> a year.</p>
+          <p>Across all <button data-step="a4" data-find="152">152</button> countries the correlation between starting GDP and growth is about zero <span>(<button data-step="a4" data-find="-0.02">−0.02</button>).</span> Choosing different start and end years could change the ranking.</p>
+        </div>
+        <p class="checked">All 8 numbers match the step output.</p>
       </article>
       <article id="t2" class="away" inert>
-        <p class="you">Did poorer countries catch up? Use R.</p>
-        <button class="ran">6 steps in R</button>
+        <p class="you">Did poorer countries catch up?</p>
+        <div class="answer"><p>No. From 1986 to 2003, the poorer half grew <button data-step="b5" data-find="0.80">0.8%</button> a year, compared with <button data-step="b5" data-find="1.74">1.7%</button> for the richer half.</p></div>
         <figure class="graph">
-          <figcaption><b>Poorer countries grew more slowly from 1986 to 2003</b>Average annual growth, 1986–2003</figcaption>
+          <figcaption>Annual growth in GDP per person, 1986–2003</figcaption>
           <div class="field">
             <ul class="ticks" aria-hidden="true"><li style="top:10%">10%</li><li style="top:32.5%">5%</li><li style="top:55%">0%</li><li style="top:77.5%">−5%</li></ul>
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="band"/><path class="fit"/></svg>
@@ -86,58 +110,65 @@ try {
           </div>
           <p class="scale"><span>Poorer</span><span>GDP per person in 1986, log scale</span><span>Richer</span></p>
         </figure>
+        <button class="ran">6 steps in R</button>
         <div class="answer">
-          <p>No, not on average. Across all <button data-step="b4" data-find="152">152</button> countries, starting income in 1970 has essentially no relation to growth from 1970 to 2003 (slope <button data-step="b4" data-find="-0.00038">−0.0004</button> per log unit, 95% CI <button data-step="b4" data-find="-0.00334">−0.0033</button> to <span><button data-step="b4" data-find="0.00258">0.0026</button>).</span> Poorer countries did not catch up overall.</p>
-          <p>The pattern shifted after 1986. From 1986 to 2003, the poorer half grew about <button data-step="b5" data-find="0.80">0.8%</button> a year against <button data-step="b5" data-find="1.74">1.7%</button> for the richer half, and the slope is positive <span>(<button data-step="b4" data-find="0.00383">0.0038</button></span> per log unit, 95% CI <button data-step="b4" data-find="0.00036">0.0004</button> to <span><button data-step="b4" data-find="0.00730">0.0073</button>).</span></p>
+          <p>Across all <button data-step="b4" data-find="152">152</button> countries, starting income in 1970 has essentially no relation to growth from 1970 to 2003 (slope <button data-step="b4" data-find="-0.00038">−0.0004</button> per log unit, 95% CI <button data-step="b4" data-find="-0.00334">−0.0033</button> to <span><button data-step="b4" data-find="0.00258">0.0026</button>).</span></p>
+          <p>From 1986 to 2003, the slope was positive <span>(<button data-step="b4" data-find="0.00383">0.0038</button></span> per log unit, 95% CI <button data-step="b4" data-find="0.00036">0.0004</button> to <span><button data-step="b4" data-find="0.00730">0.0073</button>).</span></p>
         </div>
-        <p class="checked">Every number appears in the results above.</p>
+        <p class="checked">Every number matches the step output.</p>
       </article>
       <article id="t3" class="away" inert>
-        <p class="you">Is the income gap between Madrid and Andalusia real? Use R.</p>
-        <button class="ran">4 steps in SQL and R</button>
+        <p class="you">How much more do households earn in Madrid than in Andalusia?</p>
+        <div class="answer"><p>In this simulated survey, households in Madrid earned <button data-step="c3" data-find="7372">€7,370</button> more per year on average.</p></div>
         <figure class="graph">
-          <figcaption><b>Households in Madrid earn more in every year</b>Madrid minus Andalusia, average income in euros, with 95% intervals</figcaption>
-          <ol class="gaps">
-          <li style="--v:6944;--lo:5568;--hi:8319"><i></i><b>6,944</b><span>2015</span></li>
-          <li style="--v:6555;--lo:5170;--hi:7940"><i></i><b>6,555</b><span>2016</span></li>
-          <li style="--v:7344;--lo:5870;--hi:8818"><i></i><b>7,344</b><span>2017</span></li>
-          <li style="--v:6737;--lo:5316;--hi:8157"><i></i><b>6,737</b><span>2018</span></li>
-          <li style="--v:7616;--lo:6291;--hi:8941"><i></i><b>7,616</b><span>2019</span></li>
-          <li style="--v:7354;--lo:6059;--hi:8650"><i></i><b>7,354</b><span>2020</span></li>
-          <li style="--v:6798;--lo:5489;--hi:8107"><i></i><b>6,798</b><span>2021</span></li>
-          <li style="--v:7724;--lo:6296;--hi:9151"><i></i><b>7,724</b><span>2022</span></li>
-          <li style="--v:7201;--lo:5792;--hi:8610"><i></i><b>7,201</b><span>2023</span></li>
-          <li style="--v:8681;--lo:7415;--hi:9947"><i></i><b>8,681</b><span>2024</span></li>
-          </ol>
+          <figcaption>Income gap in euros with 95% confidence intervals</figcaption>
+          <div class="intervals">
+            <div class="levels" aria-hidden="true"><span>10k</span><span>8k</span><span>6k</span><span>4k</span></div>
+            <ol class="gaps">
+              <li style="--v:6944;--lo:5568;--hi:8319"><i></i><b>6,944</b><span>2015</span></li>
+              <li style="--v:6555;--lo:5170;--hi:7940"><i></i><b>6,555</b><span>2016</span></li>
+              <li style="--v:7344;--lo:5870;--hi:8818"><i></i><b>7,344</b><span>2017</span></li>
+              <li style="--v:6737;--lo:5316;--hi:8157"><i></i><b>6,737</b><span>2018</span></li>
+              <li style="--v:7616;--lo:6291;--hi:8941"><i></i><b>7,616</b><span>2019</span></li>
+              <li style="--v:7354;--lo:6059;--hi:8650"><i></i><b>7,354</b><span>2020</span></li>
+              <li style="--v:6798;--lo:5489;--hi:8107"><i></i><b>6,798</b><span>2021</span></li>
+              <li style="--v:7724;--lo:6296;--hi:9151"><i></i><b>7,724</b><span>2022</span></li>
+              <li style="--v:7201;--lo:5792;--hi:8610"><i></i><b>7,201</b><span>2023</span></li>
+              <li style="--v:8681;--lo:7415;--hi:9947"><i></i><b>8,681</b><span>2024</span></li>
+            </ol>
+            <input type="range" min="2015" max="2024" value="2024" aria-label="Average household income gap by year">
+            <output aria-hidden="true"></output>
+          </div>
         </figure>
+        <button class="ran">4 steps in SQL and R</button>
         <div class="answer">
-          <p>Yes, in this file the gap is large and stable. Madrid’s mean household income is about <button data-step="c2" data-find="28094.878">€28,100</button> against <button data-step="c2" data-find="20722.425">€20,700</button> in Andalusia, a difference of <button data-step="c3" data-find="7372">€7,370</button> (95% CI <button data-step="c3" data-find="6930">€6,930</button> to <span><button data-step="c3" data-find="7815">€7,815</button>).</span> Adjusting for work status, age, household size and survey year leaves it at <button data-step="c3" data-find="7514">€7,510</button> (CI <button data-step="c3" data-find="7153">€7,150</button> to <span><button data-step="c3" data-find="7876">€7,880</button>),</span> and Madrid is higher in all ten survey years, by <button data-step="c4" data-find="6555">€6,600</button> to <span><button data-step="c4" data-find="8681">€8,700</button>.</span></p>
+          <p>Average household income was <button data-step="c2" data-find="28094.878">€28,100</button> in Madrid and <button data-step="c2" data-find="20722.425">€20,700</button> in Andalusia. The 95% confidence interval for the gap was <button data-step="c3" data-find="6930">€6,930</button> to <span><button data-step="c3" data-find="7815">€7,815</button>.</span></p>
+          <p>Adjusting for work status, age, household size and survey year leaves it at <button data-step="c3" data-find="7514">€7,510</button> (CI <button data-step="c3" data-find="7153">€7,150</button> to <span><button data-step="c3" data-find="7876">€7,880</button>),</span> and Madrid is higher in all ten survey years, by <button data-step="c4" data-find="6555">€6,600</button> to <span><button data-step="c4" data-find="8681">€8,700</button>.</span></p>
         </div>
-        <p class="checked">Every number appears in the results above.</p>
+        <p class="checked">Every number matches the step output.</p>
       </article>
-      <p class="tap">Tap an underlined number to see what the code printed.</p>
     </div>
-    <aside class="source" id="output" aria-label="Step output"><div class="grip"><b>What the code printed</b><button aria-label="Close step output"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p class="hint">Pick a number in the answer, or a step, to see what the code printed.</p><p id="where" aria-live="polite"></p><ol class="steps"></ol><p class="small">A match means the value was printed. The sentence around it can still be wrong, so read the step before you rely on it.</p></aside>
+    <aside class="source" id="output" aria-label="Step output"><div class="grip"><b>Steps and output</b><button aria-label="Close step output"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p class="hint">Steps and output</p><p id="where" aria-live="polite"></p><ol class="steps"></ol><p class="small">A match means the value was printed. The sentence around it can still be wrong, so read the step before you rely on it.</p></aside>
   </div>
 </section>
-<p class="wrap small note">These examples come from three Lathe conversations. We shortened two answers and redrew the charts for this page.</p>
+<p class="wrap small note">Adapted from three Lathe conversations. We shortened the answers and redrew the charts.</p>
 
 <section class="wrap lost">
-  <h2>If no step printed it, Lathe says so</h2>
+  <h2>What if a number doesn’t match?</h2>
   <blockquote>
     <p>China was the steadiest: it had growth in 97% of years (positive in <mark>33</mark> of 34 year-on-year changes).</p>
-    <p class="said">No step above printed <b>33</b>.</p>
+    <p class="said">No step returned <b>33</b>.</p>
   </blockquote>
-  <p class="small">From another thread about the same file. The right count is 32 of 33.</p>
+  <p class="small">Lathe flagged this count in another conversation. China’s GDP per person rose in 32 of 33 years.</p>
 </section>
 
 <section class="wrap" id="app">
-  <div class="mid"><h2>One window for the whole project</h2><p>Threads, tables, plots, notes and data are in the sidebar, next to the conversation they came from.</p></div>
+  <div class="mid"><h2>Your project in one window</h2><p>Threads, tables, plots, notes and data are in the sidebar, next to the conversation they came from.</p></div>
   <a class="window" href="answer.webp"><picture><source data-dark="(max-width: 640px)" media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="answer-small-dark.webp" width="1520" height="1920"><source data-dark media="(prefers-color-scheme: dark)" srcset="answer-dark.webp"><source media="(max-width: 640px)" srcset="answer-small.webp" width="1520" height="1920"><img src="answer.webp" width="2880" height="2160" loading="lazy" alt="Lathe with a project open. The sidebar lists its threads, tables, plots and data. In the middle, a question about growth, a bar chart of the top ten countries and a short answer."></picture></a>
 </section>
 
 <section class="wrap" id="graphs">
-  <div class="side"><h2>Graphs you can show as they are</h2><p>Compare the same plot with and without Lathe’s styling, then explore two more examples in ggplot2.</p></div>
+  <div class="side"><h2>Graphs ready to share</h2><p>Compare the same plot with and without Lathe’s styling, then explore two more examples in ggplot2.</p></div>
   <div class="gallery-controls" role="group" aria-label="Browse charts">
     <button aria-label="Previous chart"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></svg></button>
     <span aria-live="polite"></span>
@@ -230,7 +261,7 @@ try {
   <details><summary>Where does the example data come from?</summary><p>Penn World Table 6.2, with 152 countries from 1970 to 2003. Growth is the constant yearly rate that takes a country from its first value to its last. The household survey is made up.</p></details>
   </div>
 </section>
-<section class="wrap soon"><img src="lathe.png" alt="" width="72" height="72"><h2>Coming to macOS and Windows</h2><p>Works with your own Claude plan. <a href="#main">Try the three questions again</a></p></section>
+<section class="wrap soon"><img src="lathe.png" alt="" width="72" height="72"><h2>Coming to macOS and Windows</h2><p>Works with your own Claude plan. <a href="#main">Explore the examples again</a></p></section>
 </main>
 <footer class="wrap"><p>Lathe is made by Bernard Banyuls.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006.</p></footer>
 </body>
