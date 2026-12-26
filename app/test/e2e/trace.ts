@@ -22,6 +22,8 @@ const cases: [string, string, string, string][] = [
   ["a share written as a percentage", "It rose 27.4%.", "0.2741", "yes"],
   ["a fraction isn't scaled without a % sign", "It rose 27.4 points.", "0.2741", "no"],
   ["thousands separators and signs", "It lost 5,168 rows, a change of 3.25.", "5168 rows, -3.2519", "yes,yes"],
+  ["Spanish percentages and thousands", "El 22,1% de 1.679 diarios y 8,9 puntos", "22.1 1679 8.92", "yes,yes,yes"],
+  ["Spanish near miss", "El 26,6%", "26.5", "no"],
   ["millions", "About 1.4 million people.", "1384221", "yes"],
   ["scientific notation", "The slope is 0.0012.", "1.2e-03", "yes"],
   ["years, small counts and 95% are left alone", "In 1970, 5 countries had a 95% interval at p < 0.05.", "", ""],
@@ -34,6 +36,8 @@ const cases: [string, string, string, string][] = [
   ["names and versions aren't numbers", "Use HC3, x12 and R 4.6.1.", "", ""],
 ];
 for (const [name, text, out, want] of cases) ok(name, verdict(text, out) === want);
+const filtered = evidence([{ kind: "step", id: "s1" }], { s1: step(1, "", { lang: "sql", code: "SELECT * FROM people WHERE age BETWEEN 18 AND 29" }) });
+ok("both SQL bounds are sourced only together", trace("18 a 29 años", filtered).filter((n: any) => n.source?.range).length === 2 && !trace("29 people", filtered)[0].source);
 ok("an earlier answer can't draw on a later step", evidence([], { s1: step(1, "42.5") }).length === 0);
 ok("a failed step is not evidence", evidence([{ kind: "step", id: "s1" }], { s1: step(1, "42.5", { status: "error" }) }).length === 0);
 ok("of several that round to it, the nearest is the source", trace("Up to 8,700.", from("8650 8681"))[0].source.raw === "8681");

@@ -4,7 +4,7 @@
 import { checkText } from "./modelChecks";
 import type { Item, Look, Step } from "./types";
 
-export type Source = { value: number; raw: string; where: string; step?: string; model?: boolean };
+export type Source = { value: number; raw: string; where: string; step?: string; model?: boolean; range?: string };
 /** also: other values in the same step that fit just as well, as when a mean and a median both round to 1.5. */
 export type Num = { start: number; end: number; text: string; source: Source | null; also: Source[] };
 
@@ -41,6 +41,13 @@ export function evidence(items: Item[], steps: Record<string, Step>, looks: Look
       for (const c of m.coefs ?? []) { add(c.est, `the estimate of ${c.term} in ${from}`, true); add(c.lo, `the interval of ${c.term} in ${from}`, true); add(c.hi, `the interval of ${c.term} in ${from}`, true); add(c.p, `the p-value of ${c.term} in ${from}`, true); }
       g.push(...numbers(checkText(m), `the checks of ${from}`, s.id));
     }
+    // A SQL bound supports the stated range only. It cannot substantiate a measured value.
+    if (s.lang === "sql") {
+      const sql = s.code.replace(/'[^']*'|--[^\n]*|\/\*[\s\S]*?\*\//g, " ");
+      for (const [, lo, hi] of sql.matchAll(/\bBETWEEN\s+(\d+)\s+AND\s+(\d+)\b(?!\.\d)/gi)) {
+        for (const raw of [lo, hi]) g.push({ value: Number(raw), raw, where: `the SQL filter in ${at}`, step: s.id, range: `${lo}-${hi}` });
+      }
+    }
     groups.push(g);
   }
   return groups.reverse().flat();
@@ -53,12 +60,22 @@ function ordinary(v: number, decimals: number, percent: boolean) {
   return [0.05, 0.01, 0.001, 0.1].includes(v);
 }
 
-export function trace(text: string, from: Source[]): Num[] {
+// Infer punctuation from the whole answer, even when Markdown splits it into separate runs.
+export const decimalComma = (text: string) => /\d,\d{1,2}(?!\d)|\d\.\d{3},\d/.test(text);
+
+export function trace(text: string, from: Source[], comma = decimalComma(text)): Num[] {
   const out: Num[] = [];
   // "33 years" beside 1970 and 2003 is a sum the reader can do.
   const years = [...text.matchAll(/(?<![\d.,])(?:1[89]|20)\d\d(?![\d%]|[.,]\d)/g)].map((m) => Number(m[0]));
   const span = (v: number, after: string) => /^[\s-]years?\b/i.test(after) && years.some((a) => years.some((b) => b > a && (b - a === v || b - a + 1 === v)));
-  for (const m of text.matchAll(TOKEN)) {
+  const normalized = comma ? text.replace(/(?<=\d)[.,](?=\d)/g, (c) => c === "," ? "." : ",") : text;
+  const bounds = new Map<number, string>();
+  for (const m of text.matchAll(/\b(\d+)\s*(?:–|-|a|to)\s*(\d+)\b/gi)) {
+    const range = `${m[1]}-${m[2]}`;
+    bounds.set(m.index, range);
+    bounds.set(m.index + m[0].length - m[2].length, range);
+  }
+  for (const m of normalized.matchAll(TOKEN)) {
     const [whole, , int, frac = "", pct, unit] = m;
     const v = Number(int.replace(/,/g, "") + frac), decimals = Math.max(0, frac.length - 1);
     if (!unit && (ordinary(v, decimals, !!pct) || (!pct && span(v, text.slice(m.index + whole.length))))) continue;
@@ -68,16 +85,17 @@ export function trace(text: string, from: Source[]): Num[] {
     // Signs are ignored: "fell by 3.2%" reports a value of -3.2.
     const off = (x: number, by: number) => Math.abs(Math.abs(x) * by - v);
     let half = 0.5 * 10 ** -decimals * (1 + 1e-9) + 1e-12;
-    const fits = (x: number, by: number) => off(x, by) <= half;
-    const by = !pct || from.some((s) => fits(s.value, 1 / scale)) ? 1 / scale : 100; // a percentage may have been printed as a share
-    let source = from.find((s) => fits(s.value, by)) ?? null;
+    const range = !pct && !unit && !frac ? bounds.get(m.index) : undefined;
+    const fits = (s: Source, by: number) => s.range ? s.range === range && s.value === v : off(s.value, by) <= half;
+    const by = !pct || from.some((s) => fits(s, 1 / scale)) ? 1 / scale : 100; // a percentage may have been printed as a share
+    let source = (range && from.find((s) => s.range && fits(s, by))) || from.find((s) => fits(s, by)) || null;
     if (!source && place > 1) { // so wide a net can hold several of a step's values: the nearest is meant
       half = place / 2;
-      const near = from.filter((x) => fits(x.value, by));
+      const near = from.filter((x) => fits(x, by));
       source = near.filter((x) => x.where === near[0].where).sort((a, b) => off(a.value, by) - off(b.value, by))[0] ?? null;
     }
-    const also = source ? from.filter((s, i) => s.step === source.step && s.raw !== source.raw && fits(s.value, by) && from.findIndex((o) => o.step === s.step && o.raw === s.raw) === i) : [];
-    out.push({ start: m.index, end: m.index + whole.length, text: whole, source, also });
+    const also = source ? from.filter((s, i) => s.step === source.step && s.raw !== source.raw && fits(s, by) && from.findIndex((o) => o.step === s.step && o.raw === s.raw) === i) : [];
+    out.push({ start: m.index, end: m.index + whole.length, text: text.slice(m.index, m.index + whole.length), source, also });
   }
   return out;
 }
