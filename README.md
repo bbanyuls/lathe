@@ -5,13 +5,19 @@
 <p align="center">Ask your data a question. Check how it got the answer.</p>
 
 <p align="center">
-  <a href="#run-it"><strong>Run it</strong></a> ·
+  <a href="https://lathe.bbanyuls.com"><strong>See it work</strong></a> ·
+  <a href="#run-it">Run it</a> ·
   <a href="docs/guide.md">Guide</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
   <a href="https://github.com/bbanyuls/lathe/issues/new/choose">Report a problem</a>
 </p>
 
-<p align="center"><img src="site/answer.webp" width="100%" alt="A written answer in Lathe, under a bar chart of the ten countries that grew fastest"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="site/answer-dark.webp">
+    <img src="site/answer.webp" width="100%" alt="A written answer in Lathe, under a bar chart of the ten countries that grew fastest">
+  </picture>
+</p>
 
 Lathe is an open source desktop app for data analysis. Ask in plain words, and it works out the answer in R, SQL and Python on your computer. Every step stays there for you to open, change or run again.
 
@@ -28,7 +34,7 @@ It opens CSV, Parquet, Excel and JSON files, connects to DuckDB, SQLite, Postgre
 
 | Dashboard | Article |
 | --- | --- |
-| ![Three charts on a dashboard in Lathe](docs/dashboard.webp) | ![An article in Lathe with a figure in the text](site/article.webp) |
+| ![Three charts on a dashboard in Lathe](docs/dashboard.webp) | <picture><source media="(prefers-color-scheme: dark)" srcset="site/article-dark.webp"><img src="site/article.webp" alt="An article in Lathe with a figure in the text"></picture> |
 
 ## Run it
 
@@ -74,7 +80,7 @@ By default Lathe asks before it runs each step. You can also let it ask only whe
 | [`docs/`](docs) | The guide to what Lathe does |
 | [`site/`](site) | The web page: plain HTML, CSS and JavaScript with no build step |
 
-To see the web page, open `site/index.html` in a browser. To deploy it, run `npx wrangler deploy` here with your own Cloudflare account, or upload the `site/` folder to any static host.
+The web page is at [lathe.bbanyuls.com](https://lathe.bbanyuls.com). To see your own copy, open `site/index.html` in a browser. To deploy it, run `npx wrangler deploy` here with your own Cloudflare account, or upload the `site/` folder to any static host.
 
 ## Help out
 
