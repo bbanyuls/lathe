@@ -558,14 +558,25 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
             <button className="mode-off" onClick={() => { setMode("ai"); inputRef.current?.focus(); }} title="Return to chat">{LANG[mode]} <Icon.x /></button>}
           {mode === "ai" && <Permissions s={s} privacy={privacy} />}
           <span className="grow" />
-          {mode === "ai" && (
-            <label className="model">
-              <select value={s.settings.model} onChange={(e) => lathe.settings({ model: e.target.value })}>
+          {mode === "ai" && <>
+            <label className="model" title="Model">
+              <select aria-label="Model" value={s.settings.model} onChange={(e) => lathe.settings({ model: e.target.value })}>
                 {MODELS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>
               <Icon.down />
             </label>
-          )}
+            <label className="effort" title="Reasoning effort. Higher levels can take longer and use more tokens.">
+              <select aria-label="Reasoning effort" value={s.settings.effort ?? "auto"} onChange={(e) => lathe.settings({ effort: e.target.value as State["settings"]["effort"] })}>
+                <option value="auto">Auto effort</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="xhigh">Extra high</option>
+                <option value="max">Max</option>
+              </select>
+              <Icon.down />
+            </label>
+          </>}
         </div>
       </div>
     </div>

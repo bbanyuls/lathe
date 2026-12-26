@@ -112,12 +112,12 @@ export function SettingsPage({ s, section, setSection, close, systemDark }: { s:
         {current === "ai" && (
           <>
             <h2>AI</h2>
-            <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this computer, with your own account.</p>
+            <p className="lead">Choose Claude Code or Codex. Both use your own sign-in on this computer.</p>
             <ClaudeStatus account={s.agent.account} />
-            <div className="models">{MODELS.map(([id, name, sub]) => (
+            <div className="models levels">{MODELS.map(([id, name, sub]) => (
               <button key={id} className={st.model === id ? "on" : ""} onClick={() => set({ model: id })}><b>{name}</b><small>{sub}</small>{st.model === id && <Icon.check />}</button>
             ))}</div>
-            <div className="prov soon"><span className="mono-b">G</span><div className="rt"><b>ChatGPT</b><small>Through Codex · not in this version yet</small></div></div>
+            <div className="prov"><span className="mono-b">G</span><div className="rt"><b>Codex</b><small>Uses your default Codex model. Sign in with ChatGPT or run codex login.</small></div></div>
             <div className="prov soon"><span className="mono-b">O</span><div className="rt"><b>Ollama</b><small>Free and offline · not in this version yet</small></div></div>
             <h3>What the AI may do</h3>
             <div className="models levels">{LEVELS.map(([id, name, sub]) => (

@@ -32,7 +32,7 @@ export function ClaudeRow({ c }: { c: ClaudeState }) {
 /** `only`: just Claude, for under a failed answer. */
 export function Setup({ s, only, showEnv }: { s: State; only?: boolean; showEnv?: () => void }) {
   const c = useClaude(), py = s.kernels.python, r = s.kernels.r;
-  const claude = c && !(c.installed && c.signedIn), python = !only && !!py.problem;
+  const claude = s.settings.model !== "codex" && c && !(c.installed && c.signedIn), python = !only && !!py.problem;
   if (!claude && !python) return null;
   const lang = (l: "python" | "r", name: string, why: string, url: string) => {
     const k = s.kernels[l];

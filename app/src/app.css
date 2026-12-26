@@ -294,10 +294,11 @@ button.item:hover, .item.thread-i:hover, .item.db:hover { background: color-mix(
 .seg.wide { display: flex; } .seg.wide button { flex: 1; justify-content: center; }
 .seg.mini button { padding: 2px 9px; font-size: var(--t-sm); }
 .seg.mini button.on.m-sql { color: var(--sql); } .seg.mini button.on.m-r { color: var(--r); } .seg.mini button.on.m-python { color: var(--py); } .seg.mini button.on.m-ai svg { color: var(--accent); }
-.model { position: relative; display: inline-flex; align-items: center; color: var(--text2); font-size: var(--t-md); border-radius: 6px; padding: 2px 4px 2px 8px; }
-.model:hover { background: var(--raised2); color: var(--text); }
-.model select { appearance: none; background: none; border: 0; outline: none; padding-right: 16px; font-size: var(--t-md); }
-.model svg { position: absolute; right: 4px; pointer-events: none; color: var(--text3); }
+:is(.model, .effort) { position: relative; display: inline-flex; align-items: center; color: var(--text2); font-size: var(--t-md); border-radius: 6px; padding: 2px 4px 2px 8px; }
+:is(.model, .effort):hover { background: var(--raised2); color: var(--text); }
+:is(.model, .effort):focus-within { outline: 2px solid var(--accent); }
+:is(.model, .effort) select { field-sizing: content; cursor: pointer; appearance: none; background: none; border: 0; outline: none; padding-right: 16px; font-size: var(--t-md); }
+:is(.model, .effort) svg { position: absolute; right: 4px; pointer-events: none; color: var(--text3); }
 .send { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--action); color: var(--action-text); transition: transform .08s, opacity .12s; flex: none; }
 .send:active { transform: scale(.94); }
 .send.stop { background: var(--raised2); color: var(--text); border: 1px solid var(--line2); }
@@ -1194,7 +1195,7 @@ svg.down { transform: rotate(180deg); }
 .composer { container-type: inline-size; position: relative; }
 .menu-anchor:has(> .perm) { position: static; }
 .menu.perms { width: 330px; max-width: 100%; left: 0; right: auto; bottom: calc(100% + 8px); }
-@container (max-width: 480px) { .perm > span { display: none; } }
+@container (max-width: 540px) { .cbar { gap: 2px; flex-wrap: wrap; } .perm > span { display: none; } }
 .perm-i { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border-radius: 7px; text-align: left; }
 .perm-i:hover, .perm-i:focus-visible { background: var(--raised2); }
 .perm-i > span { flex: 1; } .perm-i b { display: block; font-weight: 500; } .perm-i svg { flex: none; color: var(--accent); }
