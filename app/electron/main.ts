@@ -12,7 +12,7 @@ import { Article } from "./article.js";
 import { Project } from "./project.js";
 import { cacheSizes, clearCache } from "./env.js";
 import { NOTEBOOK } from "../src/notebook.js";
-import type { Shelf, NewConnection, PlotTheme, Settings, State, Workspace } from "../src/types.js";
+import type { Attached, Shelf, NewConnection, PlotTheme, Settings, State, Workspace } from "../src/types.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const userFile = (name: string) => path.join(app.getPath("userData"), name);
@@ -91,11 +91,11 @@ handle("state", () => ({ ...thread().state, workspace: need().workspace() }));
 /** The open thread's title, read when it's needed: it may be renamed while the AI works. */
 const titleNow = () => { const owner = need(), id = owner.workspace().active; return () => owner.workspace().threads.find((t) => t.id === id)?.title || "Analysis"; };
 handle("askAgain", (n: number, text: string) => {
-  const was = thread().state.items[n], pictures = was?.kind === "you" ? was.pictures : undefined;
-  if (need().again(n, text)) return thread().ask(text, titleNow(), undefined, pictures);
+  const was = thread().state.items[n], asked = was?.kind === "you" ? was : undefined;
+  if (need().again(n, text)) return thread().ask(text, titleNow(), undefined, asked?.pictures, asked?.files);
 });
 handle("articleSources", () => need().articleSources());
-handle("ask", (text: string, pictures?: string[]) => thread().ask(text, titleNow(), undefined, pictures));
+handle("ask", (text: string, pictures?: string[], files?: Attached[]) => thread().ask(text, titleNow(), undefined, pictures, files));
 handle("keepPicture", (data: Uint8Array, kind: "png" | "jpg") => thread().keepPicture(data, kind));
 handle("unqueue", (id: string) => thread().unqueue(id));
 handle("sendNow", (id: string) => thread().sendNow(id, titleNow()));
@@ -258,35 +258,37 @@ handle("addFiles", async (paths?: string[]) => {
   if (!paths) {
     const pick = await dialog.showOpenDialog(win!, { properties: ["openFile", "multiSelections"], message: "Add data to this project",
       filters: [{ name: "Data and databases", extensions: ["csv", "tsv", "parquet", "json", "xlsx", "xls", "txt", "duckdb", "db", "sqlite", "sqlite3", "zip"] }] });
-    if (pick.canceled) return { added: [], databases: [], notes: [] };
+    if (pick.canceled) return { added: [], databases: [], notes: [], from: [] };
     paths = pick.filePaths;
   }
-  const p = need(), added: string[] = [], databases: string[] = [], notes: string[] = [];
-  const connect = async (file: string) => { if (!(await p.addDb({ name: "", kind: /\.(sqlite3?|db)$/i.test(file) ? "sqlite" : "duckdb", path: file })).error) databases.push(path.basename(file)); };
+  const p = need(), added: string[] = [], databases: string[] = [], notes: string[] = [], from: Attached[] = [];
+  const connect = async (file: string) => { if (!(await p.addDb({ name: "", kind: /\.(sqlite3?|db)$/i.test(file) ? "sqlite" : "duckdb", path: file })).error) { databases.push(path.basename(file)); return true; } };
   for (const file of paths) {
     if (/\.zip$/i.test(file)) {
       try {
         const { files, left, problems } = await p.unpack(file, IN_ZIP);
-        for (const f of files) DB_FILE.test(f) ? await connect(path.join(p.dir, "data", f)) : added.push(`data/${f}`);
+        for (const f of files) if (DB_FILE.test(f)) await connect(path.join(p.dir, "data", f)); else added.push(`data/${f}`);
+        if (files.length) from.push({ name: path.basename(file), files: files.map((f) => `data/${f}`) });
         notes.push(...problems);
         const kinds = Object.keys(left).filter(Boolean).map((k) => `.${k}`);
         if (!files.length && !problems.length) notes.push(`${path.basename(file)} has no data Lathe can read${kinds.length ? `, only ${kinds.join(", ")} files` : ""}`);
       } catch (e) { notes.push((e as Error).message); }
       continue;
     }
-    if (DB_FILE.test(file)) { await connect(file); continue; }
+    if (DB_FILE.test(file)) { if (await connect(file)) from.push({ name: path.basename(file), files: [] }); continue; }
     if (!DATA_FILE.test(file)) continue;
     // Copies go in data/, kept apart from what threads make. Lathe never writes to them again.
-    if (path.resolve(file).startsWith(path.resolve(p.dir) + path.sep)) continue; // already in the project
+    if (path.resolve(file).startsWith(path.resolve(p.dir) + path.sep)) { from.push({ name: path.basename(file), files: [path.relative(p.dir, file).split(path.sep).join("/")] }); continue; } // already in the project
     const into = path.join(p.dir, "data");
     mkdirSync(into, { recursive: true });
     let dest = path.join(into, path.basename(file));
     for (let i = 2; existsSync(dest); i++) dest = path.join(into, path.basename(file).replace(/(\.[^.]+)$/, `-${i}$1`));
     copyFileSync(file, dest);
     added.push(`data/${path.basename(dest)}`);
+    from.push({ name: path.basename(file), files: [`data/${path.basename(dest)}`] });
   }
   p.refreshFiles();
-  return { added, databases, notes };
+  return { added, databases, notes, from };
 });
 
 handle("openNotebook", async (file?: string) => {

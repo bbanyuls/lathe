@@ -14,6 +14,8 @@ ops:
 """
 import ast, contextlib, copy, importlib, importlib.util, io, json, math, os, random, re, sys, time, traceback, warnings
 
+sys.dont_write_bytecode = True  # Importing Lathe modules must leave the signed app bundle unchanged.
+
 # A Python without what the kernel needs says so, instead of failing on import; Lathe offers to install it.
 _missing = [m for m in ("pandas", "duckdb", "matplotlib") if importlib.util.find_spec(m) is None]
 if _missing:
@@ -667,7 +669,14 @@ def handle(msg):
             return {"ok": False, "error": str(e).split("\n")[0]}
     if op == "read":  # a file as it is, without making a table of it
         try:
-            df = CON.sql(f"SELECT * FROM {msg['source']}").df()
+            table = CON.sql(f"SELECT * FROM {msg['source']}")
+            # A small Parquet file can expand to millions of rows. DuckDB reads its count and schema from metadata.
+            if msg["source"].lower().endswith(".parquet'"):
+                rows = table.aggregate("count(*)").fetchall()[0][0]
+                if rows > 100_000:
+                    columns = [{"name": name, "type": str(kind)} for name, kind in zip(table.columns, table.types)]
+                    return {"ok": True, "rows": rows, "repeated": None, "columns": columns}
+            df = table.df()
         except Exception as e:
             return {"ok": False, "error": str(e).split("\n")[0]}
         repeated = None

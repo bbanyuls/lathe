@@ -36,7 +36,8 @@ export async function addFiles(paths?: string[]) {
   const r = await lathe.addFiles(paths), all = [...r.added, ...r.databases];
   if (all.length) toast(`Added ${all.length > 3 ? `${all.length} files to the project` : all.join(", ")}`);
   if (r.notes.length) toast(r.notes.join(". "));
-  if (paths && !all.length && !r.notes.length) toast("Lathe reads CSV, TSV, Parquet, JSON, Excel, DuckDB and SQLite files, zips of them, and .Rmd, .qmd, .ipynb and .md notebooks");
+  if (paths && !all.length && !r.notes.length && !r.from.length) toast("Lathe reads CSV, TSV, Parquet, JSON, Excel, DuckDB and SQLite files, zips of them, and .Rmd, .qmd, .ipynb and .md notebooks");
+  return r.from;
 }
 
 /** A table on the clipboard: cells in a spreadsheet, a table in a document, tabs in plain text. */

@@ -77,10 +77,12 @@ export type Look = { name: string; text: string; at: number };
 export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
 /** A note's `made` is what Lathe itself wrote in it, such as a check's result: numbers from there count as traced. */
-export type Item = { kind: "you"; text: string; at?: string; pictures?: string[] } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "wrote"; id: string; to?: "dashboard" } | { kind: "error"; text: string }; // learned: the AI noted a fact
+export type Item = { kind: "you"; text: string; at?: string; pictures?: string[]; files?: Attached[] } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "wrote"; id: string; to?: "dashboard" } | { kind: "read"; id: string; url: string } | { kind: "error"; text: string }; // learned: the AI noted a fact. read: it read a web page
 
 /** A message written while the AI was working. It goes next, in order. */
-export type Queued = { id: string; text: string; pictures?: string[] };
+export type Queued = { id: string; text: string; pictures?: string[]; files?: Attached[] };
+/** Something you added with a message, and the project files it became. A database has none: it is connected. */
+export type Attached = { name: string; files: string[] };
 /** What the AI is writing right now: the answer so far, or the title of the step it is preparing. `at` is where in the thread it will go. */
 export type Live = { thread: string; at: number; text: string; doing: string };
 
@@ -275,8 +277,8 @@ export type Chart = { columns: ChartColumn[]; total: number | null; spec: ChartS
 /** What code tried in the scratchpad gave. */
 export type Trial = { ok: boolean; stdout: string; error: string | null; plots: string[]; ms: number; blocks: Block[]; grid?: Grid }; // grid: the last table it showed, with up to 200 rows
 
-/** What came of adding files. notes: what went wrong, in words. */
-export type Added = { added: string[]; databases: string[]; notes: string[] };
+/** What came of adding files. notes: what went wrong, in words. from: what each thing you added became. */
+export type Added = { added: string[]; databases: string[]; notes: string[]; from: Attached[] };
 export type Api = {
   state(): Promise<State>;
   onState(cb: (s: State) => void): () => void;
@@ -301,7 +303,7 @@ export type Api = {
   gitHubSignIn(): Promise<void>; // in a terminal
   askAgain(n: number, text: string): Promise<void>; // the question at n, in other words, in a new thread with what came before it
   articleSources(): Promise<ArticleSource[]>; // every number the project's steps produced
-  ask(text: string, pictures?: string[]): Promise<void>; // while the AI works, the message waits its turn
+  ask(text: string, pictures?: string[], files?: Attached[]): Promise<void>; // while the AI works, the message waits its turn
   keepPicture(data: Uint8Array, kind: "png" | "jpg"): Promise<string>; // where it is
   unqueue(id: string): Promise<void>;
   sendNow(id: string): Promise<void>; // stops what the AI is doing and sends this one

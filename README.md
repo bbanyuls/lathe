@@ -58,7 +58,7 @@ Lathe uses whatever sign-in your Claude Code has and never sees or stores it. An
 
 ## What the AI sees
 
-Your files stay on your computer and the code runs there. To answer you, the AI gets your questions, notes and pictures, the names of tables and columns, what steps print and their first plot, and 20 sample rows of a table it looks at. You can turn the sample rows off in **Settings**.
+Your files stay on your computer and the code runs there. To answer you, the AI gets your questions, notes and pictures, the names of tables and columns, what steps print and their first plot, and 20 sample rows of a table it looks at. You can turn the sample rows off in **Settings**. It can also read a web page, but only one whose link you wrote in the thread, unless you gave it full access.
 
 By default Lathe asks before it runs each step. You can also let it ask only when a step does something risky, such as writing files or going online. It decides that by reading the code, so treat it as a check and not as a sandbox: code written to hide what it does could get past it.
 

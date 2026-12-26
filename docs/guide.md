@@ -11,6 +11,8 @@ Everything the app can do, grouped by what you're trying to get done. New here? 
 - **Code that works.** When the AI's code fails, it corrects it in place and you see the version that runs; the attempts are kept in the step's details. **Fix it** does the same for your own code, and shows what changed before it runs.
 - **Point at things.** Type `@` in the message box to name a table, a step, a file or a database table. ↑ in an empty box brings back your last question. ⌘F finds words in the thread.
 - **Show it a picture.** Paste or drop a chart or a scanned table with your question, or choose one from **+**.
+- **Add data to a message.** Drop a file or a zip on the window, or choose it from **+**, and write what to do with it: "from this, make a chart of…". The AI knows which files you mean. × leaves it out of the message and keeps it in the project.
+- **Give it a link.** Write a link in your message and the AI can read that page. The thread shows what it read. Some sites don't let AI in; paste the text of those.
 - **Ask again from the middle.** Point at a question you asked, change its words and ask. It opens a new thread with everything that came before it, tables included; the first one stays as it was.
 - **Ideas for what to ask next.** After a step or an answer, Lathe suggests up to three questions based on what's in the thread, such as explaining a model's estimates. A failed step has its own way on, beside the error: install the missing package, or ask the AI to fix it. This makes no AI call; picking one puts it in the composer.
 - **Analysis templates.** Star a question to save it in this project. In the command palette, type `templates` to reuse it or start a data quality check, group comparison or trend analysis. Each opens an editable draft. Remove saved templates with ×.
@@ -22,8 +24,8 @@ Everything the app can do, grouped by what you're trying to get done. New here? 
 - **You decide what it may do.** Under the message box: **Talk only** (no code runs), **Ask every time** (the default), **Ask when it matters** (analysis runs; writing files, going online, running programs, unknown packages and reading outside the project wait for you) or **Full access**. Lathe judges this by reading the code. It is not a sandbox: code written to hide what it does could get past it.
 - **See what needs you.** Threads that wait for your answer, or have one you haven't read, come first in the sidebar, followed by those still working. A step that waits for you sits just above the message box.
 - **At a glance.** A card beside the thread counts its figures, models, tables and steps, and shows what is left of your usage limits.
-- **Private by default.** Your code runs on your computer. The AI sees column names, what steps print, their first plot, your notes, and 20 sample rows of a table it looks at. Turn the sample rows off in Settings.
-- **Usage.** Each answer says how many tokens it took. **Settings → Usage** shows what your plan has left and what Lathe used in 30 days, by project and model. The AI only gets Lathe's own tools, never the connectors of your Claude account.
+- **Private by default.** Your code runs on your computer. The AI sees column names, what steps print, their first plot, your notes, and 20 sample rows of a table it looks at. Turn the sample rows off in Settings. It opens only web pages whose link you wrote in the thread, unless you chose **Full access**.
+- **Usage.** Each answer says how many tokens it took. **Settings → Usage** shows what your plan has left and what Lathe used in 30 days, by project and model. The AI only gets Lathe's own tools and a reader for web pages, never the connectors of your Claude account.
 
 ## Data
 

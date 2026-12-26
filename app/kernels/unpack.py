@@ -1,6 +1,6 @@
 """Take the data out of a zip, and out of zips inside it: unpack.py ARCHIVE FOLDER EXTENSIONS SKIP
 EXTENSIONS and SKIP (file names) are separated by commas. Prints one line of JSON: the files written, and how many of each other kind were left."""
-import collections, json, os, re, shutil, sys, tempfile, zipfile
+import collections, json, os, re, shutil, sys, tempfile, zipfile, zlib
 
 archive, folder, wanted, skip = sys.argv[1], sys.argv[2], set(sys.argv[3].split(",")), set(sys.argv[4].split(","))
 found, left, problems = [], collections.Counter(), []  # found: (zip it is in, entry, path as folders)
@@ -34,6 +34,17 @@ def room(where, size):
         raise OSError("there isn't enough space on the disk")
 
 
+def here(path, e):
+    """Whether this very file is there already, as when the same zip is added twice."""
+    if os.path.islink(path) or not os.path.isfile(path) or os.path.getsize(path) != e.file_size:
+        return False
+    crc = 0
+    with open(path, "rb") as f:
+        while part := f.read(1 << 20):
+            crc = zlib.crc32(part, crc)
+    return crc == e.CRC
+
+
 def clean(name):
     return re.sub(r'[<>:"|?*\x00-\x1f]', "-", name)
 
@@ -49,9 +60,11 @@ def unpack(tmp):
         for source, e, parts in found:
             base, ext = os.path.splitext(clean("-".join(parts) if same[parts[-1].lower()] > 1 else parts[-1]))
             name, i = base + ext, 2
-            while os.path.exists(os.path.join(folder, name)):
+            while os.path.lexists(path := os.path.join(folder, name)) and not here(path, e):
                 name, i = f"{base}-{i}{ext}", i + 1
-            path = os.path.join(folder, name)
+            if os.path.exists(path):
+                files.append(name)
+                continue
             try:
                 with source.open(e) as src, open(path, "xb") as out:
                     shutil.copyfileobj(src, out, 1 << 20)

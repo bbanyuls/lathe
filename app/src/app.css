@@ -1345,6 +1345,8 @@ svg.down { transform: rotate(180deg); }
 
 /* Pictures that go with a question. */
 .pics { display: flex; flex-wrap: wrap; gap: 8px; } .pics img { display: block; max-width: 260px; max-height: 180px; border: 1px solid var(--line2); border-radius: 12px; } .you-w > .pics { justify-content: flex-end; margin-bottom: 4px; }
+.files { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; } .files span { display: flex; align-items: center; gap: 6px; max-width: 280px; height: 28px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 9px; background: var(--raised2); font-size: var(--t-sm); } .files b { font-weight: 500; } .files small { flex: none; color: var(--text2); font-size: inherit; } .files svg { flex: none; } .files button { display: grid; place-items: center; width: 24px; height: 26px; margin-right: -8px; color: var(--text2); } .files button:hover { color: var(--text); }
+.composer > .files { padding: 12px 12px 4px; } .you-w > .files { justify-content: flex-end; margin-bottom: 4px; }
 .composer > .pics { padding: 12px 12px 8px; } .composer .pics span { position: relative; } .composer .pics img { height: 58px; max-width: 120px; object-fit: cover; border-radius: 9px; } .composer .pics button { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--line2); border-radius: 50%; background: var(--pop); color: var(--text2); } .composer .pics button svg { width: 10px; height: 10px; } .composer .pics button:hover { color: var(--text); }
 main.thread[hidden] { display: none; }
 

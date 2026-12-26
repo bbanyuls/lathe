@@ -26,7 +26,7 @@ async function write(block, pieces) {
   for (const delta of pieces) { event({ type: "content_block_delta", index: 0, delta }); if (pace) await new Promise((r) => setTimeout(r, pace)); }
   event({ type: "content_block_stop", index: 0 });
 }
-let begun = false;
+let begun = false, webHook;
 async function turn(said) {
   const text = said.replace(/^<lathe>[\s\S]*?<\/lathe>\s*/, ""); // what Lathe adds about the project isn't the question
   if (process.env.LATHE_CLAUDE_PROMPT) appendFileSync(process.env.LATHE_CLAUDE_PROMPT, "\n" + said);
@@ -36,6 +36,15 @@ async function turn(said) {
   for (const order of script ?? text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l))) {
     const [[what, args]] = Object.entries(order);
     if (what === "say") { await write({ type: "text", text: "" }, args.match(/\S+\s*/g).map((t) => ({ type: "text_delta", text: t }))); send({ type: "assistant", session_id, uuid: crypto.randomUUID(), parent_tool_use_id: null, message: { id: "m", type: "message", role: "assistant", model: "test", content: [{ type: "text", text: args }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } } }); continue; }
+    if (what === "web") { // Claude's own tool for web pages: asks Lathe first, then says what the page holds
+      const id = `web${++n}`, ask = `p${n}`, input = { url: args.url, prompt: "" }, uuid = () => crypto.randomUUID();
+      send({ type: "assistant", session_id, uuid: uuid(), parent_tool_use_id: null, message: { id: uuid(), type: "message", role: "assistant", model: "test", content: [{ type: "tool_use", id, name: "WebFetch", input }], stop_reason: null, usage: {} } });
+      const said = await new Promise((done) => { waiting.set(ask, done); send({ type: "control_request", request_id: ask, request: { subtype: "hook_callback", callback_id: webHook, input: { hook_event_name: "PreToolUse", tool_name: "WebFetch", tool_input: input, tool_use_id: id } } }); });
+      const may = said.response?.hookSpecificOutput?.permissionDecision === "allow";
+      if (process.env.LATHE_CLAUDE_LOG) appendFileSync(process.env.LATHE_CLAUDE_LOG, JSON.stringify({ web: args.url, may }) + "\n");
+      send({ type: "user", session_id, uuid: uuid(), parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, is_error: !may, content: may ? args.text : said.response?.message ?? "" }] } });
+      continue;
+    }
     await write({ type: "tool_use", id: "t", name: "mcp__lathe__" + what, input: {} }, JSON.stringify(args).match(/[\s\S]{1,24}/g).map((t) => ({ type: "input_json_delta", partial_json: t })));
     const r = await rpc("tools/call", { name: what, arguments: args });
     if (process.env.LATHE_CLAUDE_LOG) appendFileSync(process.env.LATHE_CLAUDE_LOG, JSON.stringify(r) + "\n");
@@ -45,9 +54,10 @@ async function turn(said) {
 createInterface({ input: process.stdin }).on("line", (line) => {
   if (!line.trim()) return;
   const m = JSON.parse(line);
-  if (m.type === "control_request" && m.request.subtype === "initialize" && process.env.LATHE_CLAUDE_PROMPT) writeFileSync(process.env.LATHE_CLAUDE_PROMPT, [process.argv.join(" "), m.request.systemPrompt ?? ""].flat().join("\n")); // what the AI is told
+  if (m.request?.subtype === "initialize") webHook = m.request.hooks?.PreToolUse?.find(h => h.matcher === "WebFetch")?.hookCallbackIds[0];
+  if (m.type === "control_request" && m.request.subtype === "initialize" && process.env.LATHE_CLAUDE_PROMPT && !process.argv.includes("--no-session-persistence")) writeFileSync(process.env.LATHE_CLAUDE_PROMPT, [process.argv.join(" "), m.request.systemPrompt ?? ""].flat().join("\n")); // what the AI is told
   if (m.type === "control_request" && m.request.subtype === "get_usage") send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { rate_limits_available: true, rate_limits: { five_hour: { utilization: 34, resets_at: IN_HOURS(2) }, seven_day: { utilization: 91, resets_at: IN_HOURS(80) } } } } });
-  else if (m.type === "control_request") send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: {} } });
+  else if (m.type === "control_request") send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: { hook_on_failure_supported: true } } });
   else if (m.type === "control_response") { waiting.get(m.response.request_id)?.(m.response.response?.mcp_response ?? m.response); waiting.delete(m.response.request_id); }
   else if (m.type === "user" && Array.isArray(m.message.content) && process.env.LATHE_CLAUDE_SAW) { // a question with pictures: what arrived
     writeFileSync(process.env.LATHE_CLAUDE_SAW, JSON.stringify(m.message.content.map((c) => c.type === "image" ? { type: c.type, media: c.source.media_type, size: c.source.data.length } : c)));

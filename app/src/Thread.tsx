@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Item, Live, PlotTheme, Queued, State, Step, StepLang } from "./types";
+import type { Attached, Item, Live, PlotTheme, Queued, State, Step, StepLang } from "./types";
 import { Answer, Writing } from "./MathView";
 import { paint } from "./paint";
 import { diffLines } from "./diff";
@@ -65,9 +65,9 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   // Failed, and the AI is at work on it: the error is its business, not yours.
   const fixing = (x: Step) => working && x.status === "error" && (s.agent.fixing === x.id || (x.by === "ai" && x === lastStep));
   // Said on the way to an answer: the AI goes on after it.
-  const brief = (n: number) => { const next = s.items.slice(n + 1).find((i) => i.kind !== "note" && i.kind !== "learned" && i.kind !== "wrote"); return next ? next.kind === "say" || (next.kind === "step" && s.steps[next.id].by === "ai") : working; };
+  const brief = (n: number) => { const next = s.items.slice(n + 1).find((i) => i.kind !== "note" && i.kind !== "learned" && i.kind !== "wrote" && i.kind !== "read"); return next ? next.kind === "say" || (next.kind === "step" && s.steps[next.id].by === "ai") : working; };
   const item = (it: Item, n: number) => {
-    if (it.kind === "you") return <You pictures={it.pictures} saved={s.workspace.templates.includes(it.text)} text={it.text} again={it.at !== undefined && !working ? (text) => void lathe.askAgain(n, text) : undefined} />;
+    if (it.kind === "you") return <You files={it.files} pictures={it.pictures} saved={s.workspace.templates.includes(it.text)} text={it.text} again={it.at !== undefined && !working ? (text) => void lathe.askAgain(n, text) : undefined} />;
     if (it.kind === "say") return <Answer last={n === lastSay} brief={brief(n)} suggest={a.suggest} text={it.text} from={sources.get(n) ?? []} show={show} names={a.names} go={a.go} />;
     if (it.kind === "note") return <Note id={it.id} text={it.text} from={whole} names={a.names} go={a.go} show={show} />;
     if (it.kind === "learned") {
@@ -76,17 +76,18 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
     }
     if (it.kind === "wrote" && it.to === "dashboard") return <div className="learned"><Icon.plot /><button className="link" onClick={a.showDashboard}>Added to the dashboard</button></div>;
     if (it.kind === "wrote") return <div className="learned"><Icon.pencil /><button className="link" onClick={a.showArticle}>Changed the article</button></div>;
+    if (it.kind === "read") return <div className="learned"><Icon.link /><span>Read</span><button className="link ell" title={`Open ${it.url}`} onClick={() => void lathe.openLink(it.url.replace(/^http:/, "https:"))}>{it.url.replace(/^https?:\/\/(www\.)?/, "")}</button></div>;
     if (it.kind === "error") return <><p className="say err">{it.text}</p>{n === s.items.length - 1 && <Setup s={s} only />}</>;
     const step = s.steps[it.id], old = stale.get(step.id);
     return step.status === "proposed" ? null // it waits right above the message box
       : <Card step={step} spot={spot?.step === step.id ? spot : null} open={lastSteps.has(step.id)} fixing={fixing(step)} busy={working} a={a} stale={old && { table: old.table, n: s.steps[old.by].n }} />;
   };
-  const keyOf = (n: number) => { const it = s.items[n]; return it.kind === "step" || it.kind === "note" || it.kind === "learned" || it.kind === "wrote" ? it.id : n; };
+  const keyOf = (n: number) => { const it = s.items[n]; return it.kind === "step" || it.kind === "note" || it.kind === "learned" || it.kind === "wrote" || it.kind === "read" ? it.id : n; };
   // The thread in pieces: an item on its own, or steps that were only working, one after another, folded into a line.
   // What the AI said between them is news while it works. Once the answer is there it folds with them.
   const parts: { at: number; folded: number[] }[] = [], asked = s.items.findLastIndex((i) => i.kind === "you");
   s.items.forEach((it, n) => {
-    const fold = it.kind === "step" ? !stale.has(it.id) && onlyWorking(s.steps[it.id]) : it.kind === "say" && (!working || n < asked) && brief(n), last = parts.findLast((p) => !["learned", "wrote"].includes(s.items[p.at].kind)); // noting something doesn't break up the work around it
+    const fold = it.kind === "step" ? !stale.has(it.id) && onlyWorking(s.steps[it.id]) : it.kind === "say" && (!working || n < asked) && brief(n), last = parts.findLast((p) => !["learned", "wrote", "read"].includes(s.items[p.at].kind)); // noting something doesn't break up the work around it
     if (fold && last?.folded.length) last.folded.push(n); else parts.push({ at: n, folded: fold ? [n] : [] });
   });
   const stepsIn = (folded: number[]) => folded.flatMap((n) => { const it = s.items[n]; return it.kind === "step" ? [s.steps[it.id]] : []; });
@@ -150,10 +151,19 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
   );
 }
 
+/** Data that goes with a message. Taking it off the message leaves it in the project. */
+function Files({ files, remove }: { files: Attached[]; remove?: (f: Attached) => void }) {
+  return <div className="files">{files.map((f) => <span key={thing(f)} title={f.files.join("\n")}><Icon.file /><b className="ell">{f.name}</b>{f.files.length > 1 && <small>{f.files.length} files</small>}
+    {remove && <button title="Leave it out of this message. It stays in the project" aria-label={`Leave ${f.name} out of this message`} onClick={() => remove(f)}><Icon.x /></button>}</span>)}</div>;
+}
+/** The same thing added twice goes once. */
+const thing = (f: Attached) => [f.name, ...f.files].join("\n");
+export const attach = (now: Attached[], more: Attached[]) => [...now.filter((a) => !more.some((b) => thing(a) === thing(b))), ...more];
+
 /** What you asked. Asked again, it opens in a thread of its own that starts from what came before it. */
-function You({ text, again, saved, pictures }: { pictures?: string[]; saved: boolean; text: string; again?: (text: string) => void }) {
+function You({ text, again, saved, pictures, files }: { files?: Attached[]; pictures?: string[]; saved: boolean; text: string; again?: (text: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
-  if (draft === null || !again) return <div className="you-w">{pictures && <div className="pics">{pictures.map((p) => <img key={p} src={fileUrl(p)} alt="Picture you sent" onError={(e) => { e.currentTarget.hidden = true; }} />)}</div>}<div className="you">{text}</div><div className="you-a">
+  if (draft === null || !again) return <div className="you-w">{pictures && <div className="pics">{pictures.map((p) => <img key={p} src={fileUrl(p)} alt="Picture you sent" onError={(e) => { e.currentTarget.hidden = true; }} />)}</div>}{files && <Files files={files} />}<div className="you">{text}</div><div className="you-a">
     <button className="icon-b" title="Copy" aria-label="Copy what you asked" onClick={() => void navigator.clipboard.writeText(text).then(() => toast("Copied"))}><Icon.copy /></button>
     <button className="icon-b" aria-pressed={saved} title={saved ? "Remove from project templates" : "Save as a project template"} onClick={async () => {
       await lathe.template(text, !saved);
@@ -440,7 +450,8 @@ function Proposal({ step, ask }: { step: Step; ask: State["settings"]["ask"] }) 
   );
 }
 
-export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft, setDraft, inputRef, pictures, setPictures }: {
+export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft, setDraft, inputRef, pictures, setPictures, files, setFiles }: {
+  files: Attached[]; setFiles: (f: (p: Attached[]) => Attached[]) => void;
   pictures: string[]; setPictures: (f: (p: string[]) => string[]) => void;
   s: State; privacy: () => void; openNotebook: () => void; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -479,11 +490,11 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
         return;
       }
     }
-    if (mode === "ai" && waiting && pictures.length) { toast("Decide on the step above first, then send the picture"); return; }
-    if (mode === "ai") { if (waiting?.kind === "step") void lathe.decide(waiting.id, "change", t); else { void lathe.ask(t, pictures.length ? pictures : undefined); setPictures(() => []); } } else { void lathe.runCode(mode, t); setMode("ai"); }
+    if (mode === "ai" && waiting && (pictures.length || files.length)) { toast(`Decide on the step above first, then send the ${files.length ? "data" : "picture"}`); return; }
+    if (mode === "ai") { if (waiting?.kind === "step") void lathe.decide(waiting.id, "change", t); else { void lathe.ask(t, pictures.length ? pictures : undefined, files.length ? files : undefined); setPictures(() => []); setFiles(() => []); } } else { void lathe.runCode(mode, t); setMode("ai"); }
     setDraft("");
   };
-  const back = (q: Queued) => { void lathe.unqueue(q.id); if (q.pictures) setPictures((p) => [...q.pictures!, ...p]); const t = draft.trim() ? `${q.text}\n${draft}` : q.text; caret.current = t.length; setDraft(t); };
+  const back = (q: Queued) => { void lathe.unqueue(q.id); if (q.pictures) setPictures((p) => [...q.pictures!, ...p]); if (q.files) setFiles((f) => attach(q.files!, f)); const t = draft.trim() ? `${q.text}\n${draft}` : q.text; caret.current = t.length; setDraft(t); };
   const placeholder = mode === "ai"
     ? working ? (waiting ? "Say what to do instead, or run the step above" : "Write what to do next. Esc stops the AI") : s.items.length ? "Ask a follow-up. @ points at a table, step or file" : "Ask about your data. @ points at a table or file"
     : `Write ${LANG[mode]} · ${keys("⌘↵")} runs it in this thread`;
@@ -506,12 +517,13 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
           </button>}
         <Picks options={options} at={at} choose={choose} above />
         {pictures.length > 0 && mode === "ai" && <div className="pics">{pictures.map((p, i) => <span key={p}><img src={fileUrl(p)} alt={`Picture ${i + 1} to send`} /><button aria-label={`Remove picture ${i + 1}`} onClick={() => setPictures((all) => all.filter((x) => x !== p))}><Icon.x /></button></span>)}</div>}
+        {files.length > 0 && mode === "ai" && <Files files={files} remove={(f) => setFiles((all) => all.filter((x) => x !== f))} />}
         <input ref={file} type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={(e) => { add([...e.target.files ?? []].filter(isPicture)); e.target.value = ""; }} />
         <div className="c-in">
           <Menu className="compose-menu" button={(open, shown) => (
             <button className="icon-btn compose-tools" title="Add data or write code" aria-label="Message tools" aria-expanded={shown} onClick={open}><Icon.plus /></button>
           )}>{close => <>
-            <button className="m-i" onClick={() => { close(); void addFiles(); }}><Icon.upload />Add data files…</button>
+            <button className="m-i" onClick={() => { close(); void addFiles().then((from) => { setFiles((f) => attach(f, from)); inputRef.current?.focus(); }); }}><Icon.upload />Add data files…</button>
             {mode === "ai" && <button className="m-i" disabled={pictures.length >= MAX_PICTURES} onClick={() => { close(); file.current?.click(); }}><Icon.plot />Show it a picture…</button>}
             <button className="m-i" onClick={() => { close(); openNotebook(); }}><Icon.doc />Open a notebook…</button>
             <button className="m-i" onClick={() => { close(); void lathe.addNote(); }}><Icon.pencil />Write a note</button>
