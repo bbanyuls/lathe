@@ -1,5 +1,5 @@
 import { IS_MAC, IS_WIN } from "./platform.js";
-import { effortLevels } from "./effort.js";
+import { catalog, effortLevels } from "./effort.js";
 import { UsageLog, claudeState, findClaude, inTerminal, signIn, usageReport } from "./claude.js";
 import * as github from "./github.js";
 import * as updates from "./updates.js";
@@ -168,6 +168,7 @@ handle("exportReport", async (html: string, kind: "html" | "pdf", title: string)
   } finally { printer.destroy(); rmSync(dir, { recursive: true, force: true }); }
 });
 
+handle("codexModels", catalog);
 handle("effortLevels", effortLevels);
 handle("claude", () => claudeState());
 handle("signIn", () => signIn());

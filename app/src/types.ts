@@ -284,6 +284,7 @@ export type Api = {
   state(): Promise<State>;
   onState(cb: (s: State) => void): () => void;
   onLive(cb: (l: Live) => void): () => void;
+  codexModels(): Promise<import("./providers").CodexModel[]>;
   effortLevels(model: string): Promise<string[] | null>;
   claude(): Promise<ClaudeState>;
   signIn(): Promise<void>; // in a terminal

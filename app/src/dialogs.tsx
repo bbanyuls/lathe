@@ -6,7 +6,7 @@ import { LEVELS } from "./Permissions";
 import { printTheme } from "./Results";
 import type { Pane } from "./Panel";
 import type { Page } from "./Sidebar";
-import { IS_MAC, Kbd, MODELS, Seg, Toggle, addFiles, fileUrl, home, lathe, num, toast } from "./ui";
+import { IS_MAC, Kbd, MODELS, CodexOptions, Seg, Toggle, addFiles, fileUrl, home, lathe, num, toast } from "./ui";
 import { sqlName } from "./sqlName";
 import { ClaudeRow, useClaude } from "./Setup";
 import { Usage } from "./Usage";
@@ -117,7 +117,11 @@ export function SettingsPage({ s, section, setSection, close, systemDark }: { s:
             <div className="models levels">{MODELS.map(([id, name, sub]) => (
               <button key={id} className={st.model === id ? "on" : ""} onClick={() => set({ model: id })}><b>{name}</b><small>{sub}</small>{st.model === id && <Icon.check />}</button>
             ))}</div>
-            <div className="prov"><span className="mono-b">G</span><div className="rt"><b>Codex</b><small>Uses your default Codex model. Sign in with ChatGPT or run codex login.</small></div></div>
+            <div className="prov"><span className="mono-b">G</span><div className="rt"><b>Codex</b><small>Sign in with ChatGPT or run codex login.</small></div>
+              <select aria-label="Codex model" value={st.model.startsWith("codex") ? st.model : ""} onChange={(e) => set({ model: e.target.value })}>
+                <option disabled value="">Choose model…</option>
+                <CodexOptions model={st.model} />
+              </select></div>
             <div className="prov soon"><span className="mono-b">O</span><div className="rt"><b>Ollama</b><small>Free and offline · not in this version yet</small></div></div>
             <h3>What the AI may do</h3>
             <div className="models levels">{LEVELS.map(([id, name, sub]) => (

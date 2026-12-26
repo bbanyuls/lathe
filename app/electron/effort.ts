@@ -1,6 +1,7 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { findClaude } from "./claude.js";
-import { codexEffort } from "./codex.js";
+import { isCodex, codexId } from "../src/providers.js";
+import { codexModels } from "./codex.js";
 
 async function claudeEfforts() {
   const bin = findClaude();
@@ -16,10 +17,11 @@ async function claudeEfforts() {
 
 // One catalog lookup per provider per launch. No prompt or project data goes with it.
 let claude: Promise<Record<string, string[]>> | undefined;
-let codex: Promise<string[]> | undefined;
+let codex: ReturnType<typeof codexModels> | undefined;
+export const catalog = () => codex ??= codexModels().catch(() => []);
 export async function effortLevels(model: string) {
   try {
-    if (model === "codex") return await (codex ??= codexEffort());
+    if (isCodex(model)) return (await catalog()).find((m) => model === "codex" ? m.isDefault : m.id === codexId(model))?.levels ?? null;
     return (await (claude ??= claudeEfforts()))[model] ?? null;
   } catch { return null; }
 }

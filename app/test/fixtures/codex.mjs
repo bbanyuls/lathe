@@ -3,7 +3,7 @@
 import { createInterface } from "node:readline";
 import { appendFileSync } from "node:fs";
 const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\n");
-let tools;
+let tools, model;
 function answer(text) {
   send({ method: "item/agentMessage/delta", params: { delta: text } });
   send({ method: "item/completed", params: { item: { type: "agentMessage", text } } });
@@ -13,13 +13,14 @@ function answer(text) {
 createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params, result } = JSON.parse(line);
   if (method === "initialize") send({ id, result: {} });
-  if (method === "model/list") send({ id, result: { data: [{ isDefault: true, supportedReasoningEfforts: ["low", "medium", "high"].map(reasoningEffort => ({ reasoningEffort })) }] } });
+  if (method === "model/list") send({ id, result: { data: [{ model: "small", displayName: "Small", isDefault: false, supportedReasoningEfforts: [{ reasoningEffort: "low" }] }, { model: "general", displayName: "General", isDefault: true, supportedReasoningEfforts: ["low", "medium", "high"].map(reasoningEffort => ({ reasoningEffort })) }] } });
   if (method === "thread/start") {
+    model = params.model;
     tools = params.dynamicTools.map((t) => t.name);
-    send({ id, result: { isolatedDynamicTools: params.isolatedDynamicTools, thread: { id: "thread" } } });
+    send({ id, result: { model, isolatedDynamicTools: params.isolatedDynamicTools, thread: { id: "thread" } } });
   }
   if (method === "turn/start") {
-    appendFileSync(process.env.LATHE_CODEX_LOG, JSON.stringify({ tools, ...params }) + "\n");
+    appendFileSync(process.env.LATHE_CODEX_LOG, JSON.stringify({ tools, model, ...params }) + "\n");
     send({ id, result: {} });
     if (params.input.at(-1).text.endsWith("Read the page")) {
       send({ id: 9, method: "item/tool/call", params: { tool: "read_page", arguments: { url: "https://example.com/hidden" } } });

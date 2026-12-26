@@ -8,7 +8,7 @@ import { Permissions } from "./Permissions";
 import { RISKS } from "./risk";
 import { embed } from "./article";
 import { Icon } from "./icons";
-import { LANG, MODELS, Menu, addFiles, fileUrl, keys, lathe, modKey, num, plain, toast } from "./ui";
+import { LANG, MODELS, CodexOptions, Menu, addFiles, fileUrl, keys, lathe, modKey, num, plain, toast } from "./ui";
 import { staleSteps } from "./stale";
 import { nextAsks, results as resultsOf } from "./nextAsks";
 import { evidence, facts, type Source } from "./trace";
@@ -589,7 +589,10 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
           {mode === "ai" && <>
             <label className="model" title="Model">
               <select aria-label="Model" value={s.settings.model} onChange={(e) => lathe.settings({ model: e.target.value })}>
-                {MODELS.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                <optgroup label="Claude">{MODELS.filter(([id]) => id !== "codex").map(([id, name]) => <option key={id} value={id}>{name}</option>)}</optgroup>
+                <optgroup label="Codex">
+                  <CodexOptions model={model} />
+                </optgroup>
               </select>
               <Icon.down />
             </label>

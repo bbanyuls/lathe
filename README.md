@@ -21,7 +21,7 @@
 
 Lathe is an open source desktop app for data analysis. Ask in plain words, and it works out the answer in R, SQL and Python on your computer. Every step stays there for you to open, change or run again.
 
-It opens CSV, Parquet, Excel and JSON files, connects to DuckDB, SQLite, PostgreSQL and MySQL, and reads R Markdown, Quarto and Jupyter notebooks. Choose Claude or Codex below the message box. The adjacent effort menu adjusts reasoning for the next answer.
+It opens CSV, Parquet, Excel and JSON files, connects to DuckDB, SQLite, PostgreSQL and MySQL, and reads R Markdown, Quarto and Jupyter notebooks. Choose a Claude model, Codex default or a specific installed Codex model below the message box. The adjacent effort menu adjusts reasoning for the next answer.
 
 ## What you get
 

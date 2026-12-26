@@ -38,6 +38,10 @@ try {
   await L("ask", "Read the page");
   assert.match((await L("state")).items.at(-1).text, /paste the link/);
   assert.ok(!(await L("state")).items.some((item: any) => item.kind === "read"));
+  await model.selectOption("codex:small");
+  await w.waitForFunction(() => document.querySelectorAll(".effort option").length === 2);
+  await L("ask", "Use the small model");
+  assert.equal(last().model, "small");
   await model.selectOption("claude-sonnet-5-5"); await effort.selectOption("medium");
   await L("ask", '{"say":"Ready."}');
   assert.match(readFileSync(PROMPT, "utf8"), /--effort[= ]medium/);
