@@ -289,6 +289,7 @@ export type Api = {
   claude(): Promise<ClaudeState>;
   signIn(): Promise<void>; // in a terminal
   usage(): Promise<UsageReport>;
+  readInBrowser(url: string): Promise<string>;
   openLink(url: string): Promise<void>;
   update(): Promise<Update>;
   onUpdate(cb: (u: Update) => void): () => void;

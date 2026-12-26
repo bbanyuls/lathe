@@ -1,4 +1,5 @@
 import { IS_MAC, IS_WIN } from "./platform.js";
+import { readInBrowser } from "./reader.js";
 import { catalog, effortLevels } from "./effort.js";
 import { UsageLog, claudeState, findClaude, inTerminal, signIn, usageReport } from "./claude.js";
 import * as github from "./github.js";
@@ -173,6 +174,7 @@ handle("effortLevels", effortLevels);
 handle("claude", () => claudeState());
 handle("signIn", () => signIn());
 handle("usage", () => usageReport(usage(), need().dir));
+handle("readInBrowser", (url: string) => readInBrowser(win!, url));
 handle("openLink", (url: string) => { if (/^https:\/\//.test(url)) return shell.openExternal(url); });
 handle("update", () => updates.update());
 handle("updateLook", () => updates.look());

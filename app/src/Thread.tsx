@@ -511,6 +511,15 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
     if (mode === "ai") { if (waiting?.kind === "step") void lathe.decide(waiting.id, "change", t); else { void lathe.ask(t, pictures.length ? pictures : undefined, files.length ? files : undefined); setPictures(() => []); setFiles(() => []); } } else { void lathe.runCode(mode, t); setMode("ai"); }
     setDraft("");
   };
+  const importPage = async () => {
+    const link = draft.match(/https:\/\/[^\s<>"]+/i)?.[0].replace(/[.,;:!?)\]}']+$/, "");
+    if (!link) return toast("Paste an HTTPS link into your message first");
+    try {
+      const excerpt = await lathe.readInBrowser(link);
+      if (excerpt) setDraft(draft.trimEnd() + "\n\n" + excerpt.split(/\r\n?|[\n\u2028\u2029]/).map((line) => "> " + line).join("\n") + "\n\n");
+    } catch (e) { toast(plain(e)); }
+    inputRef.current?.focus();
+  };
   const back = (q: Queued) => { void lathe.unqueue(q.id); if (q.pictures) setPictures((p) => [...q.pictures!, ...p]); if (q.files) setFiles((f) => attach(q.files!, f)); const t = draft.trim() ? `${q.text}\n${draft}` : q.text; caret.current = t.length; setDraft(t); };
   const placeholder = mode === "ai"
     ? working ? (waiting ? "Say what to do instead, or run the step above" : "Write what to do next. Esc stops the AI") : s.items.length ? "Ask a follow-up. @ points at a table, step or file" : "Ask about your data. @ points at a table or file"
@@ -541,6 +550,7 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
             <button className="icon-btn compose-tools" title="Add data or write code" aria-label="Message tools" aria-expanded={shown} onClick={open}><Icon.plus /></button>
           )}>{close => <>
             <button className="m-i" onClick={() => { close(); void addFiles().then((from) => { setFiles((f) => attach(f, from)); inputRef.current?.focus(); }); }}><Icon.upload />Add data files…</button>
+            {mode === "ai" && <button className="m-i" onClick={() => { close(); void importPage(); }}><Icon.link />Read link in browser…</button>}
             {mode === "ai" && <button className="m-i" disabled={pictures.length >= MAX_PICTURES} onClick={() => { close(); file.current?.click(); }}><Icon.plot />Show it a picture…</button>}
             <button className="m-i" onClick={() => { close(); openNotebook(); }}><Icon.doc />Open a notebook…</button>
             <button className="m-i" onClick={() => { close(); void lathe.addNote(); }}><Icon.pencil />Write a note</button>
