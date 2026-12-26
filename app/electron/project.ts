@@ -5,7 +5,7 @@ import { readNotebook, type Notebook } from "../src/notebook.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { nativeImage, safeStorage, shell } from "electron";
-import { Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
+import { NOT_DATA, Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
 import { readThread } from "./saved.js";
 import * as env from "./env.js";
 import { MAX_FACTS, tidy } from "../src/projectNotes.js";
@@ -427,6 +427,16 @@ export class Project {
   setPlotTheme(p: PlotTheme) { this.plot = p; for (const s of this.sessions.values()) void s.style(p); }
 
   setSettings(s: Settings) { for (const x of this.sessions.values()) x.state.settings = s; this.push(); }
+
+  /** Take the data out of a zip into data/. Databases in it come out too, for the caller to connect. */
+  async unpack(zip: string, extensions: string[]): Promise<{ files: string[]; left: Record<string, number>; problems: string[] }> {
+    const rt = env.runtime(this.dir, this.envConfig), name = path.basename(zip);
+    const r = await env.run(rt.python, [path.join(this.kernelsDir, "unpack.py"), zip, path.join(this.dir, "data"), extensions.join(), [...NOT_DATA].join()], { env: { ...rt.env, PYTHONIOENCODING: "utf-8" } });
+    let got: { files: string[]; left: Record<string, number>; problems: string[]; error?: string };
+    try { got = JSON.parse(r.out.trim().split("\n").pop()!); } catch { throw new Error(`Lathe couldn’t open ${name}: ${r.out.trim().split("\n").pop() || "Python stopped"}`); }
+    if (got.error) throw new Error(`Lathe couldn’t open ${name}: ${got.error}`);
+    return got;
+  }
 
   refreshFiles() { for (const x of this.sessions.values()) x.refreshFiles(); }
 

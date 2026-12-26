@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Figure, State, StepLang } from "./types";
 import { applyTheme, plotTheme } from "./theme";
 import { Icon } from "./icons";
-import { Dot, IS_MAC, Kbd, Toasts, revealInThread, fileUrl, keys, lathe, modKey, plain, toast, useLocal, unfold } from "./ui";
+import { Dot, IS_MAC, Kbd, Toasts, addFiles, revealInThread, fileUrl, keys, lathe, modKey, plain, toast, useLocal, unfold } from "./ui";
 import { Sidebar, type Page } from "./Sidebar";
 import { ProjectHome } from "./ProjectHome";
 import { Dashboard } from "./Dashboard";
@@ -267,9 +267,7 @@ export function App() {
         const docs = paths.filter((p) => NOTEBOOK.test(p)), data = paths.filter((p) => !NOTEBOOK.test(p));
         for (const d of docs) await openNotebook(d);
         if (docs.length && !data.length) return;
-        const r = await lathe.addFiles(data);
-        const all = [...r.added, ...r.databases];
-        toast(all.length ? `Added ${all.join(", ")}` : "Lathe reads CSV, TSV, Parquet, JSON, Excel, DuckDB and SQLite files, and .Rmd, .qmd, .ipynb and .md notebooks");
+        await addFiles(data);
       }}>
       <div className="body" style={{ gridTemplateColumns: cols }}>
         {side.show && (

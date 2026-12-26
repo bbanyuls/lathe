@@ -275,6 +275,8 @@ export type Chart = { columns: ChartColumn[]; total: number | null; spec: ChartS
 /** What code tried in the scratchpad gave. */
 export type Trial = { ok: boolean; stdout: string; error: string | null; plots: string[]; ms: number; blocks: Block[]; grid?: Grid }; // grid: the last table it showed, with up to 200 rows
 
+/** What came of adding files. notes: what went wrong, in words. */
+export type Added = { added: string[]; databases: string[]; notes: string[] };
 export type Api = {
   state(): Promise<State>;
   onState(cb: (s: State) => void): () => void;
@@ -371,7 +373,7 @@ export type Api = {
   forgetProject(dir: string): Promise<void>;
   newProject(name: string): Promise<{ error?: string }>;
   saveTable(name: string): Promise<{ file?: string; error?: string; updated?: boolean }>;
-  addFiles(paths?: string[]): Promise<{ added: string[]; databases: string[] }>;
+  addFiles(paths?: string[]): Promise<Added>;
   pathFor(file: File): string;
   // environments and packages
   interpreters(lang: "r" | "python"): Promise<Interpreter[]>;

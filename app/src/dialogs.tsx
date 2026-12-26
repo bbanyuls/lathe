@@ -6,7 +6,7 @@ import { LEVELS } from "./Permissions";
 import { printTheme } from "./Results";
 import type { Pane } from "./Panel";
 import type { Page } from "./Sidebar";
-import { IS_MAC, Kbd, MODELS, Seg, Toggle, fileUrl, home, lathe, num, toast } from "./ui";
+import { IS_MAC, Kbd, MODELS, Seg, Toggle, addFiles, fileUrl, home, lathe, num, toast } from "./ui";
 import { sqlName } from "./sqlName";
 import { ClaudeRow, useClaude } from "./Setup";
 import { Usage } from "./Usage";
@@ -460,7 +460,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     ...(q.trim() ? s.project.files.map((f) => ({ group: "Files", text: f.name, run: () => a.open({ kind: "table", view: { kind: "file", name: f.name } }) })) : []),
     ...Object.values(s.tables).map((t) => ({ group: "Tables", text: t.name, sub: `${num(t.rows)} × ${t.cols}`, run: () => a.openTable(t.name) })),
     ...ws.connections.flatMap((c) => c.tables.map((t) => ({ group: "Databases", text: `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`, sub: t.rows != null ? `${num(t.rows)} rows` : `${t.columns.length} columns`, run: () => a.openDb(c.id, t.schema, t.name) }))),
-    { group: "Data", text: "Add data files…", run: async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); } },
+    { group: "Data", text: "Add data files…", run: () => addFiles() },
     { group: "Data", text: "Connect a database…", key: "⌘ ⇧ D", run: a.addDb },
     { group: "Export", text: "See this thread as a report", sub: "PDF, web page, LaTeX, Quarto", run: () => a.open({ kind: "report", form: "report" }) },
     { group: "Export", text: "Make a Quarto script from this thread", run: () => a.open({ kind: "report", form: "script" }) },

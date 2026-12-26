@@ -27,7 +27,7 @@ Everything the app can do, grouped by what you're trying to get done. New here? 
 
 ## Data
 
-- **Drop data in.** Drop CSV, Parquet, Excel or JSON files on the window to copy them into the project's `data/` folder; DuckDB and SQLite files are connected where they are. Lathe never writes to them again.
+- **Drop data in.** Drop CSV, Parquet, Excel or JSON files on the window to copy them into the project's `data/` folder; DuckDB and SQLite files are connected where they are. From a zip, Lathe takes out the files it can read, also from zips inside it, and leaves the rest. Lathe never writes to them again.
 - **Look before you load.** Click a data file in the sidebar to see its first rows and how many there are. **Query** starts one on it in SQL, **Load into thread** makes it a table.
 - **All of the data.** When a query's `LIMIT`, or `nrows` in Python and R, cuts a table, Lathe marks it ("only 5 of 240 rows"), marks what was worked out from it, and tells the AI to load the rest.
 - **Tables that count every row.** Sorting and filtering a table or file look through all of it, not only the 200 rows on screen, so the first row really is the highest. A line below sums up each column (average, median, total, range, missing and more) and follows the filter. Databases are only added up when you ask.

@@ -22,6 +22,7 @@ const DEFAULTS: Settings = {
 };
 const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?|txt)$/i;
 const DB_FILE = /\.(duckdb|db|sqlite3?|ddb)$/i;
+const IN_ZIP = ["csv", "tsv", "parquet", "json", "xlsx", "xls", "duckdb", "ddb", "db", "sqlite", "sqlite3"]; // what comes out of a zip
 
 /** Apps opened from the Finder don't get the terminal's PATH, so Rscript and python3 would be missing. Ask the login shell.
  *  Windows apps get the user's PATH already. */
@@ -252,17 +253,28 @@ handle("newProject", (name: string) => {
   open(dir);
   return {};
 });
-/** Data files are copied into the project; database files are connected where they are. */
+/** Data files are copied into the project; database files are connected where they are. A zip is opened and its data copied. */
 handle("addFiles", async (paths?: string[]) => {
   if (!paths) {
     const pick = await dialog.showOpenDialog(win!, { properties: ["openFile", "multiSelections"], message: "Add data to this project",
-      filters: [{ name: "Data and databases", extensions: ["csv", "tsv", "parquet", "json", "xlsx", "xls", "txt", "duckdb", "db", "sqlite", "sqlite3"] }] });
-    if (pick.canceled) return { added: [], databases: [] };
+      filters: [{ name: "Data and databases", extensions: ["csv", "tsv", "parquet", "json", "xlsx", "xls", "txt", "duckdb", "db", "sqlite", "sqlite3", "zip"] }] });
+    if (pick.canceled) return { added: [], databases: [], notes: [] };
     paths = pick.filePaths;
   }
-  const p = need(), added: string[] = [], databases: string[] = [];
+  const p = need(), added: string[] = [], databases: string[] = [], notes: string[] = [];
+  const connect = async (file: string) => { if (!(await p.addDb({ name: "", kind: /\.(sqlite3?|db)$/i.test(file) ? "sqlite" : "duckdb", path: file })).error) databases.push(path.basename(file)); };
   for (const file of paths) {
-    if (DB_FILE.test(file)) { if (!(await p.addDb({ name: "", kind: /\.(sqlite3?|db)$/i.test(file) ? "sqlite" : "duckdb", path: file })).error) databases.push(path.basename(file)); continue; }
+    if (/\.zip$/i.test(file)) {
+      try {
+        const { files, left, problems } = await p.unpack(file, IN_ZIP);
+        for (const f of files) DB_FILE.test(f) ? await connect(path.join(p.dir, "data", f)) : added.push(`data/${f}`);
+        notes.push(...problems);
+        const kinds = Object.keys(left).filter(Boolean).map((k) => `.${k}`);
+        if (!files.length && !problems.length) notes.push(`${path.basename(file)} has no data Lathe can read${kinds.length ? `, only ${kinds.join(", ")} files` : ""}`);
+      } catch (e) { notes.push((e as Error).message); }
+      continue;
+    }
+    if (DB_FILE.test(file)) { await connect(file); continue; }
     if (!DATA_FILE.test(file)) continue;
     // Copies go in data/, kept apart from what threads make. Lathe never writes to them again.
     if (path.resolve(file).startsWith(path.resolve(p.dir) + path.sep)) continue; // already in the project
@@ -274,7 +286,7 @@ handle("addFiles", async (paths?: string[]) => {
     added.push(`data/${path.basename(dest)}`);
   }
   p.refreshFiles();
-  return { added, databases };
+  return { added, databases, notes };
 });
 
 handle("openNotebook", async (file?: string) => {

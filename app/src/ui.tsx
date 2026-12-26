@@ -30,6 +30,14 @@ let toastId = 0;
 /** What went wrong, without Electron's wrapping. */
 export const plain = (e: unknown) => String((e as Error).message ?? e).replace(/^Error invoking remote method '\w+': (Error: )?/, "");
 export function toast(text: string, action?: ToastMsg["action"]) { const t = { id: ++toastId, text, action }; listeners.forEach((l) => l(t)); }
+/** Add data and say what came of it. No paths: let the person choose. */
+export async function addFiles(paths?: string[]) {
+  if (paths?.some((p) => /\.zip$/i.test(p))) toast("Opening the zip…");
+  const r = await lathe.addFiles(paths), all = [...r.added, ...r.databases];
+  if (all.length) toast(`Added ${all.length > 3 ? `${all.length} files to the project` : all.join(", ")}`);
+  if (r.notes.length) toast(r.notes.join(". "));
+  if (paths && !all.length && !r.notes.length) toast("Lathe reads CSV, TSV, Parquet, JSON, Excel, DuckDB and SQLite files, zips of them, and .Rmd, .qmd, .ipynb and .md notebooks");
+}
 
 /** A table on the clipboard: cells in a spreadsheet, a table in a document, tabs in plain text. */
 export function copyTable(header: string[], rows: string[][]) {

@@ -25,7 +25,7 @@ import { checks, checkText } from "../src/modelChecks.js";
 const TOOLS = ["run_sql", "run_r", "run_python", "look_at_table", "prepare_paper", "remember", "read_article", "edit_article", "pin_chart"].map((t) => `mcp__lathe__${t}`);
 const kernelFor = (lang: StepLang): Lang => (lang === "r" ? "r" : "python");
 const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?)$/i;
-const NOT_DATA = new Set(["r-packages.json", "package.json", "package-lock.json", "tsconfig.json"]); // project files, not data
+export const NOT_DATA = new Set(["r-packages.json", "package.json", "package-lock.json", "tsconfig.json"]); // project files, not data
 const g4 = (v: unknown) => (typeof v === "number" ? Number(v.toPrecision(4)) : v);
 /** One line per column for the AI: the same summary the user sees in the Columns view. */
 const profileLine = (c: ColumnProfile) => [

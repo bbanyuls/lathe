@@ -8,7 +8,7 @@ import { Permissions } from "./Permissions";
 import { RISKS } from "./risk";
 import { embed } from "./article";
 import { Icon } from "./icons";
-import { LANG, MODELS, Menu, fileUrl, keys, lathe, modKey, num, plain, toast } from "./ui";
+import { LANG, MODELS, Menu, addFiles, fileUrl, keys, lathe, modKey, num, plain, toast } from "./ui";
 import { staleSteps } from "./stale";
 import { nextAsks, results as resultsOf } from "./nextAsks";
 import { evidence, facts, type Source } from "./trace";
@@ -220,7 +220,7 @@ export function Start({ s, suggest, openNotebook, addDb }: { s: State; suggest: 
     [<Icon.doc />, "Plan a LaTeX paper", `Prepare a short research paper using ${target}. Start by proposing a question, then check data quality and plan a figure and a results table for LaTeX export. Ask me before fitting a model.`],
   ];
   if (!source) return <div className="ideas">
-    <button title="CSV, Parquet, Excel or JSON. Or drop them on the window" onClick={async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); }}><Icon.upload />Add data files</button>
+    <button title="CSV, Parquet, Excel, JSON, or a zip of them. Or drop them on the window" onClick={() => addFiles()}><Icon.upload />Add data files</button>
     <button title="DuckDB, SQLite, Postgres or MySQL, read-only" onClick={addDb}><Icon.db />Connect a database</button>
     <button title="R Markdown, Quarto, Jupyter or Markdown. Nothing runs until you say so" onClick={openNotebook}><Icon.doc />Open a notebook</button>
   </div>;
@@ -511,7 +511,7 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
           <Menu className="compose-menu" button={(open, shown) => (
             <button className="icon-btn compose-tools" title="Add data or write code" aria-label="Message tools" aria-expanded={shown} onClick={open}><Icon.plus /></button>
           )}>{close => <>
-            <button className="m-i" onClick={async () => { close(); await lathe.addFiles(); }}><Icon.upload />Add data files…</button>
+            <button className="m-i" onClick={() => { close(); void addFiles(); }}><Icon.upload />Add data files…</button>
             {mode === "ai" && <button className="m-i" disabled={pictures.length >= MAX_PICTURES} onClick={() => { close(); file.current?.click(); }}><Icon.plot />Show it a picture…</button>}
             <button className="m-i" onClick={() => { close(); openNotebook(); }}><Icon.doc />Open a notebook…</button>
             <button className="m-i" onClick={() => { close(); void lathe.addNote(); }}><Icon.pencil />Write a note</button>
