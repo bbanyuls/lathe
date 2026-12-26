@@ -89,7 +89,7 @@ export type Live = { thread: string; at: number; text: string; doing: string };
 export type Appearance = "system" | "light" | "dark";
 export type Settings = {
   model: string;
-  effort?: "auto" | "low" | "medium" | "high" | "xhigh" | "max";
+  efforts?: Record<string, string>;
   ask: "talk" | "always" | "risky" | "never"; // what the AI may do on its own; see Permissions.tsx
   shareRows: boolean;
   notify: boolean; // say so when an answer is ready and Lathe is not in front
@@ -284,6 +284,7 @@ export type Api = {
   state(): Promise<State>;
   onState(cb: (s: State) => void): () => void;
   onLive(cb: (l: Live) => void): () => void;
+  effortLevels(model: string): Promise<string[] | null>;
   claude(): Promise<ClaudeState>;
   signIn(): Promise<void>; // in a terminal
   usage(): Promise<UsageReport>;

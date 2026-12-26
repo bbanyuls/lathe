@@ -675,9 +675,10 @@ ${model === "codex" ? "- Use read_page to read a public HTTPS link the user supp
     let completed = false;
     const codex = this.state.settings.model === "codex";
     if (!fixing) this.state.items.push({ kind: "you", text, ...(codex ? { provider: "codex" as const } : {}), ...(pictures?.length ? { pictures } : {}), ...(files?.length ? { files } : {}), ...(this.sessionId && !this.said ? {} : { at: this.said }) });
-    const from = this.state.items.length, { model, effort: choice } = this.state.settings; // what this answer adds, and who gives it
+    const from = this.state.items.length, { model, efforts } = this.state.settings; // what this answer adds, and who gives it
     this.state.agent = { ...this.state.agent, status: "working", error: null, fixing: fixing?.id, since: Date.now() };
     this.changed();
+    const choice = efforts?.[model];
     const effort = choice === "auto" ? undefined : choice;
     const abort = this.abort = new AbortController(), pages = new Map<string, string>(); // web pages it asked for, by call
     try {
@@ -741,7 +742,7 @@ ${model === "codex" ? "- Use read_page to read a public HTTPS link the user supp
       const q = query({
         prompt: pictures?.length ? withPictures(news.text + text, pictures, path.resolve(this.opts.work, "pictures")) : news.text + text,
         options: {
-          model, effort,
+          model, effort: effort === "low" || effort === "medium" || effort === "high" || effort === "xhigh" || effort === "max" ? effort : undefined,
           cwd: this.dir,
           tools: ["WebFetch"],
           // Check every fetch, including domains the CLI would allow without a permission prompt.

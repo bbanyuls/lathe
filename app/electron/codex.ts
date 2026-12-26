@@ -87,3 +87,32 @@ export async function askCodex(turn: Turn): Promise<Spent> {
     child.kill();
   }
 }
+
+/** Discover levels for the default Codex model without starting a turn. */
+export async function codexEffort(): Promise<string[]> {
+  const bin = executable();
+  if (!bin) throw new Error("No Codex installation");
+  const child = spawn(bin, ["app-server"], { windowsHide: true, timeout: 10000 });
+  const lines = createInterface({ input: child.stdout });
+  child.on("error", () => lines.close());
+  child.stdin.on("error", () => lines.close());
+  child.stderr.resume();
+  const send = (msg: unknown) => child.stdin.write(JSON.stringify(msg) + "\n");
+  try {
+    send({ id: 1, method: "initialize", params: { clientInfo: { name: "lathe", version: "1.0" }, capabilities: { experimentalApi: true } } });
+    for await (const line of lines) {
+      const { id, result, error } = JSON.parse(line);
+      if (error) break;
+      if (id === 1) {
+        send({ method: "initialized" });
+        send({ id: 2, method: "model/list", params: {} });
+      } else if (id === 2) {
+        const models = z.array(z.object({ isDefault: z.boolean(), supportedReasoningEfforts: z.array(z.object({ reasoningEffort: z.string() })) })).parse(result.data);
+        const model = models.find((m) => m.isDefault);
+        if (!model) break;
+        return model.supportedReasoningEfforts.map((e) => e.reasoningEffort);
+      }
+    }
+    throw new Error("No Codex model catalog");
+  } finally { lines.close(); child.stdin.end(); child.kill(); }
+}

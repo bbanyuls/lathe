@@ -13,6 +13,7 @@ function answer(text) {
 createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params, result } = JSON.parse(line);
   if (method === "initialize") send({ id, result: {} });
+  if (method === "model/list") send({ id, result: { data: [{ isDefault: true, supportedReasoningEfforts: ["low", "medium", "high"].map(reasoningEffort => ({ reasoningEffort })) }] } });
   if (method === "thread/start") {
     tools = params.dynamicTools.map((t) => t.name);
     send({ id, result: { isolatedDynamicTools: params.isolatedDynamicTools, thread: { id: "thread" } } });

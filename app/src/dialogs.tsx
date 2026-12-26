@@ -177,6 +177,7 @@ function PlotSample({ s, systemDark }: { s: State; systemDark: boolean }) {
 export const SHORTCUTS: [string, string][] = [
   ["⌘ K", "Commands and search"], ["⌘ N", "New thread"], ["⌘ ⇧ N", "New project"], ["⌘ O", "Open a project folder"],
   ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide the side panel"], ["⌘ 1", "Plots"], ["⌘ 2", "Table"], ["⌘ 3", "Data"], ["⌘ 4", "Models"], ["⌘ 5", "Quarto script"], ["⌘ 6", "LaTeX paper"],
+  ["⌘ ⇧ E", "Choose reasoning effort"], ["Ctrl ⇧ ,", "Decrease effort"], ["Ctrl ⇧ .", "Increase effort"],
   ["⌘ L", "Focus the composer"], ["⌘ ,", "Settings"], ["⌘ ⇧ D", "Connect a database"], ["⌘ ⇧ L", "Switch light and dark"],
   ["↵", "Run the proposed step"], ["E", "Edit the proposed step"], ["S", "Skip the proposed step"], ["Esc", "Stop the AI or close"],
 ];

@@ -10,6 +10,12 @@ try {
   const L = (name: string, ...args: any[]) => w.evaluate(([n, a]: any) => (window as any).lathe[n](...a), [name, args]);
   const model = w.getByLabel("Model", { exact: true }), effort = w.getByLabel("Reasoning effort");
   await model.selectOption("codex"); await effort.selectOption("high");
+  await w.waitForFunction(() => document.querySelectorAll(".effort option").length === 4);
+  const box = w.locator(".composer textarea");
+  await box.press("Control+Shift+Comma");
+  await until(w, s => s.settings.efforts?.codex === "medium");
+  await box.press("Control+Shift+Period");
+  await until(w, s => s.settings.efforts?.codex === "high");
   const last = () => JSON.parse(readFileSync(LOG, "utf8").trim().split("\n").at(-1)!);
   const propose = async () => {
     await w.fill(".composer textarea", "Sum these"); await w.keyboard.press("Enter");
@@ -35,6 +41,10 @@ try {
   await model.selectOption("claude-sonnet-5-5"); await effort.selectOption("medium");
   await L("ask", '{"say":"Ready."}');
   assert.match(readFileSync(PROMPT, "utf8"), /--effort[= ]medium/);
+  await model.selectOption("codex");
+  await w.waitForSelector(".effort option[value=auto]:checked", { state: "attached", timeout: 3000 });
+  await model.selectOption("claude-sonnet-5-5");
+  await w.waitForSelector(".effort option[value=medium]:checked", { state: "attached", timeout: 3000 });
   await w.setViewportSize({ width: 900, height: 640 });
   assert.ok(await w.locator(".cbar").evaluate((bar: HTMLElement) => bar.scrollWidth <= bar.clientWidth));
   console.log("ok   provider, effort, approval, stop, history and talk only");

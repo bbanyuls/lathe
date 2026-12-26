@@ -450,11 +450,28 @@ function Proposal({ step, ask }: { step: Step; ask: State["settings"]["ask"] }) 
   );
 }
 
+const effortNames: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra", persistent: "Persistent" };
+const fallbackEffort = ["low", "medium", "high", "xhigh", "max"];
+
 export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft, setDraft, inputRef, pictures, setPictures, files, setFiles }: {
   files: Attached[]; setFiles: (f: (p: Attached[]) => Attached[]) => void;
   pictures: string[]; setPictures: (f: (p: string[]) => string[]) => void;
   s: State; privacy: () => void; openNotebook: () => void; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
+  const { model, efforts } = s.settings;
+  const effortMenu = useRef<HTMLSelectElement>(null);
+  const [catalog, setCatalog] = useState<Record<string, string[]>>({});
+  useEffect(() => {
+    let current = true;
+    void lathe.effortLevels(model).then((levels) => {
+      if (current && levels) setCatalog((old) => ({ ...old, [model]: levels }));
+    });
+    return () => { current = false; };
+  }, [model]);
+  const levels = ["auto", ...(catalog[model] ?? fallbackEffort)];
+  const savedEffort = efforts?.[model] ?? "auto";
+  const effort = levels.includes(savedEffort) ? savedEffort : "auto";
+  const setEffort = (level: string) => lathe.settings({ efforts: { ...efforts, [model]: level } });
   const [mention, setMention] = useState<{ from: number; q: string } | null>(null); // an @ being typed
   const [at, setAt] = useState(0);
   const options = !mention ? [] : match([
@@ -537,6 +554,17 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
           onPaste={(e) => { const files = [...e.clipboardData.files].filter(isPicture); if (files.length && mode === "ai") { e.preventDefault(); add(files); } }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
+            if (mode === "ai" && e.shiftKey && effortMenu.current) {
+              if (modKey(e) && e.key.toLowerCase() === "e") {
+                e.preventDefault(); effortMenu.current.focus(); effortMenu.current.showPicker(); return;
+              }
+              if (e.ctrlKey && (e.code === "Comma" || e.code === "Period")) {
+                e.preventDefault();
+                const next = levels[levels.indexOf(effort) + (e.code === "Period" ? 1 : -1)];
+                if (!e.repeat && next) void setEffort(next);
+                return;
+              }
+            }
             if (options.length) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setAt((at + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length); return; }
               if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); choose(options[at]); return; }
@@ -565,17 +593,12 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
               </select>
               <Icon.down />
             </label>
-            <label className="effort" title="Reasoning effort. Higher levels can take longer and use more tokens.">
-              <select aria-label="Reasoning effort" value={s.settings.effort ?? "auto"} onChange={(e) => lathe.settings({ effort: e.target.value as State["settings"]["effort"] })}>
-                <option value="auto">Auto effort</option>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-                <option value="xhigh">Extra high</option>
-                <option value="max">Max</option>
+            {levels.length > 1 && <label className="effort" title={keys("Reasoning effort · ⌘⇧E · Ctrl⇧, / Ctrl⇧.")}>
+              <select ref={effortMenu} aria-label="Reasoning effort" value={effort} onChange={(e) => void setEffort(e.target.value)}>
+                {levels.map((level) => <option key={level} value={level}>{level === "auto" ? "Auto effort" : effortNames[level] ?? level}</option>)}
               </select>
               <Icon.down />
-            </label>
+            </label>}
           </>}
         </div>
       </div>
