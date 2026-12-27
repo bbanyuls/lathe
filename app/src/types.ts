@@ -77,7 +77,7 @@ export type Look = { name: string; text: string; at: number };
 export type Diff = { cols_before?: number; rows_before: number; rows_after: number; added_columns: string[]; removed_columns: string[] } | null;
 
 /** A note's `made` is what Lathe itself wrote in it, such as a check's result: numbers from there count as traced. */
-export type Item = { kind: "you"; text: string; provider?: "codex"; at?: string; pictures?: string[]; files?: Attached[] } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "wrote"; id: string; to?: "dashboard" } | { kind: "read"; id: string; url: string } | { kind: "error"; text: string }; // learned: the AI noted a fact. read: it read a web page
+export type Item = { kind: "search"; text: string } | { kind: "you"; text: string; provider?: "codex"; at?: string; pictures?: string[]; files?: Attached[] } | { kind: "say"; text: string } | { kind: "note"; id: string; text: string; made?: string } | { kind: "step"; id: string } | { kind: "learned"; id: string } | { kind: "wrote"; id: string; to?: "dashboard" } | { kind: "read"; id: string; url: string } | { kind: "error"; text: string }; // learned: the AI noted a fact. read: it read a web page
 
 /** A message written while the AI was working. It goes next, in order. */
 export type Queued = { id: string; text: string; pictures?: string[]; files?: Attached[] };

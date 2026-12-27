@@ -31,6 +31,11 @@ async function turn(said) {
   const text = said.replace(/^<lathe>[\s\S]*?<\/lathe>\s*/, ""); // what Lathe adds about the project isn't the question
   if (process.env.LATHE_CLAUDE_PROMPT) appendFileSync(process.env.LATHE_CLAUDE_PROMPT, "\n" + said);
   send({ type: "system", subtype: "init", session_id, apiKeySource: "none", tools: [], mcp_servers: [], model: "test", cwd: process.cwd(), permissionMode: "default", slash_commands: [], output_style: "default", uuid: crypto.randomUUID() });
+  if (process.argv.some(arg => arg === "--tools=WebSearch" || arg === "WebSearch") && process.argv.includes("--no-session-persistence")) {
+    send({ type: "assistant", session_id, uuid: crypto.randomUUID(), parent_tool_use_id: null, message: { role: "assistant", content: [{ type: "tool_use", id: "search1", name: "WebSearch", input: { query: text } }] } });
+    send({ type: "result", subtype: "success", is_error: false, session_id, uuid: crypto.randomUUID(), result: "Found " + said, usage: { input_tokens: 10, output_tokens: 5 } });
+    return;
+  }
   if (!begun) { begun = true; await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } }); }
   const script = process.env.LATHE_CLAUDE_SCRIPT ? JSON.parse(readFileSync(process.env.LATHE_CLAUDE_SCRIPT, "utf8"))[text.trim()] : undefined;
   for (const order of script ?? text.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l))) {

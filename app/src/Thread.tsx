@@ -76,6 +76,7 @@ export function Thread({ s, a }: { s: State; a: ThreadActions }) {
     }
     if (it.kind === "wrote" && it.to === "dashboard") return <div className="learned"><Icon.plot /><button className="link" onClick={a.showDashboard}>Added to the dashboard</button></div>;
     if (it.kind === "wrote") return <div className="learned"><Icon.pencil /><button className="link" onClick={a.showArticle}>Changed the article</button></div>;
+    if (it.kind === "search") return <div className="learned"><Icon.search /><span>Web search</span><span className="ell" title={it.text}>{it.text}</span></div>;
     if (it.kind === "read") return <div className="learned"><Icon.link /><span>Read</span><button className="link ell" title={`Open ${it.url}`} onClick={() => void lathe.openLink(it.url.replace(/^http:/, "https:"))}>{it.url.replace(/^https?:\/\/(www\.)?/, "")}</button></div>;
     if (it.kind === "error") return <><p className="say err">{it.text}</p>{n === s.items.length - 1 && <Setup s={s} only />}</>;
     const step = s.steps[it.id], old = stale.get(step.id);
@@ -550,6 +551,7 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
             <button className="icon-btn compose-tools" title="Add data or write code" aria-label="Message tools" aria-expanded={shown} onClick={open}><Icon.plus /></button>
           )}>{close => <>
             <button className="m-i" onClick={() => { close(); void addFiles().then((from) => { setFiles((f) => attach(f, from)); inputRef.current?.focus(); }); }}><Icon.upload />Add data files…</button>
+            {mode === "ai" && <button className="m-i" onClick={() => { close(); setDraft("/search " + draft.replace(/^\/search\s*/i, "")); inputRef.current?.focus(); }}><Icon.search />Search the web…</button>}
             {mode === "ai" && <button className="m-i" onClick={() => { close(); void importPage(); }}><Icon.link />Read link in browser…</button>}
             {mode === "ai" && <button className="m-i" disabled={pictures.length >= MAX_PICTURES} onClick={() => { close(); file.current?.click(); }}><Icon.plot />Show it a picture…</button>}
             <button className="m-i" onClick={() => { close(); openNotebook(); }}><Icon.doc />Open a notebook…</button>

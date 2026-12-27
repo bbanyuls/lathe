@@ -59,6 +59,14 @@ try {
   ok("nor a file", !last().may && (await reads()).length === 1);
   await send("And again", "https://example.org/story/");
   ok("a link from an earlier message still counts", last().may);
+  const lookup = async (url: string) => {
+    const question = "Look that up " + (url.includes("example.org") ? "again" : "elsewhere");
+    writeFileSync(SCRIPT, JSON.stringify({ [question]: [{ search_web: { url } }] }));
+    await L("ask", question);
+    return (await L("state")).items.filter((i: any) => i.kind === "search").length;
+  };
+  ok("native search only gets the supplied link", await lookup("https://example.org/story") === 1);
+  ok("quoted links cannot trigger search", await lookup("https://other.example/") === 1);
   await L("settings", { ask: "never" }); await send("Go on", "https://other.example/");
   ok("full access opens any", last().may);
 } catch (e) { bad++; console.log("FAIL", e); await w.screenshot({ path: `${SHOTS}/links-fail.png` }); }
