@@ -34,17 +34,30 @@ export function ClaudeRow({ c }: { c: ClaudeState }) {
 export function Setup({ s, only, showEnv }: { s: State; only?: boolean; showEnv?: () => void }) {
   const c = useClaude(), py = s.kernels.python, r = s.kernels.r;
   const claude = !isCodex(s.settings.model) && c && !(c.installed && c.signedIn), python = !only && !!py.problem;
-  if (!claude && !python) return null;
-  const lang = (l: "python" | "r", name: string, why: string, url: string) => {
-    const k = s.kernels[l];
-    return k.missing?.length
-      ? <div className="setup-row"><div className="rt"><b>Add {k.missing.join(", ")} to {name}</b><small>{why}</small></div><button className="btn sm" onClick={showEnv}>Open Environment</button></div>
-      : <div className="setup-row"><div className="rt"><b>Install {name}</b><small>{why} Restart Lathe when it’s done.</small></div><button className="btn sm" onClick={() => lathe.openLink(url)}>Get {name}</button></div>;
+  const [pending, setPending] = useState<"python" | "r" | null>(null);
+  const optionalR = !only && !!r.problem;
+  if (!claude && !python && !optionalR) return null;
+  const setup = async (lang: "python" | "r") => {
+    setPending(lang);
+    try {
+      const { error } = await lathe.setupRuntime(lang);
+      if (error) toast(error);
+    } catch (e) { toast(plain(e)); }
+    finally { setPending(null); }
   };
+  const button = (lang: "python" | "r", label: string) =>
+    <button className="btn sm pri" disabled={!!pending || s.workspace.env.job?.status === "running"} onClick={() => setup(lang)}>
+      {pending === lang ? "Installing…" : label}
+    </button>;
   return <section className="setup" aria-label="Finish setting up">
     <h2>{only ? "Claude isn’t ready" : "Finish setting up"}</h2>
     {claude && <ClaudeRow c={c} />}
-    {python && lang("python", "Python", "It opens your data, and runs Python and SQL.", "https://www.python.org/downloads/")}
-    {python && r.problem && lang("r", "R", "Only if you work in R.", "https://cran.r-project.org/")}
+    {python && <div className="setup-row"><div className="rt"><b>Install Python for this project</b>
+      <small>Downloads uv if needed, then sets up Python and the packages for data and SQL in this folder.</small></div>
+      <button className="btn sm ghost" onClick={showEnv}>Environment</button>{button("python", "Set up Python")}</div>}
+    {optionalR && <div className="setup-row"><div className="rt"><b>R (optional)</b>
+      <small>{r.missing?.includes("jsonlite") ? "Install jsonlite in this project to run R steps." : "Run the official R installer, then restart Lathe."}</small></div>
+      {r.missing?.includes("jsonlite") ? button("r", "Install jsonlite") :
+        <button className="btn sm" onClick={() => lathe.openLink(IS_WIN ? "https://cran.r-project.org/bin/windows/base/" : "https://cran.r-project.org/bin/macosx/")}>Get R</button>}</div>}
   </section>;
 }

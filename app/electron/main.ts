@@ -1,3 +1,4 @@
+import { useCachedUv } from "./uv.js";
 import { IS_MAC, IS_WIN } from "./platform.js";
 import { readInBrowser } from "./reader.js";
 import { catalog, effortLevels } from "./effort.js";
@@ -308,6 +309,7 @@ handle("openNotebook", async (file?: string) => {
 });
 handle("saveTable", (name: string) => need().saveTable(name));
 handle("interpreters", (lang: "r" | "python") => need().interpreters(lang));
+handle("setupRuntime", (lang: "python" | "r") => need().setupRuntime(lang));
 handle("setEnv", (lang: "r" | "python", choice: any) => need().setEnv(lang, choice));
 handle("packages", (lang: "r" | "python") => need().packages(lang));
 handle("install", (lang: "r" | "python", names: string[]) => need().install(lang, names));
@@ -336,6 +338,7 @@ if (hiddenTest) process.on("uncaughtException", (e) => { console.error("MAIN PRO
 
 app.whenReady().then(() => {
   usePathFromShell();
+  useCachedUv();
   findClaude();
   settings = { ...DEFAULTS, ...readJson(userFile("settings.json"), {}) };
   recent = readJson(userFile("recent.json"), [] as Workspace["recent"]).filter((r) => existsSync(r.dir));

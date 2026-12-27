@@ -384,6 +384,7 @@ export type Api = {
   pathFor(file: File): string;
   // environments and packages
   interpreters(lang: "r" | "python"): Promise<Interpreter[]>;
+  setupRuntime(lang: "python" | "r"): Promise<{ error?: string }>;
   setEnv(lang: "r" | "python", choice: EnvConfig["python"] | EnvConfig["r"]): Promise<{ error?: string }>;
   packages(lang: "r" | "python"): Promise<Pkg[] | { error: string }>;
   install(lang: "r" | "python", names: string[]): Promise<{ ok: boolean; error?: string }>;

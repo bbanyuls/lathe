@@ -1,11 +1,11 @@
 // Where a project's R and Python come from, and the packages in them.
 // Python: a uv project (pyproject.toml + uv.lock + .venv, so `uv sync` rebuilds it anywhere) or a Python on this computer.
 // R: a library inside the project (.lathe/r-library, versions noted in r-packages.json) or the shared one.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { EnvConfig, Interpreter, Pkg } from "../src/types.js";
-import { PYTHON, RSCRIPT, findOnPath, rCandidates, sourceOf as source, venvPython } from "./platform.js";
+import { IS_MAC, PYTHON, RSCRIPT, findOnPath, rCandidates, sourceOf as source, venvPython } from "./platform.js";
 import { emptyStore, fromStore, storeSize, toStore } from "./rstore.js";
 export { venvPython };
 
@@ -20,7 +20,10 @@ const which = (cmd: string) => findOnPath(cmd) ?? cmd;
 const real = (p: string) => { try { return realpathSync(p); } catch { return p; } };
 
 export function defaultEnv(): EnvConfig {
-  return { python: { mode: "system", path: which(PYTHON) }, r: { mode: "shared", path: which(RSCRIPT) } };
+  let python = findOnPath(PYTHON);
+  // Avoid triggering the macOS developer tools prompt or the Microsoft Store.
+  if (IS_MAC && python === "/usr/bin/python3" && spawnSync("/usr/bin/xcode-select", ["-p"]).status !== 0) python = null;
+  return { python: { mode: "system", path: python ?? "" }, r: { mode: "shared", path: which(RSCRIPT) } };
 }
 
 export const rLibrary = (dir: string) => path.join(dir, ".lathe", "r-library");
@@ -38,6 +41,7 @@ export function runtime(dir: string, c: EnvConfig): Runtime {
 
 /** Run a command, passing each output line on as it comes. */
 export function run(cmd: string, args: string[], opts: { cwd?: string; env?: Record<string, string> }, line: (l: string) => void = () => {}) {
+  if (!cmd) return Promise.resolve({ code: 127, out: "Set up Python for this project first." });
   return new Promise<{ code: number; out: string }>((resolve) => {
     const p = spawn(cmd, args, { cwd: opts.cwd, env: { ...process.env, ...opts.env, NO_COLOR: "1" } });
     let out = "", rest = "";
@@ -134,6 +138,7 @@ export async function listPackages(lang: Lang, dir: string, c: EnvConfig): Promi
 export async function install(lang: Lang, dir: string, c: EnvConfig, names: string[], log: (l: string) => void) {
   const rt = runtime(dir, c);
   if (lang === "python") {
+    if (!rt.python) return { ok: false, error: "Set up Python for this project first." };
     const r = c.python.mode === "uv" ? await run("uv", ["add", ...names], { cwd: dir }, log)
       : findOnPath("uv") ? await run("uv", ["pip", "install", "--python", rt.python, ...names], { cwd: dir }, log)
       : await run(rt.python, ["-m", "pip", "install", "--disable-pip-version-check", ...names], { cwd: dir }, log); // a computer without uv still has pip
