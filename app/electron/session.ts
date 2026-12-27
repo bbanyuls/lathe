@@ -72,7 +72,7 @@ async function* withPictures(text: string, files: string[], dir: string) {
 }
 /** What the user chose for a step the AI wants to run. */
 type Decision = { choice: "run" | "skip"; text?: string } | { choice: "change"; text: string };
-export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; onLive?: (l: Omit<Live, "thread">) => void; plotForAI?: (file: string) => Buffer; facts?: () => Fact[]; learn?: (text: string) => Fact | undefined; article?: { read(): string; write(old: string, next: string, steps: Step[]): { error?: string } }; db: DbHost; runtime: () => Runtime; envNote: () => string; install?: (lang: "python" | "r", names: string[]) => Promise<{ ok: boolean; error?: string }>; ownEnv?: (lang: "python" | "r") => boolean; threads: () => { id: string; title: string }[]; scratch?: boolean; pin?: (p: Omit<Pin, "id">) => Pin | undefined; onUse?: (u: Spent & { model: string }) => void };
+export type SessionOptions = { dir: string; work: string; kernelsDir: string; settings: Settings; onChange: (s: Session) => void; onLive?: (l: Omit<Live, "thread">) => void; plotForAI?: (file: string) => Buffer; facts?: () => Fact[]; learn?: (text: string) => Fact | undefined; article?: { read(): string; write(old: string, next: string, steps: Step[]): { error?: string } }; db: DbHost; runtime: () => Runtime; envNote: () => string; install?: (lang: "python" | "r", names: string[]) => Promise<{ ok: boolean; error?: string }>; ownEnv?: (lang: "python" | "r") => boolean; adopt?: (names: string[]) => Promise<{ ok: boolean; error?: string }>; threads: () => { id: string; title: string }[]; scratch?: boolean; pin?: (p: Omit<Pin, "id">) => Pin | undefined; onUse?: (u: Spent & { model: string }) => void };
 
 /** The packages an install step names, also after the user edited it. */
 export function packagesIn(code: string, lang: "python" | "r"): string[] {
@@ -381,6 +381,7 @@ export class Session {
     const old = step.plots;
     const reply = await this.kernels[lang].run(`${step.id}-${Date.now().toString(36)}`, step.code, { lang: step.lang, save_as: step.saveAs, step: step.id });
     for (const p of old) if (!(reply.plots ?? []).includes(p)) rmSync(p, { force: true });
+    if (step.lang === "r" && reply.ok) await this.adoptOutside(reply);
     step.status = reply.ok ? "done" : "error";
     step.stdout = reply.stdout ?? ""; step.error = reply.error; step.plots = reply.plots ?? []; step.ms = reply.ms ?? 0;
     step.blocks = (reply.blocks ?? []).map(block);
@@ -398,6 +399,19 @@ export class Session {
     this.state.kernels[lang].parquet = this.kernels[lang].parquet;
     this.changed();
     return reply;
+  }
+
+  /** A project with its own R library also sees your personal and the computer's libraries. What a step loaded from them is copied into the project's,
+   *  so the project runs on another computer too. One already copied but still loaded from the old place isn't copied again. Lathe's own kernel packages and those that come with R stay where they are. */
+  private async adoptOutside(reply: RunReply) {
+    if (!this.opts.adopt || !this.opts.ownEnv?.("r")) return;
+    const r = await this.kernels.r.run("pkgs-outside", `local({ lib <- normalizePath(.libPaths()[1]); keep <- normalizePath(c(lib, .Library)); ns <- setdiff(loadedNamespaces(), c("base", "jsonlite", "nanoparquet")); out <- ns[!(vapply(ns, function(n) normalizePath(dirname(getNamespaceInfo(n, "path"))), "") %in% keep)]; cat(out[!dir.exists(file.path(lib, out))], sep = ",") })`);
+    const names = (r.stdout ?? "").trim().split(",").filter(Boolean);
+    if (!r.ok || !names.length) return;
+    const done = await this.opts.adopt(names);
+    if (!done.ok) return; // tried again after the next R step
+    const note = `\nCopied ${names.join(", ")} into this project's R library, so the project has ${names.length > 1 ? "them" : "it"} on any computer.`;
+    reply.stdout = (reply.stdout ?? "") + note;
   }
 
   /** `d <- read.csv("a.csv", nrows = 5)`: a table that holds only the first rows of its file. SQL's LIMIT is seen where the query runs. */
