@@ -541,7 +541,9 @@ export class Session {
             const missing = packages.map((n) => n.trim()).filter((n) => !have.has(n.toLowerCase().replace(/[_]/g, "-").replace(/[<>=!~\[].*/, "")));
             if (!missing.length) return say(`Already installed: ${packages.join(", ")}. Use it.`);
             // A project's own environment changes only this project. A Python or R shared with the rest of the computer is asked about even with full access.
-            const rt = this.opts.runtime(), where = language === "python" ? rt.python : rt.r, own = this.opts.ownEnv?.(language) ?? false;
+            const rt = this.opts.runtime(), own = this.opts.ownEnv?.(language) ?? false;
+            // Name where the package goes: a project's R library is a folder in the project, not the Rscript that loads it.
+            const where = language === "python" ? rt.python : own ? rt.env.R_LIBS?.split(path.delimiter)[0] ?? rt.r : rt.r;
             const into = own ? `# Into this project's own environment (${where})` : `# Into ${where}, shared with other projects and programs on this computer`;
             const code = language === "python" ? `# ${why}\n${into}\n%pip install ${missing.join(" ")}` : `# ${why}\n${into}\ninstall.packages(c(${missing.map((n) => JSON.stringify(n)).join(", ")}))`;
             const step = this.newStep(language, `Install ${missing.join(", ")}`, code, "ai");
