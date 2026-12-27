@@ -238,7 +238,7 @@ export class Session {
   /** Which of the usual packages each language has, so the AI only writes code that will run. */
   async findPackages() {
     const [r, py] = await Promise.all([
-      this.kernels.r.run("pkgs-r", `cat(Filter(function(p) requireNamespace(p, quietly = TRUE), c("dplyr","tidyr","fixest","ggplot2","data.table","readr","lubridate","broom","modelsummary","plm","sandwich","lmtest","ranger","glmnet","xgboost","tidymodels","nanoparquet")), sep = ",")`),
+      this.kernels.r.run("pkgs-r", `cat(Filter(function(p) nzchar(system.file(package = p)), c("dplyr","tidyr","fixest","ggplot2","data.table","readr","lubridate","broom","modelsummary","plm","sandwich","lmtest","ranger","glmnet","xgboost","tidymodels","nanoparquet")), sep = ",")`),
       this.kernels.python.run("pkgs-py", `import importlib.util as _u\nprint(",".join(p for p in ["numpy","pandas","duckdb","matplotlib","seaborn","scipy","statsmodels","sklearn","convergence_clubs","pyarrow","linearmodels","xgboost","lightgbm"] if _u.find_spec(p)))`),
     ]);
     this.state.kernels.r.packages = (r.stdout ?? "").trim().split(",").filter(Boolean);
