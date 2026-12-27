@@ -110,6 +110,8 @@ async function run(turn: Turn, lookup?: { cwd: string; searched(): void }): Prom
     lines.close();
     child.stdin.end();
     child.kill();
+    // Windows won't delete a folder a process still runs in, and the caller deletes the search's folder next.
+    if (child.exitCode === null && child.signalCode === null) await new Promise((done) => { child.once("close", done); setTimeout(done, 5000); });
   }
 }
 /** Start `codex app-server`. Windows can't run a script or a .cmd directly: a .js goes through Electron's Node, a .cmd through the shell, as for Claude. */

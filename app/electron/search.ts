@@ -35,6 +35,6 @@ export async function searchWeb(model: string, text: string, signal: AbortSignal
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", stop);
-    rmSync(cwd, { recursive: true, force: true });
+    try { rmSync(cwd, { recursive: true, force: true }); } catch { /* a folder left in the temp directory does no harm; the answer still counts */ }
   }
 }
