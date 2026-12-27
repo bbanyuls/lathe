@@ -193,9 +193,9 @@ export function App() {
   }, [building, threadKey]);
 
   // What [[links]] can name. Kept the same object until a name changes, so answers aren't rendered again for nothing.
-  const nameKey = s ? JSON.stringify([s.items.flatMap((i) => (i.kind === "step" ? [[i.id, s.steps[i.id].n, s.steps[i.id].title]] : [])), Object.keys(s.tables), s.workspace.threads.map((t) => [t.id, t.title]), s.workspace.active]) : "";
+  const nameKey = s ? JSON.stringify([s.items.flatMap((i) => (i.kind === "step" ? [[i.id, s.steps[i.id].n, s.steps[i.id].title, s.steps[i.id].plots]] : [])), Object.keys(s.tables), s.workspace.threads.map((t) => [t.id, t.title]), s.workspace.active]) : "";
   const names = useMemo<Names>(() => !s ? { steps: [], tables: [], threads: [] } : {
-    steps: s.items.flatMap((i) => (i.kind === "step" ? [{ id: i.id, n: s.steps[i.id].n, title: s.steps[i.id].title }] : [])),
+    steps: s.items.flatMap((i) => (i.kind === "step" ? [{ id: i.id, n: s.steps[i.id].n, title: s.steps[i.id].title, plots: s.steps[i.id].plots }] : [])),
     tables: Object.keys(s.tables), threads: s.workspace.threads.filter((t) => t.id !== s.workspace.active).map((t) => ({ id: t.id, title: t.title })),
   }, [nameKey]);
 

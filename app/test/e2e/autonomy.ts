@@ -1,4 +1,4 @@
-// Working on its own: the AI installs what the work needs.
+// Working on its own: the AI installs what the work needs, and shows figures inside its answer.
 // An install is a step you approve like any other, and full access lets it through.
 // Installs stay inside test/.out.
 import { APP, ELECTRON, FIX, S, SHOTS, _electron, until } from "../lib.ts";
@@ -65,6 +65,16 @@ try {
   ok("the install folds in with the other working steps, not as a greyed card", !(await w.locator(`#step-${inst.id}`).isVisible()) && (await w.locator(".card.left-out").count()) === 0);
   ok("the AI is told it can import it now", log().includes("Installed xlrd") && log().includes("next step"));
   await w.screenshot({ path: SHOTS + "/autonomy-2-done.png" });
+
+  // A figure inside the answer, as [[figure N]]: the picture the step drew, next to the words, and it opens the step.
+  await ask({ run_python: { title: "Draw it", show: false, code: "import matplotlib.pyplot as plt\nplt.bar(['a', 'b'], [1, 3]); plt.title('B is three times A')" } }, { say: "B is three times A.\n\n[[figure 4]]\n\nAnd [[figure 99]] is not there." });
+  await w.waitForSelector(".next"); await w.waitForTimeout(450); await w.keyboard.press("Enter"); await idle();
+  const fig = w.locator(".answer .fig-in img").last();
+  ok("the figure shows inside the answer", await fig.count() === 1 && await fig.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 100));
+  ok("a figure that doesn't exist leaves no stray brackets", !(await w.locator(".answer").last().innerText()).includes("[[figure 99]]"));
+  await w.locator(".answer").last().scrollIntoViewIfNeeded(); await w.waitForTimeout(300); await w.screenshot({ path: SHOTS + "/autonomy-figure.png" });
+  await w.locator(".answer .fig-in").last().click(); await w.waitForTimeout(400);
+  ok("clicking it opens the step that drew it", await w.locator("#step-" + (await steps()).find((x) => x.title === "Draw it").id).isVisible());
 
   await ask(install(["tabulate"]), { say: "Fine, without it." });
   await w.waitForSelector(".next"); await w.waitForTimeout(450); await w.keyboard.press("s"); await idle();

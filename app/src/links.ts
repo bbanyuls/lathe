@@ -3,7 +3,7 @@
 import type { Step } from "./types";
 
 export const LINK = /\[\[([^[\]|\n]+)(?:\|([^[\]\n]+))?\]\]/g;
-export type Names = { steps: Pick<Step, "id" | "n" | "title">[]; tables: string[]; threads: { id: string; title: string }[] };
+export type Names = { steps: (Pick<Step, "id" | "n" | "title"> & { plots?: string[] })[]; tables: string[]; threads: { id: string; title: string }[] };
 export type Target = { kind: "step"; id: string; n: number; title: string } | { kind: "table"; name: string } | { kind: "thread"; id: string; title: string };
 
 export function target(raw: string, names: Names): Target | null {

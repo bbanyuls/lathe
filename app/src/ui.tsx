@@ -18,7 +18,7 @@ export function CodexOptions({ model }: { model: string }) {
 }
 export const modelName = (id: string) => MODELS.find(([m]) => m === id)?.[1] ?? codexId(id) ?? id;
 // Windows paths (D:\a\b.png) become file:///D:/a/b.png; the drive letter's colon must stay as it is.
-export const fileUrl = (p: string) => "file://" + (/^[A-Za-z]:/.test(p) ? "/" : "") + p.replace(/\\/g, "/").split("/").map((x, i) => (i <= 1 && /^[A-Za-z]:$/.test(x) ? x : encodeURIComponent(x))).join("/");
+export { fileUrl } from "./fileUrl";
 export const num = (n: number) => n.toLocaleString("en-US");
 export const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~");
 export const bytes = (n: number) => (n > 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " kB");

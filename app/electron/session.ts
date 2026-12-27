@@ -705,7 +705,7 @@ ${isCodex(model) ? "- Use read_page to read a public HTTPS link the user supplie
 - Lathe checks each number in your answer against the steps' output and marks the ones it can't find. If you want to report a difference, ratio or percentage no step printed, compute and print it in a step first.
 - When you're done, answer in 2–4 plain sentences unless asked otherwise: what you found, with the key numbers, and any caveat. No list of what a figure or table above already shows: name the two or three that matter, and what the user should take from it. Don't claim more than the output shows. No markdown headings.
 
-- The user can link to a step in the thread as [[step 3]], and so can you.`;
+- The user can link to a step in the thread as [[step 3]], and so can you. To show a figure inside your answer, put [[figure 3]] on its own line, where 3 is the step that drew it (its second figure is [[figure 3.2]]). Put the one to three figures your answer rests on next to the sentences about them, so the user reads them together; the steps stay folded above.`;
   }
 
   /** Correct a failed step where it is, as if you had asked for it, without a message in the thread. */

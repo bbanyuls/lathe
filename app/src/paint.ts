@@ -1,5 +1,6 @@
 // Light syntax colouring. Everything is escaped first, so code from the AI can never inject HTML.
 import { nameOf, target, type Names } from "./links";
+import { fileUrl } from "./fileUrl";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const KW: Record<string, RegExp> = {
@@ -43,6 +44,13 @@ export function prose(text: string, names?: Names): string {
     if (part.startsWith("`")) return `<code>${esc(part.slice(1, -1))}</code>`;
     if (part.startsWith("[[")) {
       const [raw, label] = part.slice(2, -2).split("|");
+      // [[figure 4]]: the figure step 4 drew, inside the answer. Outside Lathe there is no picture to show, so it stays words.
+      const fig = /^\s*(?:figure|fig\.?|chart|figura|gráfico|grafico)\s+(\d+)(?:\.(\d+))?\s*$/i.exec(raw);
+      if (fig) {
+        const step = names?.steps.find((x) => x.n === Number(fig[1])), file = step?.plots?.[Number(fig[2] ?? 1) - 1];
+        if (!step || !file) return esc(label?.trim() || "");
+        return `<button type="button" class="fig-in" data-link="${step.n}" title="Open step ${step.n}"><img src="${attr(fileUrl(file))}" alt="${attr(label?.trim() || step.title)}"></button>`;
+      }
       const t = names && target(raw, names);
       return t ? `<button type="button" class="wl" data-link="${attr(raw)}">${esc(label?.trim() || nameOf(t))}</button>` : esc(part);
     }
