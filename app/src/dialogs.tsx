@@ -6,7 +6,7 @@ import { LEVELS } from "./Permissions";
 import { printTheme } from "./Results";
 import type { Pane } from "./Panel";
 import type { Page } from "./Sidebar";
-import { IS_MAC, Kbd, MODELS, Seg, Toggle, fileUrl, home, lathe, num, toast } from "./ui";
+import { IS_MAC, Kbd, MODELS, CodexOptions, Seg, Toggle, addFiles, fileUrl, home, lathe, num, toast } from "./ui";
 import { sqlName } from "./sqlName";
 import { ClaudeRow, useClaude } from "./Setup";
 import { Usage } from "./Usage";
@@ -112,12 +112,16 @@ export function SettingsPage({ s, section, setSection, close, systemDark }: { s:
         {current === "ai" && (
           <>
             <h2>AI</h2>
-            <p className="lead">Lathe doesn’t sell AI. It uses Claude Code on this computer, with your own account.</p>
+            <p className="lead">Choose Claude Code or Codex. Both use your own sign-in on this computer.</p>
             <ClaudeStatus account={s.agent.account} />
-            <div className="models">{MODELS.map(([id, name, sub]) => (
+            <div className="models levels">{MODELS.map(([id, name, sub]) => (
               <button key={id} className={st.model === id ? "on" : ""} onClick={() => set({ model: id })}><b>{name}</b><small>{sub}</small>{st.model === id && <Icon.check />}</button>
             ))}</div>
-            <div className="prov soon"><span className="mono-b">G</span><div className="rt"><b>ChatGPT</b><small>Through Codex · not in this version yet</small></div></div>
+            <div className="prov"><span className="mono-b">G</span><div className="rt"><b>Codex</b><small>Sign in with ChatGPT or run codex login.</small></div>
+              <select aria-label="Codex model" value={st.model.startsWith("codex") ? st.model : ""} onChange={(e) => set({ model: e.target.value })}>
+                <option disabled value="">Choose model…</option>
+                <CodexOptions model={st.model} />
+              </select></div>
             <div className="prov soon"><span className="mono-b">O</span><div className="rt"><b>Ollama</b><small>Free and offline · not in this version yet</small></div></div>
             <h3>What the AI may do</h3>
             <div className="models levels">{LEVELS.map(([id, name, sub]) => (
@@ -134,7 +138,8 @@ export function SettingsPage({ s, section, setSection, close, systemDark }: { s:
             <p className="lead">Your code runs on this computer. The AI reads what you allow here, plus printed output and plots.</p>
             <div className="s-row"><div className="rt"><b>Column names and types</b><small>Always, so it writes code that runs</small></div><Toggle on set={() => {}} label="Column names" /></div>
             <div className="s-row"><div className="rt"><b>Summaries and sample rows</b><small>Counts, ranges and common values of the files a question is about, and 20 rows of a table it looks at</small></div><Toggle on={st.shareRows} set={(v) => set({ shareRows: v })} label="Sample rows" /></div>
-            <div className="s-row"><div className="rt"><b>Whole tables</b><small>Never. Only printed output and plots leave this computer</small></div><Toggle on={false} set={() => {}} label="Whole tables" /></div>
+            <div className="s-row"><div className="rt"><b>Whole tables</b><small>Lathe sends summaries unless you print the data in a step</small></div><Toggle on={false} set={() => {}} label="Whole tables" /></div>
+            <div className="s-row"><div className="rt"><b>Web pages</b><small>The AI can open links you send in this thread. Full access also lets it choose other pages.</small></div></div>
             <div className="s-row"><div className="rt"><b>Databases</b><small>Attached read-only. Passwords are encrypted with the macOS Keychain</small></div><Icon.shield className="dim" /></div>
           </>
         )}
@@ -176,6 +181,7 @@ function PlotSample({ s, systemDark }: { s: State; systemDark: boolean }) {
 export const SHORTCUTS: [string, string][] = [
   ["⌘ K", "Commands and search"], ["⌘ N", "New thread"], ["⌘ ⇧ N", "New project"], ["⌘ O", "Open a project folder"],
   ["⌘ B", "Show or hide the sidebar"], ["⌘ J", "Show or hide the side panel"], ["⌘ 1", "Plots"], ["⌘ 2", "Table"], ["⌘ 3", "Data"], ["⌘ 4", "Models"], ["⌘ 5", "Quarto script"], ["⌘ 6", "LaTeX paper"],
+  ["⌘ ⇧ E", "Choose reasoning effort"], ["Ctrl ⇧ ,", "Decrease effort"], ["Ctrl ⇧ .", "Increase effort"],
   ["⌘ L", "Focus the composer"], ["⌘ ,", "Settings"], ["⌘ ⇧ D", "Connect a database"], ["⌘ ⇧ L", "Switch light and dark"],
   ["↵", "Run the proposed step"], ["E", "Edit the proposed step"], ["S", "Skip the proposed step"], ["Esc", "Stop the AI or close"],
 ];
@@ -460,7 +466,7 @@ export function Palette({ s, close, a, projectsOnly }: { projectsOnly: boolean; 
     ...(q.trim() ? s.project.files.map((f) => ({ group: "Files", text: f.name, run: () => a.open({ kind: "table", view: { kind: "file", name: f.name } }) })) : []),
     ...Object.values(s.tables).map((t) => ({ group: "Tables", text: t.name, sub: `${num(t.rows)} × ${t.cols}`, run: () => a.openTable(t.name) })),
     ...ws.connections.flatMap((c) => c.tables.map((t) => ({ group: "Databases", text: `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`, sub: t.rows != null ? `${num(t.rows)} rows` : `${t.columns.length} columns`, run: () => a.openDb(c.id, t.schema, t.name) }))),
-    { group: "Data", text: "Add data files…", run: async () => { const r = await lathe.addFiles(); if (r.added.length) toast(`Added ${r.added.join(", ")}`); } },
+    { group: "Data", text: "Add data files…", run: () => addFiles() },
     { group: "Data", text: "Connect a database…", key: "⌘ ⇧ D", run: a.addDb },
     { group: "Export", text: "See this thread as a report", sub: "PDF, web page, LaTeX, Quarto", run: () => a.open({ kind: "report", form: "report" }) },
     { group: "Export", text: "Make a Quarto script from this thread", run: () => a.open({ kind: "report", form: "script" }) },

@@ -1,4 +1,6 @@
 import { IS_MAC, IS_WIN } from "./platform.js";
+import { readInBrowser } from "./reader.js";
+import { catalog, effortLevels } from "./effort.js";
 import { UsageLog, claudeState, findClaude, inTerminal, signIn, usageReport } from "./claude.js";
 import * as github from "./github.js";
 import * as updates from "./updates.js";
@@ -12,7 +14,7 @@ import { Article } from "./article.js";
 import { Project } from "./project.js";
 import { cacheSizes, clearCache } from "./env.js";
 import { NOTEBOOK } from "../src/notebook.js";
-import type { Shelf, NewConnection, PlotTheme, Settings, State, Workspace } from "../src/types.js";
+import type { Attached, Shelf, NewConnection, PlotTheme, Settings, State, Workspace } from "../src/types.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const userFile = (name: string) => path.join(app.getPath("userData"), name);
@@ -22,6 +24,7 @@ const DEFAULTS: Settings = {
 };
 const DATA_FILE = /\.(csv|tsv|parquet|json|xlsx?|txt)$/i;
 const DB_FILE = /\.(duckdb|db|sqlite3?|ddb)$/i;
+const IN_ZIP = ["csv", "tsv", "parquet", "json", "xlsx", "xls", "duckdb", "ddb", "db", "sqlite", "sqlite3"]; // what comes out of a zip
 
 /** Apps opened from the Finder don't get the terminal's PATH, so Rscript and python3 would be missing. Ask the login shell.
  *  Windows apps get the user's PATH already. */
@@ -90,11 +93,11 @@ handle("state", () => ({ ...thread().state, workspace: need().workspace() }));
 /** The open thread's title, read when it's needed: it may be renamed while the AI works. */
 const titleNow = () => { const owner = need(), id = owner.workspace().active; return () => owner.workspace().threads.find((t) => t.id === id)?.title || "Analysis"; };
 handle("askAgain", (n: number, text: string) => {
-  const was = thread().state.items[n], pictures = was?.kind === "you" ? was.pictures : undefined;
-  if (need().again(n, text)) return thread().ask(text, titleNow(), undefined, pictures);
+  const was = thread().state.items[n], asked = was?.kind === "you" ? was : undefined;
+  if (need().again(n, text)) return thread().ask(text, titleNow(), undefined, asked?.pictures, asked?.files);
 });
 handle("articleSources", () => need().articleSources());
-handle("ask", (text: string, pictures?: string[]) => thread().ask(text, titleNow(), undefined, pictures));
+handle("ask", (text: string, pictures?: string[], files?: Attached[]) => thread().ask(text, titleNow(), undefined, pictures, files));
 handle("keepPicture", (data: Uint8Array, kind: "png" | "jpg") => thread().keepPicture(data, kind));
 handle("unqueue", (id: string) => thread().unqueue(id));
 handle("sendNow", (id: string) => thread().sendNow(id, titleNow()));
@@ -166,9 +169,12 @@ handle("exportReport", async (html: string, kind: "html" | "pdf", title: string)
   } finally { printer.destroy(); rmSync(dir, { recursive: true, force: true }); }
 });
 
+handle("codexModels", catalog);
+handle("effortLevels", effortLevels);
 handle("claude", () => claudeState());
 handle("signIn", () => signIn());
 handle("usage", () => usageReport(usage(), need().dir));
+handle("readInBrowser", (url: string) => readInBrowser(win!, url));
 handle("openLink", (url: string) => { if (/^https:\/\//.test(url)) return shell.openExternal(url); });
 handle("update", () => updates.update());
 handle("updateLook", () => updates.look());
@@ -252,29 +258,42 @@ handle("newProject", (name: string) => {
   open(dir);
   return {};
 });
-/** Data files are copied into the project; database files are connected where they are. */
+/** Data files are copied into the project; database files are connected where they are. A zip is opened and its data copied. */
 handle("addFiles", async (paths?: string[]) => {
   if (!paths) {
     const pick = await dialog.showOpenDialog(win!, { properties: ["openFile", "multiSelections"], message: "Add data to this project",
-      filters: [{ name: "Data and databases", extensions: ["csv", "tsv", "parquet", "json", "xlsx", "xls", "txt", "duckdb", "db", "sqlite", "sqlite3"] }] });
-    if (pick.canceled) return { added: [], databases: [] };
+      filters: [{ name: "Data and databases", extensions: ["csv", "tsv", "parquet", "json", "xlsx", "xls", "txt", "duckdb", "db", "sqlite", "sqlite3", "zip"] }] });
+    if (pick.canceled) return { added: [], databases: [], notes: [], from: [] };
     paths = pick.filePaths;
   }
-  const p = need(), added: string[] = [], databases: string[] = [];
+  const p = need(), added: string[] = [], databases: string[] = [], notes: string[] = [], from: Attached[] = [];
+  const connect = async (file: string) => { if (!(await p.addDb({ name: "", kind: /\.(sqlite3?|db)$/i.test(file) ? "sqlite" : "duckdb", path: file })).error) { databases.push(path.basename(file)); return true; } };
   for (const file of paths) {
-    if (DB_FILE.test(file)) { if (!(await p.addDb({ name: "", kind: /\.(sqlite3?|db)$/i.test(file) ? "sqlite" : "duckdb", path: file })).error) databases.push(path.basename(file)); continue; }
+    if (/\.zip$/i.test(file)) {
+      try {
+        const { files, left, problems } = await p.unpack(file, IN_ZIP);
+        for (const f of files) if (DB_FILE.test(f)) await connect(path.join(p.dir, "data", f)); else added.push(`data/${f}`);
+        if (files.length) from.push({ name: path.basename(file), files: files.map((f) => `data/${f}`) });
+        notes.push(...problems);
+        const kinds = Object.keys(left).filter(Boolean).map((k) => `.${k}`);
+        if (!files.length && !problems.length) notes.push(`${path.basename(file)} has no data Lathe can read${kinds.length ? `, only ${kinds.join(", ")} files` : ""}`);
+      } catch (e) { notes.push((e as Error).message); }
+      continue;
+    }
+    if (DB_FILE.test(file)) { if (await connect(file)) from.push({ name: path.basename(file), files: [] }); continue; }
     if (!DATA_FILE.test(file)) continue;
     // Copies go in data/, kept apart from what threads make. Lathe never writes to them again.
-    if (path.resolve(file).startsWith(path.resolve(p.dir) + path.sep)) continue; // already in the project
+    if (path.resolve(file).startsWith(path.resolve(p.dir) + path.sep)) { from.push({ name: path.basename(file), files: [path.relative(p.dir, file).split(path.sep).join("/")] }); continue; } // already in the project
     const into = path.join(p.dir, "data");
     mkdirSync(into, { recursive: true });
     let dest = path.join(into, path.basename(file));
     for (let i = 2; existsSync(dest); i++) dest = path.join(into, path.basename(file).replace(/(\.[^.]+)$/, `-${i}$1`));
     copyFileSync(file, dest);
     added.push(`data/${path.basename(dest)}`);
+    from.push({ name: path.basename(file), files: [`data/${path.basename(dest)}`] });
   }
   p.refreshFiles();
-  return { added, databases };
+  return { added, databases, notes, from };
 });
 
 handle("openNotebook", async (file?: string) => {

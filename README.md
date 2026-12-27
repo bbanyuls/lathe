@@ -21,12 +21,12 @@
 
 Lathe is an open source desktop app for data analysis. Ask in plain words, and it works out the answer in R, SQL and Python on your computer. Every step stays there for you to open, change or run again.
 
-It opens CSV, Parquet, Excel and JSON files, connects to DuckDB, SQLite, PostgreSQL and MySQL, and reads R Markdown, Quarto and Jupyter notebooks. The AI is Claude, through the Claude Code on your computer. No other AI works with it yet.
+It opens CSV, Parquet, Excel and JSON files, connects to DuckDB, SQLite, PostgreSQL and MySQL, and reads R Markdown, Quarto and Jupyter notebooks. Choose a Claude model, Codex default or a specific installed Codex model below the message box. The adjacent effort menu adjusts reasoning for the next answer.
 
 ## What you get
 
 - **Answers you can check.** Numbers in an answer lead to the step that printed them, and numbers no step printed are marked.
-- **Your own Claude account.** Lathe runs the Claude Code set up on your computer. It sells no tokens and has nothing to buy.
+- **Your own account.** Lathe uses your local Claude Code or Codex sign-in. It sells no tokens and has nothing to buy.
 - **Three languages, one session.** A table made in SQL can be used by name in R or Python, and the other way round.
 - **Something to show for it.** Turn a thread into a dashboard, a report, an article or a LaTeX paper.
 - **A way to take over.** Write a step yourself, edit one the AI wrote, or export the whole analysis as a Quarto script.
@@ -43,7 +43,7 @@ Lathe is young, and there are no installers yet, so for now you run it from sour
 - [Node.js](https://nodejs.org) 22
 - Python 3 with `pandas`, `duckdb`, `matplotlib` and `pyarrow`
 - [R](https://www.r-project.org) with `jsonlite`
-- [Claude Code](https://claude.com/claude-code), with an API key from the [Claude Console](https://platform.claude.com) in `ANTHROPIC_API_KEY`
+- Either Codex CLI with isolated dynamic tools (tested with 0.179.0, sign in with `codex login`) or [Claude Code](https://claude.com/claude-code), with an API key from the [Claude Console](https://platform.claude.com) in `ANTHROPIC_API_KEY`
 
 ```bash
 git clone https://github.com/bbanyuls/lathe.git
@@ -58,7 +58,7 @@ Lathe uses whatever sign-in your Claude Code has and never sees or stores it. An
 
 ## What the AI sees
 
-Your files stay on your computer and the code runs there. To answer you, the AI gets your questions, notes and pictures, the names of tables and columns, what steps print and their first plot, and 20 sample rows of a table it looks at. You can turn the sample rows off in **Settings**.
+Your files stay on your computer and the code runs there. To answer you, the AI gets your questions, notes and pictures, the names of tables and columns, what steps print and their first plot, and 20 sample rows of a table it looks at. You can turn the sample rows off in **Settings**. The AI can also read a web page, but only one whose link you wrote in the thread, unless you gave it full access.
 
 By default Lathe asks before it runs each step. You can also let it ask only when a step does something risky, such as writing files or going online. It decides that by reading the code, so treat it as a check and not as a sandbox: code written to hide what it does could get past it.
 

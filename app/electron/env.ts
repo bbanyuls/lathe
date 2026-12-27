@@ -125,7 +125,7 @@ export async function listPackages(lang: Lang, dir: string, c: EnvConfig): Promi
     : `ip <- installed.packages(); ip <- ip[is.na(ip[, "Priority"]), , drop = FALSE]`;
   const r = await run(rt.r, ["-e", `${code}; cat(paste(ip[, "Package"], ip[, "Version"], sep = "\\t"), sep = "\\n")`], { env: rt.env });
   if (r.code !== 0) return { error: r.out.trim().split("\n").at(-1) || "Couldn't read the packages." };
-  const rows = r.out.split("\n").filter((l) => l.includes("\t")).map((l) => l.split("\t"));
+  const rows = r.out.split(/\r?\n/).filter((l) => l.includes("\t")).map((l) => l.split("\t"));
   const uniq = new Map(rows.map(([name, version]) => [name, { name, version, direct: true }]));
   return [...uniq.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
@@ -174,6 +174,16 @@ export async function clearCache(lang: Lang) {
   if (lang === "r") { emptyStore(); return { ok: true }; }
   const r = await run("uv", ["cache", "prune"], {});
   return r.code === 0 ? { ok: true } : { ok: false, error: lastLine(r.out) };
+}
+
+/** Copy packages a project's R loaded from another library (yours, or the computer's) into the project's own, so r-packages.json lists all it uses.
+ *  The same files, built for the same R: nothing is downloaded. A package the project already has is left alone. */
+export async function adoptR(dir: string, c: EnvConfig, names: string[], log: (l: string) => void) {
+  if (c.r.mode !== "project") return { ok: false, error: "This project uses the shared R library." };
+  const rt = runtime(dir, c), vec = `c(${names.filter((n) => /^[A-Za-z0-9.]+$/.test(n)).map((n) => JSON.stringify(n)).join(", ")})`;
+  const r = await run(rt.r, ["-e", `lib <- .libPaths()[1]; for (p in ${vec}) { src <- find.package(p, quiet = TRUE); if (length(src) && !dir.exists(file.path(lib, p))) cat(p, if (file.copy(src, lib, recursive = TRUE)) "copied from" else "couldn't be copied from", dirname(src), "\\n") }`], { env: rt.env }, log);
+  await lockR(dir, c);
+  return r.code === 0 && !/couldn't be copied/.test(r.out) ? { ok: true } : { ok: false, error: lastLine(r.out) };
 }
 
 export async function uninstall(lang: Lang, dir: string, c: EnvConfig, name: string, log: (l: string) => void) {

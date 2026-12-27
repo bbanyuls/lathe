@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Figure, State, StepLang } from "./types";
+import type { Attached, Figure, State, StepLang } from "./types";
 import { applyTheme, plotTheme } from "./theme";
 import { Icon } from "./icons";
-import { Dot, IS_MAC, Kbd, Toasts, revealInThread, fileUrl, keys, lathe, modKey, plain, toast, useLocal, unfold } from "./ui";
+import { Dot, IS_MAC, Kbd, Toasts, addFiles, revealInThread, fileUrl, keys, lathe, modKey, plain, toast, useLocal, unfold } from "./ui";
 import { Sidebar, type Page } from "./Sidebar";
 import { ProjectHome } from "./ProjectHome";
 import { Dashboard } from "./Dashboard";
 import { EnvDialog } from "./Environment";
 import { MAX_PICTURES, isPicture, keepPictures } from "./pictures";
 import { GitHubPane } from "./GitHubPane";
-import { Composer, Start, Thread, type Mode } from "./Thread";
+import { Composer, Start, Thread, type Mode, attach } from "./Thread";
 import { Forms, ModelsView, PaperView, ScriptView, TableView, printTheme } from "./Results";
 import { CLOSED, Launcher, PanelTabs, StepPane, openIn, paneKey, type Form, type Pane, type PanelState } from "./Panel";
 import { Scratchpad } from "./Scratch";
@@ -54,6 +54,7 @@ export function App() {
   const [draft, setDraft] = useState("");
   const [drop, setDrop] = useState(false);
   const [pictures, setPictures] = useState<string[]>([]); // to go with the next question
+  const [files, setFiles] = useState<Attached[]>([]); // the same, for data
   const [full, setFull] = useState(false); // the side panel over the whole window
   const [jump, setJump] = useState<{ key: string; at: number; text: string } | null>(null);
   const [finding, setFinding] = useState(false);
@@ -87,20 +88,20 @@ export function App() {
   const threadKey = s ? `${s.project.dir}#${s.workspace.active}` : "";
   useEffect(() => setPictures([]), [threadKey]); // they are kept with the thread they were added in
   // Keep unsent work in this window only. Read the incoming draft before recording edits.
-  const drafts = useRef(new Map<string, { draft: string; mode: Mode }>());
+  const drafts = useRef(new Map<string, { draft: string; mode: Mode; files: Attached[] }>());
   const editing = useRef("");
   useLayoutEffect(() => {
     if (!threadKey) return;
     if (editing.current === threadKey) {
-      if (draft || mode !== "ai") drafts.current.set(threadKey, { draft, mode });
+      if (draft || files.length || mode !== "ai") drafts.current.set(threadKey, { draft, mode, files });
       else drafts.current.delete(threadKey);
       return;
     }
     editing.current = threadKey;
     const saved = drafts.current.get(threadKey);
     setPage(stay.current && stay.current === s?.project.dir ? "home" : null); stay.current = ""; setFinding(false);
-    setDraft(saved?.draft ?? ""); setMode(saved?.mode ?? "ai");
-  }, [threadKey, draft, mode]);
+    setFiles(saved?.files ?? []); setDraft(saved?.draft ?? ""); setMode(saved?.mode ?? "ai");
+  }, [threadKey, draft, mode, files]);
   const settings = dialog === "settings";
   useEffect(() => { if (!settings) composer.current?.focus(); }, [threadKey, settings]);
   useEffect(() => setPeek(false), [threadKey, width]);
@@ -192,9 +193,9 @@ export function App() {
   }, [building, threadKey]);
 
   // What [[links]] can name. Kept the same object until a name changes, so answers aren't rendered again for nothing.
-  const nameKey = s ? JSON.stringify([s.items.flatMap((i) => (i.kind === "step" ? [[i.id, s.steps[i.id].n, s.steps[i.id].title]] : [])), Object.keys(s.tables), s.workspace.threads.map((t) => [t.id, t.title]), s.workspace.active]) : "";
+  const nameKey = s ? JSON.stringify([s.items.flatMap((i) => (i.kind === "step" ? [[i.id, s.steps[i.id].n, s.steps[i.id].title, s.steps[i.id].plots]] : [])), Object.keys(s.tables), s.workspace.threads.map((t) => [t.id, t.title]), s.workspace.active]) : "";
   const names = useMemo<Names>(() => !s ? { steps: [], tables: [], threads: [] } : {
-    steps: s.items.flatMap((i) => (i.kind === "step" ? [{ id: i.id, n: s.steps[i.id].n, title: s.steps[i.id].title }] : [])),
+    steps: s.items.flatMap((i) => (i.kind === "step" ? [{ id: i.id, n: s.steps[i.id].n, title: s.steps[i.id].title, plots: s.steps[i.id].plots }] : [])),
     tables: Object.keys(s.tables), threads: s.workspace.threads.filter((t) => t.id !== s.workspace.active).map((t) => ({ id: t.id, title: t.title })),
   }, [nameKey]);
 
@@ -267,9 +268,8 @@ export function App() {
         const docs = paths.filter((p) => NOTEBOOK.test(p)), data = paths.filter((p) => !NOTEBOOK.test(p));
         for (const d of docs) await openNotebook(d);
         if (docs.length && !data.length) return;
-        const r = await lathe.addFiles(data);
-        const all = [...r.added, ...r.databases];
-        toast(all.length ? `Added ${all.join(", ")}` : "Lathe reads CSV, TSV, Parquet, JSON, Excel, DuckDB and SQLite files, and .Rmd, .qmd, .ipynb and .md notebooks");
+        const from = await addFiles(data);
+        if (from.length && editing.current === threadKey) { setFiles((f) => attach(f, from)); setMode("ai"); } composer.current?.focus();
       }}>
       <div className="body" style={{ gridTemplateColumns: cols }}>
         {side.show && (
@@ -304,7 +304,7 @@ export function App() {
               thread: s.workspace.active, print: printTheme(s), toArticle: (md) => void lathe.addToArticle(md), names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
               showMap: () => openPane({ kind: "map" }), showEnv: () => openEnv("python"), showArticle: () => openPane({ kind: "article" }), showDashboard: () => openPane({ kind: "dashboard" }), showProjectNotes: () => openPane({ kind: "projectNotes" }), openStep: (id) => openPane({ kind: "step", id }), beside: panel.open && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, showTable: openTable, addDb: () => setDialog("db"),
             }} />
-            <Composer pictures={pictures} setPictures={setPictures} privacy={() => openSettings("privacy")} openNotebook={() => void openNotebook()} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
+            <Composer files={files} setFiles={setFiles} pictures={pictures} setPictures={setPictures} privacy={() => openSettings("privacy")} openNotebook={() => void openNotebook()} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
             {fresh && <Start s={s} suggest={suggest} openNotebook={() => void openNotebook()} addDb={() => setDialog("db")} />}
           </main>}
         </div>

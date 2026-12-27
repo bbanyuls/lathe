@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { Connection, Figure, Outline, State } from "./types";
 import { Icon } from "./icons";
 import { UpdateRow } from "./Updates";
-import { Dot, Menu, ago, bytes, fileUrl, home, keys, lathe, num, toast, useLocal } from "./ui";
+import { Dot, Menu, addFiles, ago, bytes, fileUrl, home, keys, lathe, num, toast, useLocal } from "./ui";
 
 /** What a project has besides its threads, each a page of its own. */
 export type Page = "home" | "dashboard" | "article";
@@ -87,10 +87,7 @@ function Part({ id, name, extra, children }: { id: string; name: string; extra?:
 /** The open project's files, saved tables and databases. Every thread in it can use them; no other project can. */
 function Data({ s, a }: { s: State; a: SideActions }) {
   const ws = s.workspace;
-  return <Part id={`data.${s.project.dir}`} name="Data" extra={<button className="icon-b" title={`Add data files or a database file to ${s.project.name}`} onClick={async () => {
-    const r = await lathe.addFiles();
-    if (r.added.length || r.databases.length) toast(`Added ${[...r.added, ...r.databases].join(", ")}`);
-  }}><Icon.upload /></button>}>
+  return <Part id={`data.${s.project.dir}`} name="Data" extra={<button className="icon-b" title={`Add data files or a database file to ${s.project.name}`} onClick={() => addFiles()}><Icon.upload /></button>}>
     {s.project.files.length === 0 && ws.connections.length === 0 && <div className="item t-sub hint">Drop CSV, Parquet or database files here</div>}
     {s.project.files.filter((f) => !f.name.startsWith("data/derived/")).map((f) => (
       <button className="item t-sub" key={f.name} title={`Look at ${f.name}`} onClick={() => a.openFile(f.name)}><Icon.file /><span className="ell">{f.name.replace(/^data\//, "")}</span><span className="meta">{bytes(f.size)}</span></button>

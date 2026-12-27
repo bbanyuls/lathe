@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { trace, type Num, type Source } from "./trace";
+import { decimalComma, trace, type Num, type Source } from "./trace";
 import katex from "katex";
 import "katex/dist/katex.min.css";
 import { prose } from "./paint";
@@ -33,10 +33,11 @@ export function response(text: string, from: Source[] | null, names?: Names, out
       return "\uE000" + index + "\uE000";
     });
   // Mark the numbers in the text itself: never inside a tag, code, an entity or a formula.
+  const comma = decimalComma(marked);
   const html = prose(marked, names).split(/(<pre[\s\S]*?<\/pre>|<button[\s\S]*?<\/button>|<code>[\s\S]*?<\/code>|<[^>]+>|&\w+;|\uE000\d+\uE000)/).map((part, i) => {
     if (i % 2 || !from) return part;
     let out = "", at = 0;
-    for (const n of trace(part, from)) {
+    for (const n of trace(part, from, comma)) {
       out += part.slice(at, n.start) + `<button type="button" class="nref${n.source ? "" : " lost"}" data-num="${nums.length}">${n.text}</button>`;
       at = n.end; nums.push(n);
     }

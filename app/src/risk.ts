@@ -44,6 +44,9 @@ export function risks(code: string, lang: StepLang): Risk[] {
   for (const [risk, rule] of rules[lang]) if (rule.test(read)) found.add(risk);
   if (lang === "sql" && !/^\s*\(*\s*(?:select|with|from|describe|summarize|show|explain|values|pivot|unpivot|table)\b/i.test(read)) found.add("programs");
   if (lang === "sql" && /;\s*\S/.test(read)) found.add("programs");
+  // An install reaches the internet and adds code nobody has read yet, whichever way it is written.
+  if (lang === "python" && /^\s*[%!]\s*(?:pip|uv|conda)\b/m.test(read)) { found.add("packages"); found.add("web"); }
+  if (lang === "r" && /\b(?:install\.packages|remotes::|devtools::|pak::)/.test(read)) { found.add("packages"); found.add("web"); }
   if (lang === "python") for (const m of read.matchAll(/(?:^|[;:])\s*(?:from\s+([\w.]+)\s+import|import\s+([^\n;]+))/gm))
     for (const name of (m[1] ?? m[2]).split(",")) if (!PY.has(name.trim().split(/[.\s]/)[0])) found.add("packages");
   if (lang === "r") {
