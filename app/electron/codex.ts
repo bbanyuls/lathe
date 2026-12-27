@@ -41,7 +41,7 @@ async function run(turn: Turn, lookup?: { cwd: string; searched(): void }): Prom
   const dynamicTools = tools.map(({ tool, schema }) => ({
     type: "function", name: tool.name, description: tool.description, inputSchema: z.toJSONSchema(schema, { io: "input" }),
   }));
-  const child = spawn(bin, ["app-server"], { windowsHide: true, cwd: lookup?.cwd, signal: turn.signal });
+  const child = appServer(bin, { cwd: lookup?.cwd, signal: turn.signal });
   const lines = createInterface({ input: child.stdout });
   let failure: Error | undefined;
   child.on("error", (e) => { failure = e; lines.close(); });
@@ -112,12 +112,17 @@ async function run(turn: Turn, lookup?: { cwd: string; searched(): void }): Prom
     child.kill();
   }
 }
+/** Start `codex app-server`. Windows can't run a script or a .cmd directly: a .js goes through Electron's Node, a .cmd through the shell, as for Claude. */
+function appServer(bin: string, opts: { cwd?: string; signal?: AbortSignal; timeout?: number }) {
+  const js = /\.m?js$/.test(bin), cmd = /\.(cmd|bat)$/i.test(bin);
+  return spawn(js ? process.execPath : cmd ? `"${bin}"` : bin, js ? [bin, "app-server"] : ["app-server"], { ...opts, env: { ...process.env, ...(js ? { ELECTRON_RUN_AS_NODE: "1" } : {}) }, shell: cmd, windowsHide: true });
+}
 
 /** Discover the available Codex models and their effort levels without starting a turn. */
 export async function codexModels(): Promise<CodexModel[]> {
   const bin = executable();
   if (!bin) throw new Error("No Codex installation");
-  const child = spawn(bin, ["app-server"], { windowsHide: true, timeout: 10000 });
+  const child = appServer(bin, { timeout: 10000 });
   const lines = createInterface({ input: child.stdout });
   child.on("error", () => lines.close());
   child.stdin.on("error", () => lines.close());
