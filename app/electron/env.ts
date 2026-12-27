@@ -125,7 +125,7 @@ export async function listPackages(lang: Lang, dir: string, c: EnvConfig): Promi
     : `ip <- installed.packages(); ip <- ip[is.na(ip[, "Priority"]), , drop = FALSE]`;
   const r = await run(rt.r, ["-e", `${code}; cat(paste(ip[, "Package"], ip[, "Version"], sep = "\\t"), sep = "\\n")`], { env: rt.env });
   if (r.code !== 0) return { error: r.out.trim().split("\n").at(-1) || "Couldn't read the packages." };
-  const rows = r.out.split("\n").filter((l) => l.includes("\t")).map((l) => l.split("\t"));
+  const rows = r.out.split(/\r?\n/).filter((l) => l.includes("\t")).map((l) => l.split("\t"));
   const uniq = new Map(rows.map(([name, version]) => [name, { name, version, direct: true }]));
   return [...uniq.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 }
