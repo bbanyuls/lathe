@@ -246,6 +246,19 @@ export class Session {
     this.changed();
   }
 
+  /** Which of these packages the kernel can't find, asked of the kernel itself: the list the AI is shown names only the usual packages. Python goes by pip names, so scikit-learn is found. */
+  private async lacking(lang: "python" | "r", names: string[]): Promise<string[]> {
+    const bare = (n: string) => n.replace(/[<>=!~\[].*/, "").trim();
+    const safe = names.filter((n) => /^[A-Za-z0-9._-]+$/.test(bare(n))), list = JSON.stringify(safe.map(bare));
+    if (!safe.length) return names;
+    const r = lang === "python"
+      ? await this.kernels.python.run("pkgs-have", `import importlib.metadata as _m, json as _j\ndef _has(n):\n    try: _m.distribution(n); return True\n    except _m.PackageNotFoundError: return False\nprint(_j.dumps([n for n in _j.loads(${JSON.stringify(list)}) if _has(n)]))`)
+      : await this.kernels.r.run("pkgs-have", `p <- c(${safe.map((n) => JSON.stringify(bare(n))).join(", ")}); cat(p[nzchar(vapply(p, function(x) system.file(package = x), ""))], sep = ",")`);
+    if (!r.ok) return names;
+    const out = (r.stdout ?? "").trim(), have = new Set((lang === "python" ? JSON.parse(out.split("\n").at(-1) || "[]") as string[] : out.split(",")).map((n) => n.toLowerCase().replace(/_/g, "-")));
+    return names.filter((n) => !have.has(bare(n).toLowerCase().replace(/_/g, "-")));
+  }
+
   /* ---------------- notes and opened notebooks ---------------- */
 
   /** A note at a place in the thread, or at its end. Empty, unless Lathe wrote it. */
@@ -537,8 +550,7 @@ export class Session {
           async ({ language, packages, why }) => {
             const say = (text: string, isError = false) => ({ content: [{ type: "text" as const, text }], isError });
             if (this.state.settings.ask === "talk") return say("The user chose to talk only, so nothing is installed. Say which package would help and why.", true);
-            const have = new Set(this.state.kernels[language].packages.map((n) => n.toLowerCase().replace(/_/g, "-")));
-            const missing = packages.map((n) => n.trim()).filter((n) => !have.has(n.toLowerCase().replace(/[_]/g, "-").replace(/[<>=!~\[].*/, "")));
+            const missing = await this.lacking(language, packages.map((n) => n.trim()));
             if (!missing.length) return say(`Already installed: ${packages.join(", ")}. Use it.`);
             // A project's own environment changes only this project. A Python or R shared with the rest of the computer is asked about even with full access.
             const rt = this.opts.runtime(), own = this.opts.ownEnv?.(language) ?? false;

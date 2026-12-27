@@ -83,6 +83,8 @@ try {
   const n = (await steps()).length;
   await ask(install(["pandas"]), { say: "Already there." }); await idle();
   ok("asking for an installed package makes no step", (await steps()).length === n && log().includes("Already installed: pandas"));
+  await ask(install(["xlrd"]), { say: "Already there too." }); await idle();
+  ok("one installed earlier, outside the usual packages, is found too", (await steps()).length === n && log().includes("Already installed: xlrd"));
 
   await L("settings", { ask: "talk" });
   await ask(install(["tabulate"]), { say: "I would install tabulate." }); await idle();
