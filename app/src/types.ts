@@ -36,6 +36,7 @@ export type Step = {
   typed?: boolean; // you wrote it in the thread, so it reads as your message
   show?: boolean; // the AI said whether its output is part of the answer or only working
   risks?: Risk[]; // what its code could do beyond analysis, while it waits for you
+  install?: "python" | "r"; // installs packages into the project's environment: it runs there, not in the kernel, and is never kept for reruns
   tries?: { code: string; error: string }[]; // code that failed before the AI corrected it
   models?: Model[]; // logged with log_model() during the step
   blocks?: Block[]; // the same output as `stdout`, in order, with tables and statistical results told apart from text

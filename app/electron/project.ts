@@ -189,7 +189,7 @@ export class Project {
   private start(threadId: string) {
     const s = new Session({
       dir: this.dir, work: this.work(threadId), kernelsDir: this.kernelsDir, settings: this.settings(), db: this.host(),
-      runtime: () => env.runtime(this.dir, this.envConfig), envNote: () => this.envNote(), threads: () => this.meta.threads,
+      runtime: () => env.runtime(this.dir, this.envConfig), envNote: () => this.envNote(), install: (lang, names) => this.install(lang, names), ownEnv: (lang) => lang === "python" ? this.envConfig.python.mode === "uv" : this.envConfig.r.mode === "project", threads: () => this.meta.threads,
       onChange: (x) => this.changed(threadId, x),
       plotForAI, facts: () => this.meta.facts ?? [], learn: (text) => this.learn(text, "ai"),
       pin: (p) => this.pin({ ...p, thread: threadId }),

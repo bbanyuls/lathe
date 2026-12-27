@@ -259,7 +259,7 @@ function InlinePlot({ src, label, title, print, open, ask, add, beside, numbers 
 const lines = (t: string) => t.split("\n");
 
 /** A step of the AI's that ran and has nothing to show for itself: the AI said so, or it only printed text, which the answer puts in words. */
-const onlyWorking = (x: Step) => x.by === "ai" && x.kept && x.status === "done"
+const onlyWorking = (x: Step) => x.by === "ai" && (x.kept || !!x.install) && x.status === "done"
   && (x.show === false || !(x.plots.length || x.models?.length || (x.show && x.made.length) || x.blocks?.some((b) => b.kind !== "text")));
 
 /** A figure of the AI's that came with nothing but the numbers it was drawn from. Models, tests and warnings are results of their own. */
@@ -304,10 +304,10 @@ function Card({ step, open, a, stale, spot, fixing, busy }: { fixing: boolean; b
           <button title="Copy code" onClick={(e) => act(e, () => { void navigator.clipboard.writeText(step.code); toast("Copied the code"); })}><Icon.copy /></button>
           <button title="Open to edit" onClick={(e) => act(e, () => a.openStep(step.id))}><Icon.pencil /></button>
           {step.status !== "skipped" && step.status !== "ready" && <button title="Run again" onClick={(e) => act(e, () => lathe.rerun(step.id))}><Icon.rerun /></button>}
-          {step.status === "done" && <button className={step.kept ? "" : "out"} title={step.kept ? "Leave out of the script" : "Put back in the script"} onClick={(e) => act(e, () => lathe.keep(step.id, !step.kept))}>{step.kept ? "Leave out" : "Left out"}</button>}
+          {step.status === "done" && !step.install && <button className={step.kept ? "" : "out"} title={step.kept ? "Leave out of the script" : "Put back in the script"} onClick={(e) => act(e, () => lathe.keep(step.id, !step.kept))}>{step.kept ? "Leave out" : "Left out"}</button>}
         </span>
         {step.uses.length > 0 && <span className="uses">{step.uses.slice(0, 3).map((u) => <code key={u}>{u}</code>)}</span>}
-        {!step.kept && step.status === "done" && <span className="badge">left out</span>}
+        {!step.kept && step.status === "done" && !step.install && <span className="badge">left out</span>}
         <span className="lang-m">{LANG[step.lang]}</span>
         {step.status === "ready"
           ? <button className="run-one" title="Run this step" onClick={(e) => act(e, () => lathe.rerun(step.id))}>Run</button>
@@ -316,7 +316,7 @@ function Card({ step, open, a, stale, spot, fixing, busy }: { fixing: boolean; b
       </div>
   );
   return (
-    <div ref={card} id={`step-${step.id}`} className={`card ${step.status} ${talk ? "talk" : ""} ${step.typed ? "typed" : ""} ${step.kept ? "" : "left-out"} ${isOpen ? "open" : ""} ${stale ? "stale" : ""}`}>
+    <div ref={card} id={`step-${step.id}`} className={`card ${step.status} ${talk ? "talk" : ""} ${step.typed ? "typed" : ""} ${step.kept || step.install ? "" : "left-out"} ${isOpen ? "open" : ""} ${stale ? "stale" : ""}`}>
       {stale && (
         <div className="stale-l">
           <span><code>{stale.table}</code> changed in step {stale.n} after this ran, so these results may be out of date.</span>
@@ -431,8 +431,9 @@ function Proposal({ step, ask }: { step: Step; ask: State["settings"]["ask"] }) 
   });
   return (
     <div className="next" id={`step-${step.id}`} ref={card} tabIndex={-1}>
-      <div className="next-t"><b title={step.title}>{step.title}</b><span className="grow" />{plain && !editing && <button className="link-b" aria-expanded={peek} onClick={look}>{peek ? "Hide code" : "View code"} <kbd>V</kbd></button>}<span className="dim">{failed ? "Corrected" : LANG[step.lang]}</span></div>
-      {risks.length > 0 && <p className="risk"><Icon.shield />{risks.map((r) => RISKS[r]).join(". ")}.</p>}
+      <div className="next-t"><b title={step.title}>{step.title}</b><span className="grow" />{plain && !editing && <button className="link-b" aria-expanded={peek} onClick={look}>{peek ? "Hide code" : "View code"} <kbd>V</kbd></button>}<span className="dim">{step.install ? "Install" : failed ? "Corrected" : LANG[step.lang]}</span></div>
+      {step.install ? <p className="risk"><Icon.shield />Downloads and installs a package from the internet.</p>
+        : risks.length > 0 && <p className="risk"><Icon.shield />{risks.map((r) => RISKS[r]).join(". ")}.</p>}
       {plain && <p className="risk none">Only analyses data in this thread.</p>}
       {editing
         ? <div onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setEditing(false); card.current?.focus(); } }}><Editor lang={step.lang} code={code} edit={setCode} run={run} label="Code to run" focus /></div>
