@@ -72,7 +72,7 @@ In **Report → LaTeX**, choose **Save LaTeX** to create a fresh folder under `p
 
 ### Papers from the chat
 
-Figures appear with their analysis steps. **Ask about this** drafts a question about a specific figure. **Quote** adds selected text or an entire answer to your draft.
+Figures appear with their analysis steps, and the AI can show the ones that matter inside its answer; click one to open the step that drew it. **Ask about this** drafts a question about a specific figure. **Quote** adds selected text or an entire answer to your draft.
 
 Choose **Report** in the composer, then **Paper**. Choose **Build PDF** once to compile the kept steps. The viewer opens the full paper with page navigation, zoom and a fit-width control. **LaTeX** shows the generated LaTeX. New chat messages and changed steps can make the PDF stale. Rebuild when you want to include them.
 
@@ -86,7 +86,7 @@ You can also ask “Write up these results as a PDF.” Lathe can queue the pape
 - **Scratchpad.** Try code on the thread's tables with ⌘⇧J. Everything is put back afterwards: tables, variables, options and random numbers. When something is worth having, **Keep as a step**.
 - **Open notebooks.** An `.Rmd`, `.qmd`, `.ipynb` or `.md` file opens as a new thread; the file is only read. Nothing runs until you press **Run all**, which stops at the first error. Chunks marked `eval=FALSE` and languages Lathe doesn't run stay as text. Inline `` `r …` `` code isn't evaluated, and file paths are looked up in the project folder.
 - **Make a script.** The steps you keep become one Quarto file. **Rerun from scratch** replays them in brand-new R and Python sessions and checks that you get the same tables.
-- **Packages per project.** A project can have its own Python (made with uv: `pyproject.toml` and `uv.lock`) and its own R library (versions in `r-packages.json`). Install, find and remove packages in Environment, or from a step that lacks one. Projects share one copy of each package on disk, as clones or hard links, so another project with the same packages takes almost no extra space and needs no download.
+- **Packages per project.** A project can have its own Python (made with uv: `pyproject.toml` and `uv.lock`) and its own R library (versions in `r-packages.json`). Install, find and remove packages in Environment, or from a step that lacks one. The AI can also install one it needs, as a step: with full access it goes straight into the project's own environment, but it always asks before changing a Python or R shared with the rest of your computer. An R package a step loads from your personal library is copied into the project's, so `r-packages.json` lists everything the project uses. Projects share one copy of each package on disk, as clones or hard links, so another project with the same packages takes almost no extra space and needs no download.
 
 ## Projects
 
