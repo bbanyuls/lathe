@@ -1,6 +1,6 @@
-// Working on its own: the AI installs what the work needs, and shows figures inside its answer.
+// Working on its own: the AI installs what the work needs, shows figures inside its answer, and picks up after reopening.
 // An install is a step you approve like any other, and full access lets it through.
-// Installs stay inside test/.out.
+// After reopening with full access, kept steps run again on their own unless one writes files. Installs stay inside test/.out.
 import { APP, ELECTRON, FIX, S, SHOTS, _electron, until } from "../lib.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -94,4 +94,26 @@ try {
   ok("and runs a step that calls other programs without asking", (await steps()).find((x) => x.title === "Make d")?.status === "done");
 } finally { await app.close(); }
 
+// Reopen: with full access, the kept steps run again first, including one that calls other programs, so the table is back.
+({ app, w } = await open());
+try {
+  await w.waitForSelector(".restored", { timeout: 20000 });
+  await w.waitForFunction(() => !!document.querySelector('.app[data-python="idle"]'), null, { timeout: 120000 });
+  ok("reopened without the table", !(await L("state")).tables.d);
+  await ask({ say: "It's back." }); await idle();
+  const st = await L("state");
+  ok("full access: kept steps ran again, so d is in memory again", !!st.tables.d && st.tables.d.rows === 2);
+  ok("installs were not run again", (Object.values(st.steps) as any[]).filter((s) => s.install).every((s) => s.status !== "running"));
+  // A step that writes a file, once kept, stops the replay: it could overwrite a file changed since.
+  await ask({ run_python: { title: "Save d", code: "d.to_csv('d.csv', index=False)" } }, { say: "Saved." }); await idle();
+  ok("full access writes the file when asked", existsSync(P + "/d.csv")); rmSync(P + "/d.csv");
+} finally { await app.close(); }
+
+// Reopen again: now a kept step writes a file, so nothing runs again on its own.
+({ app, w } = await open());
+try {
+  await w.waitForSelector(".restored", { timeout: 20000 });
+  await ask({ say: "Not loaded." }); await idle();
+  ok("a kept step that writes files stops the replay, even with full access", !existsSync(P + "/d.csv") && !(await L("state")).tables.d && await w.locator(".restored").count() === 1);
+} finally { await app.close(); }
 console.log(bad ? `${bad} FAILED` : "all good"); process.exit(bad ? 1 : 0);

@@ -898,12 +898,16 @@ ${isCodex(model) ? "- Use read_page to read a public HTTPS link the user supplie
     }
   }
 
-  /** After reopening, a question may be about tables that are only on disk as code. Run the kept steps again first, if all they do is analyse. */
+  /** After reopening, a question may be about tables that are only on disk as code. Run the kept steps again first, if the user lets them run unasked and none writes files. */
   private async wake(signal: AbortSignal) {
     const was = this.state.restored;
     if (!was) return;
     const kept = this.kept();
-    if (this.state.settings.ask === "talk" || kept.some((s) => risks(s.code, s.lang).length)) return; // the AI is told instead, and the button stays
+    // Replay only what the user lets run unasked: with full access, steps that read, import or call other programs; otherwise steps whose risks they allowed here.
+    // A step that writes files never runs again on its own, whatever the access: it could overwrite a file changed since. The AI is told instead, and the button stays.
+    const { ask } = this.state.settings;
+    const unasked = (r: Risk) => r !== "files" && (ask === "never" || this.allowed.has(r));
+    if (ask === "talk" || kept.some((s) => !risks(s.code, s.lang).every(unasked))) return;
     this.state.restored = null;
     if (!kept.length) return;
     this.state.agent.loading = true;
