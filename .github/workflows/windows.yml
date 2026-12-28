@@ -53,8 +53,13 @@ jobs:
           path: app/test/.out/shots
           retention-days: 7
       # Packed to prove that it works, not shared: the package holds Anthropic's SDK, which has its own terms.
-      - run: npm run package
+      - run: npm run installers
+      - name: Install for the current account
+        run: |
+          $setup = Get-Item release/Lathe-*-x64.exe
+          $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S', '/currentuser' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Setup failed with exit code $($process.ExitCode)" }
       - name: Start the packaged app without Python or uv on PATH
         run: |
-          $env:LATHE_BINARY = (Resolve-Path release/win-unpacked/Lathe.exe).Path
+          $env:LATHE_BINARY = (Resolve-Path "$env:LOCALAPPDATA/Programs/Lathe/Lathe.exe" -ErrorAction Stop).Path
           node test/e2e/first-install.ts

@@ -5,6 +5,12 @@
   body { margin: 0; background: #f9f8f5; color: #242236; font-family: Schibsted, sans-serif; text-align: center }
   h1 { margin: 0; padding-top: 32px; font-size: 24px; letter-spacing: -.8px; font-weight: 600 }
   svg { position: absolute; inset: 0 }
+  .windows h1, .windows svg > path { display: none }
+  .windows img { position: absolute; width: 84px; top: 48px; left: 40px }
+  .windows svg { transform-origin: top left; transform: translate(-225px, -39px) scale(.8, .96) }
+  .header { background: white }
+  .header img { width: 48px; top: 4px; left: 91px }
+  .header svg { display: none }
 </style>
 <h1>Drag Lathe to Applications</h1>
 <svg width="640" height="400" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -12,6 +18,12 @@
   <g id="ridges" stroke-width="1.1"></g>
 </svg>
 <script>
+  if (location.hash) {
+    document.body.className = "windows " + location.hash.slice(1);
+    const icon = new Image();
+    icon.src = "icon.png";
+    document.body.append(icon);
+  }
   // Each line is a cross section through the same rolling surface.
   const ridges = document.querySelector("#ridges");
   for (let i = 0; i < 54; i++) {

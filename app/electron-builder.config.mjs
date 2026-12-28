@@ -29,7 +29,12 @@ export default {
       publisherName: process.env.AZURE_TRUSTED_SIGNING_PUBLISHER_NAME,
     } } : {}),
   },
-  nsis: { oneClick: true, perMachine: false },
+  nsis: {
+    oneClick: false, perMachine: false, allowElevation: false,
+    installerSidebar: "build/installerSidebar.bmp",
+    installerHeader: "build/installerHeader.bmp",
+    include: "build/installer.nsh",
+  },
   artifactName: "Lathe-${version}-${arch}.${ext}",
   publish: { provider: "github", owner: "bbanyuls", repo: "lathe", releaseType: "draft" },
 };
