@@ -1,13 +1,13 @@
 // A new version, from a small server on this computer instead of GitHub: found, downloaded when asked, checked before it's trusted.
 import { APP, ELECTRON, FIX, S, SHOTS, _electron, until } from "../lib.ts";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 const P = S + "/Updates", U = S + "/ud-updates", YML = S + "/updates.yml";
 for (const d of [P, U]) rmSync(d, { recursive: true, force: true }); mkdirSync(P);
 const file = randomBytes(3_000_000), good = createHash("sha512").update(file).digest("base64");
-let version = "1.0.0", hash = good, up = true, downloads = 0;
+let version = JSON.parse(readFileSync(APP + "/package.json", "utf8")).version, hash = good, up = true, downloads = 0;
 const name = process.platform === "win32" ? "Lathe-x64.exe" : "Lathe-arm64.zip";
 const server = http.createServer(async (q, r) => {
   if (!up) { r.writeHead(500).end(); return; }

@@ -1,6 +1,6 @@
 {
   "name": "lathe",
-  "version": "1.0.0",
+  "version": "1.0.0-beta.1",
   "description": "Data analysis in R, SQL and Python, with your own AI",
   "main": "dist-electron/main.mjs",
   "scripts": {

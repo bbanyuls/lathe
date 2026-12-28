@@ -54,3 +54,7 @@ jobs:
           retention-days: 7
       # Packed to prove that it works, not shared: the package holds Anthropic's SDK, which has its own terms.
       - run: npm run package
+      - name: Start the packaged app without Python or uv on PATH
+        run: |
+          $env:LATHE_BINARY = (Resolve-Path release/win-unpacked/Lathe.exe).Path
+          node test/e2e/first-install.ts

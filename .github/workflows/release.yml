@@ -34,11 +34,67 @@ jobs:
         if: github.ref_type == 'tag'
         shell: bash
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
-      - run: npx electron-builder --config electron-builder.config.mjs --publish always
+      - name: Sign and notarize both Mac builds
+        if: runner.os == 'macOS'
         env:
-          GH_TOKEN: ${{ github.token }}
-          CSC_LINK: ${{ matrix.os == 'macos-latest' && secrets.CSC_LINK || '' }}
-          CSC_KEY_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.CSC_KEY_PASSWORD || '' }}
+          LATHE_SIGN_RELEASE: "1"
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          : "${CSC_LINK:?}" "${CSC_KEY_PASSWORD:?}" "${APPLE_ID:?}" "${APPLE_APP_SPECIFIC_PASSWORD:?}" "${APPLE_TEAM_ID:?}"
+          npx electron-builder --config electron-builder.config.mjs --publish never
+          for app in release/mac*/Lathe.app; do
+            codesign --verify --deep --strict -R='anchor apple generic' "$app"
+            xcrun stapler validate "$app"
+          done
+      - name: Sign the Windows app and installer
+        if: runner.os == 'Windows'
+        env:
+          LATHE_SIGN_RELEASE: "1"
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          AZURE_TRUSTED_SIGNING_ACCOUNT_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT_NAME }}
+          AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE_NAME }}
+          AZURE_TRUSTED_SIGNING_PUBLISHER_NAME: ${{ secrets.AZURE_TRUSTED_SIGNING_PUBLISHER_NAME }}
+        run: |
+          if (!$env:AZURE_TRUSTED_SIGNING_ENDPOINT -or !$env:AZURE_TRUSTED_SIGNING_PUBLISHER_NAME) { throw "Missing signing configuration" }
+          npx electron-builder --config electron-builder.config.mjs --publish never
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($file in Get-Item release/Lathe-*.exe, release/win-unpacked/Lathe.exe -ErrorAction Stop) {
+            if ((Get-AuthenticodeSignature $file.FullName).Status -ne 'Valid') { throw "Invalid signature on $file" }
+          }
+      - name: Verify the packaged app with an empty profile
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            export LATHE_BINARY="$(cygpath -w "$PWD/release/win-unpacked/Lathe.exe")"
+          else
+            export LATHE_BINARY="$PWD/release/mac-arm64/Lathe.app/Contents/MacOS/Lathe"
+          fi
+          node test/e2e/first-install.ts
+      - name: Add verified files to the draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          flags=()
+          if [[ "$version" == *-* ]]; then flags+=(--prerelease); fi
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --draft --target "$GITHUB_SHA" --title "Lathe $version" --generate-notes "${flags[@]}"
+          fi
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          shopt -s nullglob
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            files=("release/Lathe-$version-x64.exe" release/latest.yml)
+          else
+            files=("release/Lathe-$version-"{arm64,x64}.{dmg,zip} release/latest-mac.yml)
+          fi
+          files+=(release/*.blockmap)
+          gh release upload "$tag" "${files[@]}" --clobber
