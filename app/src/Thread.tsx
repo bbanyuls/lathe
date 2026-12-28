@@ -14,7 +14,7 @@ import { nextAsks, results as resultsOf } from "./nextAsks";
 import { evidence, facts, type Source } from "./trace";
 import { Note } from "./Note";
 import { Setup } from "./Setup";
-import { MAX_PICTURES, isPicture, keepPictures } from "./pictures";
+import { MAX_PICTURES, isPicture } from "./pictures";
 import { StepError, StepOutput } from "./StepOutput";
 import { FigureActions } from "./Share";
 import type { Names } from "./links";
@@ -455,7 +455,8 @@ function Proposal({ step, ask }: { step: Step; ask: State["settings"]["ask"] }) 
 const effortNames: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra", persistent: "Persistent" };
 const fallbackEffort = ["low", "medium", "high", "xhigh", "max"];
 
-export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft, setDraft, inputRef, pictures, setPictures, files, setFiles }: {
+export function Composer({ add, s, privacy, openNotebook, paper, mode, setMode, draft, setDraft, inputRef, pictures, setPictures, files, setFiles }: {
+  add: (files: File[]) => void;
   files: Attached[]; setFiles: (f: (p: Attached[]) => Attached[]) => void;
   pictures: string[]; setPictures: (f: (p: string[]) => string[]) => void;
   s: State; privacy: () => void; openNotebook: () => void; paper: () => void; mode: Mode; setMode: (m: Mode) => void; draft: string; setDraft: (t: string) => void; inputRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -487,7 +488,6 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
     const open = mode === "ai" ? /(?:^|\s)@([\w./ -]{0,40})$/.exec(el.value.slice(0, el.selectionStart)) : null;
     setMention(open ? { from: el.selectionStart - open[1].length - 1, q: open[1] } : null); setAt(0);
   };
-  const add = (files: File[]) => void keepPictures(files.slice(0, MAX_PICTURES - pictures.length)).then((kept) => setPictures((p) => [...p, ...kept]), (e) => toast(plain(e)));
   const file = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
   const choose = (o: Pick) => {

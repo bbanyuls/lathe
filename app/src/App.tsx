@@ -86,22 +86,22 @@ export function App() {
 
   // A new thread or project starts with a clean results panel.
   const threadKey = s ? `${s.project.dir}#${s.workspace.active}` : "";
-  useEffect(() => setPictures([]), [threadKey]); // they are kept with the thread they were added in
   // Keep unsent work in this window only. Read the incoming draft before recording edits.
-  const drafts = useRef(new Map<string, { draft: string; mode: Mode; files: Attached[] }>());
+  const drafts = useRef(new Map<string, { draft: string; mode: Mode; files: Attached[]; pictures: string[] }>());
   const editing = useRef("");
   useLayoutEffect(() => {
     if (!threadKey) return;
     if (editing.current === threadKey) {
-      if (draft || files.length || mode !== "ai") drafts.current.set(threadKey, { draft, mode, files });
+      if (draft || pictures.length || files.length || mode !== "ai") drafts.current.set(threadKey, { draft, mode, files, pictures });
       else drafts.current.delete(threadKey);
       return;
     }
     editing.current = threadKey;
     const saved = drafts.current.get(threadKey);
     setPage(stay.current && stay.current === s?.project.dir ? "home" : null); stay.current = ""; setFinding(false);
+    setPictures(saved?.pictures ?? []);
     setFiles(saved?.files ?? []); setDraft(saved?.draft ?? ""); setMode(saved?.mode ?? "ai");
-  }, [threadKey, draft, mode, files]);
+  }, [threadKey, draft, mode, files, pictures]);
   const settings = dialog === "settings";
   useEffect(() => { if (!settings) composer.current?.focus(); }, [threadKey, settings]);
   useEffect(() => setPeek(false), [threadKey, width]);
@@ -200,6 +200,16 @@ export function App() {
   }, [nameKey]);
 
   if (!s) return <div className="app" />;
+  const addPictures = async (images: File[]) => {
+    try {
+      const current = () => editing.current === threadKey;
+      const kept = await keepPictures(images.slice(0, MAX_PICTURES - pictures.length), current);
+      if (!current()) return;
+      setPictures(p => [...p, ...kept].slice(0, MAX_PICTURES));
+      setMode("ai");
+      composer.current?.focus();
+    } catch (err) { toast(plain(err)); }
+  };
   const go = (link: string) => {
     const t = target(link, names);
     if (t?.kind === "step") revealInThread(`step-${t.id}`);
@@ -261,8 +271,8 @@ export function App() {
       onDragLeave={(e) => { if (!e.relatedTarget) setDrop(false); }}
       onDrop={async (e) => {
         e.preventDefault(); setDrop(false);
-        const shown = [...e.dataTransfer.files].filter(isPicture).slice(0, MAX_PICTURES - pictures.length);
-        if (shown.length) { try { const kept = await keepPictures(shown); setPictures((p) => [...p, ...kept]); setMode("ai"); composer.current?.focus(); } catch (err) { toast(plain(err)); } }
+        const shown = [...e.dataTransfer.files].filter(isPicture);
+        if (shown.length) void addPictures(shown);
         if ([...e.dataTransfer.files].every(isPicture)) return;
         const paths = [...e.dataTransfer.files].filter((f) => !isPicture(f)).map((f) => lathe.pathFor(f)).filter(Boolean);
         const docs = paths.filter((p) => NOTEBOOK.test(p)), data = paths.filter((p) => !NOTEBOOK.test(p));
@@ -304,7 +314,7 @@ export function App() {
               thread: s.workspace.active, print: printTheme(s), toArticle: (md) => void lathe.addToArticle(md), names, go, openNotebook: () => void openNotebook(), suggest, paper: () => openForm("pdf"), showModels: () => openPane({ kind: "models", start: null }),
               showMap: () => openPane({ kind: "map" }), showEnv: () => openEnv("python"), showArticle: () => openPane({ kind: "article" }), showDashboard: () => openPane({ kind: "dashboard" }), showProjectNotes: () => openPane({ kind: "projectNotes" }), openStep: (id) => openPane({ kind: "step", id }), beside: panel.open && panel.at?.startsWith("step:") ? panel.at.slice(5) : undefined, showTable: openTable, addDb: () => setDialog("db"),
             }} />
-            <Composer files={files} setFiles={setFiles} pictures={pictures} setPictures={setPictures} privacy={() => openSettings("privacy")} openNotebook={() => void openNotebook()} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
+            <Composer key={"composer:" + threadKey} add={addPictures} files={files} setFiles={setFiles} pictures={pictures} setPictures={setPictures} privacy={() => openSettings("privacy")} openNotebook={() => void openNotebook()} paper={() => openForm("pdf")} s={s} mode={mode} setMode={setMode} draft={draft} setDraft={setDraft} inputRef={composer} />
             {fresh && <Start s={s} suggest={suggest} openNotebook={() => void openNotebook()} addDb={() => setDialog("db")} />}
           </main>}
         </div>
