@@ -455,6 +455,12 @@ function Proposal({ step, ask }: { step: Step; ask: State["settings"]["ask"] }) 
 const effortNames: Record<string, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra", persistent: "Persistent" };
 const fallbackEffort = ["low", "medium", "high", "xhigh", "max"];
 
+const commands: Pick[] = [
+  { insert: "/search ", name: "/search", detail: "Search the web" },
+  { insert: "/paper", name: "/paper", detail: "Build a PDF from the current results" },
+  ...(["sql", "python", "r"] as const).map(lang => ({ insert: lang, name: "/" + lang, detail: "Write " + LANG[lang] + " code" })),
+];
+
 export function Composer({ add, s, privacy, openNotebook, paper, mode, setMode, draft, setDraft, inputRef, pictures, setPictures, files, setFiles }: {
   add: (files: File[]) => void;
   files: Attached[]; setFiles: (f: (p: Attached[]) => Attached[]) => void;
@@ -477,13 +483,18 @@ export function Composer({ add, s, privacy, openNotebook, paper, mode, setMode, 
   const setEffort = (level: string) => lathe.settings({ efforts: { ...efforts, [model]: level } });
   const [mention, setMention] = useState<{ from: number; q: string } | null>(null); // an @ being typed
   const [at, setAt] = useState(0);
-  const options = !mention ? [] : match([
+  const [slash, setSlash] = useState(false);
+  const history = useRef<string[]>([]);
+  const historyIndex = useRef(-1);
+  const options = slash && draft.startsWith("/") && mode === "ai" ? commands.filter(c => c.name.startsWith(draft.toLowerCase())) : !mention ? [] : match([
     ...Object.values(s.tables).reverse().map((t) => ({ insert: t.name, name: t.name, detail: `table, ${num(t.rows)} × ${t.cols}` })),
     ...s.items.flatMap((i) => (i.kind === "step" ? [s.steps[i.id]] : [])).reverse().map((x) => ({ insert: `step ${x.n} (${x.title})`, name: `Step ${x.n}`, detail: x.title })),
     ...s.project.files.map((f) => ({ insert: f.name, name: f.name.replace(/^data\//, ""), detail: "file" })),
     ...s.workspace.connections.flatMap((c) => c.tables.map((t) => { const name = `${c.name}.${t.schema === "main" ? "" : t.schema + "."}${t.name}`; return { insert: name, name, detail: c.kind }; })),
   ], mention.q);
   const type = (el: HTMLTextAreaElement) => {
+    historyIndex.current = -1;
+    setSlash(/^\/[a-z]*$/i.test(el.value) && el.value !== "/paper");
     setDraft(el.value);
     const open = mode === "ai" ? /(?:^|\s)@([\w./ -]{0,40})$/.exec(el.value.slice(0, el.selectionStart)) : null;
     setMention(open ? { from: el.selectionStart - open[1].length - 1, q: open[1] } : null); setAt(0);
@@ -491,7 +502,16 @@ export function Composer({ add, s, privacy, openNotebook, paper, mode, setMode, 
   const file = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
   const choose = (o: Pick) => {
-    const el = inputRef.current!, head = draft.slice(0, mention!.from) + o.insert + " ";
+    if (!mention) {
+      setSlash(false);
+      if (o.insert === "python" || o.insert === "r" || o.insert === "sql") {
+        setMode(o.insert);
+        setDraft("");
+      } else setDraft(o.insert);
+      inputRef.current?.focus();
+      return;
+    }
+    const el = inputRef.current!, head = draft.slice(0, mention.from) + o.insert + " ";
     caret.current = head.length;
     setDraft(head + draft.slice(el.selectionStart).replace(/^ /, "")); setMention(null);
   };
@@ -524,7 +544,7 @@ export function Composer({ add, s, privacy, openNotebook, paper, mode, setMode, 
   };
   const back = (q: Queued) => { void lathe.unqueue(q.id); if (q.pictures) setPictures((p) => [...q.pictures!, ...p]); if (q.files) setFiles((f) => attach(q.files!, f)); const t = draft.trim() ? `${q.text}\n${draft}` : q.text; caret.current = t.length; setDraft(t); };
   const placeholder = mode === "ai"
-    ? working ? (waiting ? "Say what to do instead, or run the step above" : "Write what to do next. Esc stops the AI") : s.items.length ? "Ask a follow-up. @ points at a table, step or file" : "Ask about your data. @ points at a table or file"
+    ? working ? (waiting ? "Say what to do instead, or run the step above" : "Write what to do next. Esc stops the AI") : s.items.length ? "Ask a follow-up. Type @ for context or / for commands" : "Ask about your data. Type @ for data or / for commands"
     : `Write ${LANG[mode]} · ${keys("⌘↵")} runs it in this thread`;
   return (
     <div className="composer-wrap">
@@ -543,10 +563,6 @@ export function Composer({ add, s, privacy, openNotebook, paper, mode, setMode, 
       </div>}
       {waiting?.kind === "step" && <Proposal key={waiting.id} step={s.steps[waiting.id]} ask={s.settings.ask} />}
       <div className={`composer ${mode !== "ai" ? "code-mode" : ""}`}>
-        {mode === "ai" && draft.startsWith("/") && "/paper".startsWith(draft) &&
-          <button className="slash-paper" onClick={() => { setDraft("/paper"); inputRef.current?.focus(); }}>
-            <Icon.doc /><b>/paper</b> Build a PDF from the current results
-          </button>}
         <Picks options={options} at={at} choose={choose} above />
         {pictures.length > 0 && mode === "ai" && <div className="pics">{pictures.map((p, i) => <span key={p}><img src={fileUrl(p)} alt={`Picture ${i + 1} to send`} /><button aria-label={`Remove picture ${i + 1}`} onClick={() => setPictures((all) => all.filter((x) => x !== p))}><Icon.x /></button></span>)}</div>}
         {files.length > 0 && mode === "ai" && <Files files={files} remove={(f) => setFiles((all) => all.filter((x) => x !== f))} />}
@@ -566,8 +582,10 @@ export function Composer({ add, s, privacy, openNotebook, paper, mode, setMode, 
             {(["sql", "r", "python"] as const).map(lang =>
               <button className="m-i" key={lang} onClick={() => { close(); setMode(lang); inputRef.current?.focus(); }}>{LANG[lang]}</button>)}
           </>}</Menu>
-          <textarea ref={inputRef} value={draft} placeholder={placeholder} spellCheck={mode === "ai"}
-          onChange={(e) => type(e.currentTarget)} onBlur={() => setMention(null)}
+          <textarea ref={inputRef} aria-label={mode === "ai" ? "Message" : LANG[mode] + " code"}
+          aria-autocomplete="list" aria-controls={options.length ? "composer-picks" : undefined}
+          aria-activedescendant={options[at] ? "composer-pick-" + at : undefined} value={draft} placeholder={placeholder} spellCheck={mode === "ai"}
+          onChange={(e) => type(e.currentTarget)} onBlur={() => { setMention(null); setSlash(false); }}
           onPaste={(e) => { const files = [...e.clipboardData.files].filter(isPicture); if (files.length && mode === "ai") { e.preventDefault(); add(files); } }}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing) return;
@@ -584,14 +602,28 @@ export function Composer({ add, s, privacy, openNotebook, paper, mode, setMode, 
             }
             if (options.length) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); setAt((at + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length); return; }
-              if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); choose(options[at]); return; }
-              if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setMention(null); return; }
+              if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); choose(options[at] ?? options[0]); return; }
+              if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setSlash(false); setMention(null); return; }
             }
-            // As in a shell: up, in an empty box, brings back the last question to change and ask again.
-            const last = s.queue.at(-1);
-            if (e.key === "ArrowUp" && !draft && mode === "ai" && last) { e.preventDefault(); back(last); return; }
-            const asked = s.items.findLast((i) => i.kind === "you");
-            if (e.key === "ArrowUp" && !draft && mode === "ai" && asked?.kind === "you") { e.preventDefault(); caret.current = asked.text.length; setDraft(asked.text); return; }
+            // Start in an empty box. Editing a recalled question resumes normal cursor movement.
+            if (mode === "ai" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+              const up = e.key === "ArrowUp";
+              const last = s.queue.at(-1);
+              if (up && !draft && last) { e.preventDefault(); back(last); return; }
+              if (up && !draft) {
+                history.current = s.items.flatMap(item => item.kind === "you" ? [item.text] : []).reverse();
+                historyIndex.current = -1;
+              }
+              const i = historyIndex.current;
+              if ((up && !draft && history.current.length) || (i >= 0 && draft === history.current[i])) {
+                e.preventDefault();
+                historyIndex.current = Math.min(history.current.length - 1, i + (up ? 1 : -1));
+                const text = history.current[historyIndex.current] ?? "";
+                caret.current = text.length;
+                setDraft(text);
+                return;
+              }
+            }
             if (!e.nativeEvent.isComposing && e.key === "Enter" && (mode === "ai" ? !e.shiftKey : modKey(e))) { e.preventDefault(); send(); }
           }} />
           {mode === "ai" && working && !draft.trim()
