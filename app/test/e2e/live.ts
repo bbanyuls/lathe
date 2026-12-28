@@ -90,6 +90,13 @@ ok("what it had written stays", (await L("state")).items.at(-1).text?.startsWith
 ok("after a stop, what was waiting isn't sent", (await queued()) === Q.third && (await w.locator(".queue p").innerText()).startsWith("Not sent")); await shot("3-stopped");
 await w.waitForTimeout(600); await app.close(); ({ app, w } = await start());
 ok("and is still there after closing the app", (await queued()) === Q.third);
+await box().fill("Unrelated draft");
+await w.getByRole("button", { name: "Edit this message" }).click();
+ok("editing never combines two drafts", await box().inputValue() === "Unrelated draft" && await queued() === Q.third);
+await w.locator('.queued [title="Remove"]').click({ timeout: 1500 });
+await w.getByRole("button", { name: "Undo", exact: true }).click({ timeout: 3000 });
+ok("undo restores the stopped message without sending it", await queue(Q.third) && await box().inputValue() === "Unrelated draft" && (await L("state")).agent.status === "idle");
+await box().fill("");
 await w.locator('.queued [title="Remove"]').click();
 
 // The tables of a reopened thread.

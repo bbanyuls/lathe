@@ -7,7 +7,7 @@ Everything the app can do, grouped by what you're trying to get done. New here? 
 ## Asking and answering
 
 - **A conversation.** You ask in plain words. The AI says what it is about to do, folds its working steps into one line, shows the results that matter, and answers. Every step is still there: click it for its SQL, R or Python code. Code you write yourself reads as your message, with its result as the reply.
-- **No waiting.** Answers appear as they are written. Messages you send meanwhile wait above the message box and go next, in order. Use the arrows to reorder them while the current answer continues. You can also edit, remove or send one at once.
+- **No waiting.** Answers appear as they are written. Messages you send meanwhile wait above the message box and go next, in order. Use the arrows to reorder them while the current answer continues. Use an empty chat box to edit a queued message. You can also send one immediately or remove it. Choose **Undo** in the notification to put a removed message back in the queue.
 - **Code that works.** When the AI's code fails, it corrects it in place and you see the version that runs; the attempts are kept in the step's details. **Fix it** does the same for your own code, and shows what changed before it runs.
 - **Point at things.** Type `@` in the message box to name a table, a step, a file or a database table. In an empty box, ↑ takes back the last queued message for editing. With no queue, use ↑ and ↓ to browse past questions. ⌘F finds words in the thread.
 - **Commands.** Type `/` to see shortcuts. Select one with the arrow keys and press Tab or Enter. Use `/search` for a web search, `/paper` for a PDF, or `/sql`, `/python` and `/r` to write code. Selecting a command alone runs nothing.

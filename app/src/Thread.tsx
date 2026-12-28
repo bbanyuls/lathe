@@ -547,7 +547,24 @@ export function Composer({ add, s, privacy, openNotebook, paper, mode, setMode, 
     } catch (e) { toast(plain(e)); }
     inputRef.current?.focus();
   };
-  const back = (q: Queued) => { void lathe.unqueue(q.id); if (q.pictures) setPictures((p) => [...q.pictures!, ...p]); if (q.files) setFiles((f) => attach(q.files!, f)); const t = draft.trim() ? `${q.text}\n${draft}` : q.text; caret.current = t.length; setDraft(t); };
+  const back = (q: Queued) => {
+    if (mode !== "ai" || draft || pictures.length || files.length) {
+      toast("Use an empty chat box to edit a queued message");
+      inputRef.current?.focus();
+      return;
+    }
+    void lathe.unqueue(q.id);
+    setPictures(() => q.pictures ?? []);
+    setFiles(() => q.files ?? []);
+    caret.current = q.text.length;
+    setDraft(q.text);
+  };
+  const removeQueued = async (id: string) => {
+    if (!await lathe.unqueue(id, true)) return;
+    toast("Message removed from queue", { label: "Undo", run: async () => {
+      if (!await lathe.restoreQueued(id)) toast("Couldn’t restore the message in this thread");
+    } });
+  };
   const placeholder = mode === "ai"
     ? working ? (waiting ? "Say what to do instead, or run the step above" : "Write what to do next. Esc stops the AI") : s.items.length ? "Ask a follow-up. Type @ for context or / for commands" : "Ask about your data. Type @ for data or / for commands"
     : `Write ${LANG[mode]} · ${keys("⌘↵")} runs it in this thread`;
@@ -563,7 +580,7 @@ export function Composer({ add, s, privacy, openNotebook, paper, mode, setMode, 
           </>}
           <button className="link-b" title={working ? "Stop what it’s doing and send this" : undefined} onClick={() => lathe.sendNow(q.id)}>Send now</button>
           <button className="icon-btn" title="Edit" aria-label="Edit this message" onClick={() => back(q)}><Icon.pencil /></button>
-          <button className="icon-btn" title="Remove" aria-label="Remove this message" onClick={() => lathe.unqueue(q.id)}><Icon.x /></button>
+          <button className="icon-btn" title="Remove" aria-label="Remove this message" onClick={() => removeQueued(q.id)}><Icon.x /></button>
         </div>)}
       </div>}
       {waiting?.kind === "step" && <Proposal key={waiting.id} step={s.steps[waiting.id]} ask={s.settings.ask} />}
