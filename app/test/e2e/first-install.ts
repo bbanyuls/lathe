@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, existsSync, rmSync } from "node:fs";
 import path from "node:path";
-import { APP, ELECTRON, S, _electron, until } from "../lib.ts";
+import { APP, ELECTRON, MOD, S, _electron, until } from "../lib.ts";
 
 mkdirSync(S, { recursive: true });
 const home = mkdtempSync(path.join(S, "first-install-"));
@@ -25,7 +25,12 @@ for (const fresh of [true, false]) {
     assert.ok(existsSync(path.join(project, "uv.lock")));
     if (fresh && s.kernels.r.problem) await w.getByRole("button", { name: s.kernels.r.missing?.length ? "Install jsonlite" : "Get R" }).waitFor();
     const count = s.items.length;
-    await w.evaluate(() => (window as any).lathe.runCode("python", "import pandas, matplotlib, pyarrow, duckdb\nprint(duckdb.sql('select 6 * 7').fetchall()[0][0])"));
+    const message = w.getByRole("textbox", { name: "Message", exact: true });
+    await message.fill("/py");
+    await message.press("Tab");
+    const code = w.getByRole("textbox", { name: "Python code", exact: true });
+    await code.fill("import pandas, matplotlib, pyarrow, duckdb\nprint(duckdb.sql('select 6 * 7').fetchall()[0][0])");
+    await code.press(MOD + "+Enter");
     await until(w, state => state.items.length > count && ["done", "error"].includes(state.steps[state.items.at(-1)?.id]?.status));
     const step = await w.evaluate(async () => { const state = await (window as any).lathe.state(); return state.steps[state.items.at(-1).id]; });
     assert.equal(step.stdout.trim(), "42", step.error);
