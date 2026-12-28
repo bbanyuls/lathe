@@ -530,8 +530,12 @@ export function Composer({ s, privacy, openNotebook, paper, mode, setMode, draft
     <div className="composer-wrap">
       {s.queue.length > 0 && <div className="queue" role="group" aria-label={working ? "Sent next" : "Not sent"}>
         {!working && <p>Not sent, because the AI stopped before it got here.</p>}
-        {s.queue.map((q) => <div className="queued" key={q.id}>
+        {s.queue.map((q, index) => <div className="queued" key={q.id}>
           <span className="ell" title={q.text}>{q.text}</span>
+          {s.queue.length > 1 && <>
+            <button className="icon-btn" title="Move up" aria-label="Move up" disabled={!index} onClick={() => lathe.moveQueued(q.id, -1)}><Icon.down style={{ transform: "rotate(180deg)" }} /></button>
+            <button className="icon-btn" title="Move down" aria-label="Move down" disabled={index === s.queue.length - 1} onClick={() => lathe.moveQueued(q.id, 1)}><Icon.down /></button>
+          </>}
           <button className="link-b" title={working ? "Stop what it’s doing and send this" : undefined} onClick={() => lathe.sendNow(q.id)}>Send now</button>
           <button className="icon-btn" title="Edit" aria-label="Edit this message" onClick={() => back(q)}><Icon.pencil /></button>
           <button className="icon-btn" title="Remove" aria-label="Remove this message" onClick={() => lathe.unqueue(q.id)}><Icon.x /></button>

@@ -976,6 +976,15 @@ ${isCodex(model) ? "- Use read_page to read a public HTTPS link the user supplie
     this.changed();
   }
 
+  moveQueued(id: string, direction: -1 | 1) {
+    const queue = this.state.queue;
+    const i = queue.findIndex(q => q.id === id);
+    const j = i + direction;
+    if (this.jump || i < 0 || !queue[j] || Math.abs(direction) !== 1) return;
+    [queue[i], queue[j]] = [queue[j], queue[i]];
+    this.changed();
+  }
+
   unqueue(id: string) { this.state.queue = this.state.queue.filter((q) => q.id !== id); this.changed(); }
 
   private jump = false; // stopped only to send the next message

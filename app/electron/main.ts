@@ -100,6 +100,7 @@ handle("askAgain", (n: number, text: string) => {
 handle("articleSources", () => need().articleSources());
 handle("ask", (text: string, pictures?: string[], files?: Attached[]) => thread().ask(text, titleNow(), undefined, pictures, files));
 handle("keepPicture", (data: Uint8Array, kind: "png" | "jpg") => thread().keepPicture(data, kind));
+handle("moveQueued", (id: string, direction: -1 | 1) => thread().moveQueued(id, direction));
 handle("unqueue", (id: string) => thread().unqueue(id));
 handle("sendNow", (id: string) => thread().sendNow(id, titleNow()));
 handle("fix", (id: string) => thread().fix(id, titleNow()));

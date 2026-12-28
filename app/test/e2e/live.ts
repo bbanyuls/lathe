@@ -54,6 +54,10 @@ await w.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".answe
 ok("the answer shows while it's written", !(await L("state")).items.at(-1).text?.startsWith("The East"));
 await send(Q.then); await send("Something I don't need"); await send(Q.third);
 ok("messages written meanwhile wait, in order", await queue([Q.then, "Something I don't need", Q.third].join(" | ")) && (await said()).length === 1);
+await w.locator('.queued [title="Move up"]').last().click();
+ok("move up keeps the current answer running", await queue([Q.then, Q.third, "Something I don't need"].join(" | ")) && (await said()).length === 1);
+await w.locator('.queued [title="Move down"]').nth(1).click();
+ok("move down restores the order", await queue([Q.then, "Something I don't need", Q.third].join(" | ")));
 await shot("1-writing-and-queue");
 await w.locator(".queued", { hasText: "don't need" }).locator('[title="Remove"]').click(); await queue([Q.then, Q.third].join(" | "));
 await box().press("ArrowUp"); ok("↑ takes the last one back to edit", await queue(Q.then) && (await box().inputValue()) === Q.third);
