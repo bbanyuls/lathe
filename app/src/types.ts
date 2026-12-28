@@ -310,7 +310,9 @@ export type Api = {
   articleSources(): Promise<ArticleSource[]>; // every number the project's steps produced
   ask(text: string, pictures?: string[], files?: Attached[]): Promise<void>; // while the AI works, the message waits its turn
   keepPicture(data: Uint8Array, kind: "png" | "jpg"): Promise<string>; // where it is
-  unqueue(id: string): Promise<void>;
+  moveQueued(id: string, direction: -1 | 1): Promise<void>;
+  unqueue(id: string, undoable?: boolean): Promise<boolean>;
+  restoreQueued(id: string): Promise<boolean>;
   sendNow(id: string): Promise<void>; // stops what the AI is doing and sends this one
   stop(): Promise<void>;
   decide(id: string, choice: "run" | "allow" | "skip" | "change", text?: string): Promise<void>;

@@ -12,7 +12,7 @@ import type { Runtime } from "./env.js";
 import { risks, type Risk } from "../src/risk.js";
 import { Kernel, type Lang, type RunReply, type RawBlock } from "./kernel.js";
 import { CHECKS, notes } from "../src/projectNotes.js";
-import type { Attached, Chart, Connection, ChartColumn, ChartSpec, Fact, Block, Trial, Live, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, Pin, Place, Spent, View } from "../src/types.js";
+import type { Queued, Attached, Chart, Connection, ChartColumn, ChartSpec, Fact, Block, Trial, Live, State, Step, StepLang, Settings, DbKind, DbTable, Grid, PlotTheme, Profile, ColumnProfile, Item, Design, Holds, Pin, Place, Spent, View } from "../src/types.js";
 import { readThread } from "./saved.js";
 import { toQuarto } from "./script.js";
 import { toLatex, compile, table, modelsTable, estimatesTable } from "./paper.js";
@@ -976,7 +976,40 @@ ${isCodex(model) ? "- Use read_page to read a public HTTPS link the user supplie
     this.changed();
   }
 
-  unqueue(id: string) { this.state.queue = this.state.queue.filter((q) => q.id !== id); this.changed(); }
+  moveQueued(id: string, direction: -1 | 1) {
+    const queue = this.state.queue;
+    const i = queue.findIndex(q => q.id === id);
+    const j = i + direction;
+    if (this.jump || i < 0 || !queue[j] || Math.abs(direction) !== 1) return;
+    [queue[i], queue[j]] = [queue[j], queue[i]];
+    this.changed();
+  }
+
+  // Only the two most recent notifications can still offer Undo. Keep their contents in this session.
+  private removed: { message: Queued; before?: string }[] = [];
+  unqueue(id: string, undoable = false) {
+    const queue = this.state.queue;
+    const index = queue.findIndex(q => q.id === id);
+    if (index < 0 || (this.jump && !index)) return false;
+    const [message] = queue.splice(index, 1);
+    if (undoable) {
+      this.removed.unshift({ message, before: queue[index]?.id });
+      this.removed.length = Math.min(this.removed.length, 2);
+    }
+    this.changed();
+    return true;
+  }
+
+  restoreQueued(id: string) {
+    const index = this.removed.findIndex(x => x.message.id === id);
+    if (index < 0) return false;
+    const [{ message, before }] = this.removed.splice(index, 1);
+    const queue = this.state.queue;
+    const next = queue.findIndex(q => q.id === before);
+    queue.splice(next < 0 ? queue.length : Math.max(next, this.jump ? 1 : 0), 0, message);
+    this.changed();
+    return true;
+  }
 
   private jump = false; // stopped only to send the next message
   async sendNow(id: string, title: () => string) {

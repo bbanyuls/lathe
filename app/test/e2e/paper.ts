@@ -84,7 +84,7 @@ await shot("paper-3-models");
 // The local shortcut builds a separate snapshot without asking a model or replaying code.
 const before = await w.evaluate(() => (window as any).lathe.state());
 await w.fill(".composer textarea", "/pa");
-await w.click(".slash-paper", { timeout: 5000 });
+await w.getByRole("option", { name: /\/paper/ }).click({ timeout: 5000 });
 await w.keyboard.press("Enter");
 await w.waitForSelector(".pdf-pages canvas", { timeout: 30000 });
 const after = await w.evaluate(() => (window as any).lathe.state());

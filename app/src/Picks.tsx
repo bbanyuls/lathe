@@ -8,7 +8,7 @@ export function match(all: Pick[], q: string, most = 7): Pick[] {
 }
 
 export function Picks({ options, at, choose, above }: { options: Pick[]; at: number; choose: (o: Pick) => void; above?: boolean }) {
-  return options.length === 0 ? null : <div className={`link-menu ${above ? "above" : ""}`} role="listbox">{options.map((o, i) => (
-    <button key={o.insert + i} role="option" aria-selected={i === at} className={i === at ? "on" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(o)}><b>{o.name}</b><span className="ell">{o.detail}</span></button>
+  return options.length === 0 ? null : <div className={`link-menu ${above ? "above" : ""}`} id={above ? "composer-picks" : undefined} role="listbox">{options.map((o, i) => (
+    <button id={above ? "composer-pick-" + i : undefined} key={o.insert + i} role="option" aria-selected={i === at} className={i === at ? "on" : ""} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(o)}><b>{o.name}</b><span className="ell">{o.detail}</span></button>
   ))}</div>;
 }

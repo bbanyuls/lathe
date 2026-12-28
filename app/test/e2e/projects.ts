@@ -54,8 +54,11 @@ try {
   await w.waitForSelector(".welcome", { timeout: 10000 });
   ok("new thread in housing-2026", (await w.locator(".tb-thread").innerText()).includes("New thread"));
   await w.locator(".composer textarea").fill("Unsent housing question");
+  await w.locator('.composer input[type=file]').setInputFiles(APP + "/build/icon.png");
+  await w.locator(".composer .pics img").waitFor();
   await w.locator(".proj-open", { hasText: "growth-panel" }).click();
   await w.waitForSelector(".proj.here >> text=growth-panel");
+  ok("picture stays in housing", await w.locator(".composer .pics img").count() === 0);
   ok("draft stays in housing", await w.locator(".composer textarea").inputValue() === "");
   await w.keyboard.press(`${MOD}+Shift+p`);
   await w.waitForSelector(".switcher");
@@ -65,6 +68,7 @@ try {
   await w.fill(".switcher input", "housing");
   await w.keyboard.press("Enter");
   await w.waitForSelector(".proj.here >> text=housing-2026");
+  ok("return restores unsent picture", await w.locator(".composer .pics img").count() === 1);
   ok("return restores unsent question", await w.locator(".composer textarea").inputValue() === "Unsent housing question");
   await w.click(".crumb");
   await w.keyboard.press("Enter");

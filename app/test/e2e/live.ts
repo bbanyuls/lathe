@@ -54,6 +54,10 @@ await w.waitForFunction(() => [...document.querySelectorAll<HTMLElement>(".answe
 ok("the answer shows while it's written", !(await L("state")).items.at(-1).text?.startsWith("The East"));
 await send(Q.then); await send("Something I don't need"); await send(Q.third);
 ok("messages written meanwhile wait, in order", await queue([Q.then, "Something I don't need", Q.third].join(" | ")) && (await said()).length === 1);
+await w.locator('.queued [title="Move up"]').last().click();
+ok("move up keeps the current answer running", await queue([Q.then, Q.third, "Something I don't need"].join(" | ")) && (await said()).length === 1);
+await w.locator('.queued [title="Move down"]').nth(1).click();
+ok("move down restores the order", await queue([Q.then, "Something I don't need", Q.third].join(" | ")));
 await shot("1-writing-and-queue");
 await w.locator(".queued", { hasText: "don't need" }).locator('[title="Remove"]').click(); await queue([Q.then, Q.third].join(" | "));
 await box().press("ArrowUp"); ok("↑ takes the last one back to edit", await queue(Q.then) && (await box().inputValue()) === Q.third);
@@ -63,6 +67,22 @@ const seen: string[] = await w.evaluate(() => (window as any).seen);
 ok("nothing said shows twice or disappears", seen.every((x, i) => { const p = x.split("¶").filter(Boolean); return new Set(p.map((t) => t.slice(0, 24))).size === p.length && (!i || p.length >= seen[i - 1].split("¶").filter(Boolean).length); }));
 ok("it was written bit by bit: " + seen.length, seen.length > 25);
 await w.waitForTimeout(300); await shot("2-done");
+await box().press("ArrowUp"); await box().press("ArrowUp");
+ok("browse earlier questions", await box().inputValue() === Q.then);
+await box().press("ArrowDown"); await box().press("ArrowDown");
+ok("return to an empty composer", await box().inputValue() === "");
+await box().fill("/");
+await w.locator(".composer .link-menu").waitFor({ timeout: 3000 });
+await shot("commands");
+await box().press("Escape");
+ok("dismiss commands without losing text", await box().inputValue() === "/" && !await w.locator(".composer .link-menu").count());
+await box().fill("/se"); await box().press("Tab");
+ok("complete a search without sending", await box().inputValue() === "/search " && (await said()).length === 3);
+await box().press("Enter");
+ok("an empty web search stays in the composer", await box().inputValue() === "/search " && (await said()).length === 3);
+await box().fill("/py"); await box().press("Enter");
+ok("switch to Python without running anything", await w.locator(".mode-off").innerText() === "Python" && await box().inputValue() === "");
+await w.locator(".mode-off").click();
 
 await send(Q.slow); await send(Q.third); await w.waitForFunction(() => document.querySelector(".answer[aria-busy]")); await w.keyboard.press("Escape");
 await until(w, (s) => s.agent.status === "idle");
@@ -70,6 +90,13 @@ ok("what it had written stays", (await L("state")).items.at(-1).text?.startsWith
 ok("after a stop, what was waiting isn't sent", (await queued()) === Q.third && (await w.locator(".queue p").innerText()).startsWith("Not sent")); await shot("3-stopped");
 await w.waitForTimeout(600); await app.close(); ({ app, w } = await start());
 ok("and is still there after closing the app", (await queued()) === Q.third);
+await box().fill("Unrelated draft");
+await w.getByRole("button", { name: "Edit this message" }).click();
+ok("editing never combines two drafts", await box().inputValue() === "Unrelated draft" && await queued() === Q.third);
+await w.locator('.queued [title="Remove"]').click({ timeout: 1500 });
+await w.getByRole("button", { name: "Undo", exact: true }).click({ timeout: 3000 });
+ok("undo restores the stopped message without sending it", await queue(Q.third) && await box().inputValue() === "Unrelated draft" && (await L("state")).agent.status === "idle");
+await box().fill("");
 await w.locator('.queued [title="Remove"]').click();
 
 // The tables of a reopened thread.
