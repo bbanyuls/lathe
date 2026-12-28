@@ -11,6 +11,15 @@ export default {
   directories: { output: "release", buildResources: "build" },
   files: ["dist/**", "dist-electron/**", "kernels/**", "demo/**", "package.json", "!**/__pycache__/**", "!node_modules/@anthropic-ai/claude-agent-sdk-*/**"],
   mac: { target: [{ target: "dmg", arch: ["arm64", "x64"] }, { target: "zip", arch: ["arm64", "x64"] }], icon: "build/icon.icns", category: "public.app-category.developer-tools", ...(signed ? {} : { identity: "-", hardenedRuntime: false }) },
+  dmg: {
+    title: "Lathe",
+    background: "build/background.png",
+    iconSize: 106, iconTextSize: 14,
+    contents: [
+      { x: 163, y: 139, type: "file" },
+      { x: 477, y: 139, type: "link", path: "/Applications" },
+    ],
+  },
   win: {
     target: [{ target: "nsis", arch: ["x64"] }], icon: "build/icon.ico",
     ...(azure ? { azureSignOptions: {

@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Schibsted; src: url(../../site/fonts/schibsted.woff2) }
+  body { margin: 0; background: #f9f8f5; color: #242236; font-family: Schibsted, sans-serif; text-align: center }
+  h1 { margin: 0; padding-top: 32px; font-size: 24px; letter-spacing: -.8px; font-weight: 600 }
+  svg { position: absolute; inset: 0 }
+</style>
+<h1>Drag Lathe to Applications</h1>
+<svg width="640" height="400" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M277 139H363M350 126L363 139L350 152" stroke="#7663d7" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <g id="ridges" stroke-width="1.1"></g>
+</svg>
+<script>
+  // Each line is a cross section through the same rolling surface.
+  const ridges = document.querySelector("#ridges");
+  for (let i = 0; i < 54; i++) {
+    const path = document.createElementNS(ridges.namespaceURI, "path");
+    const t = i / 53;
+    const points = [];
+    for (let x = -2; x <= 642; x += 2) {
+      const u = x / 640;
+      const y = 298 + 157*t + 26*Math.sin(7*u - 1.2 + 3*t) + 13*Math.sin(13*u - 2 - 5*t) - 48*Math.exp(-(((u-.85+.45*t)/.14)**2));
+      points.push(x + "," + y);
+    }
+    path.setAttribute("d", "M" + points.join("L"));
+    path.setAttribute("stroke", "hsl(249 65% " + (81 - 39*t) + "%)");
+    ridges.append(path);
+  }
+</script>
