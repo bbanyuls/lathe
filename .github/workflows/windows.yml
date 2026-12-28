@@ -45,6 +45,16 @@ jobs:
       - run: npx tsc --noEmit -p .
       - run: npm run build
       - run: npm test
+      # Packed to prove that it works, not shared: the package holds Anthropic's SDK, which has its own terms.
+      - run: npm run installers
+      - name: Install through the Windows setup wizard
+        run: |
+          python -m pip install pywinauto==0.6.9
+          python test/windows-setup.py
+      - name: Start the packaged app without Python or uv on PATH
+        run: |
+          $env:LATHE_BINARY = (Resolve-Path "$env:LOCALAPPDATA/Programs/Lathe/Lathe.exe" -ErrorAction Stop).Path
+          node test/e2e/first-install.ts
       - name: Screenshots from the tests
         if: always()
         uses: actions/upload-artifact@v4
@@ -52,14 +62,3 @@ jobs:
           name: test-shots
           path: app/test/.out/shots
           retention-days: 7
-      # Packed to prove that it works, not shared: the package holds Anthropic's SDK, which has its own terms.
-      - run: npm run installers
-      - name: Install for the current account
-        run: |
-          $setup = Get-Item release/Lathe-*-x64.exe
-          $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S', '/currentuser' -PassThru -Wait
-          if ($process.ExitCode -ne 0) { throw "Setup failed with exit code $($process.ExitCode)" }
-      - name: Start the packaged app without Python or uv on PATH
-        run: |
-          $env:LATHE_BINARY = (Resolve-Path "$env:LOCALAPPDATA/Programs/Lathe/Lathe.exe" -ErrorAction Stop).Path
-          node test/e2e/first-install.ts
