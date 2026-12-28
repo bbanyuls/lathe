@@ -1,6 +1,6 @@
-// Run node build/installer.mts after changing installer.html.
+// Run node build/installer.mts after changing installer.html. Requires Chrome and Python with Pillow.
 // electron-builder combines these two sizes into one Retina TIFF.
-import { unlinkSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
 import { fileURLToPath } from "node:url";
@@ -19,9 +19,14 @@ try {
     const page = await browser.newPage({ viewport: { width, height } });
     await page.goto(new URL("installer.html#" + name.toLowerCase(), import.meta.url).href);
     const file = fileURLToPath(new URL("installer" + name + ".bmp", import.meta.url));
-    const png = file + ".png";
-    await page.screenshot({ path: png });
-    try { execFileSync("sips", ["-s", "format", "bmp", png, "--out", file]); }
-    finally { unlinkSync(png); }
+    // Encode a bottom-up 24-bit Windows bitmap. macOS sips writes a negative
+    // height, which leaves the NSIS welcome and finish pages blank.
+    const bitmap = execFileSync("python3", ["-c", `
+from io import BytesIO
+from PIL import Image
+import sys
+Image.open(BytesIO(sys.stdin.buffer.read())).convert("RGB").save(sys.stdout.buffer, "BMP")
+`], { input: await page.screenshot() });
+    writeFileSync(file, bitmap);
   }
 } finally { await browser.close(); }
