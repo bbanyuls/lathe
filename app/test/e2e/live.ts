@@ -78,6 +78,8 @@ await box().press("Escape");
 ok("dismiss commands without losing text", await box().inputValue() === "/" && !await w.locator(".composer .link-menu").count());
 await box().fill("/se"); await box().press("Tab");
 ok("complete a search without sending", await box().inputValue() === "/search " && (await said()).length === 3);
+await box().press("Enter");
+ok("an empty web search stays in the composer", await box().inputValue() === "/search " && (await said()).length === 3);
 await box().fill("/py"); await box().press("Enter");
 ok("switch to Python without running anything", await w.locator(".mode-off").innerText() === "Python" && await box().inputValue() === "");
 await w.locator(".mode-off").click();

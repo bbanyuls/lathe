@@ -522,6 +522,11 @@ export function Composer({ add, s, privacy, openNotebook, paper, mode, setMode, 
   const send = () => {
     const t = draft.trim();
     if (!t) return;
+    if (mode === "ai" && t.toLowerCase() === "/search") {
+      toast("Add a search query after /search");
+      inputRef.current?.focus();
+      return;
+    }
     if (mode === "ai" && t === "/paper") {
       if (s.paper.status === "building") { paper(); return; }
       if (!Object.values(s.steps).some(step => step.kept && step.status === "done")) {
