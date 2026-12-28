@@ -31,11 +31,15 @@ npm run installers        # what people download: .dmg and .zip on macOS, .exe o
 
 ## Release a version
 
-1. Raise `version` in `package.json` and merge it.
+1. Set the version with `npm version 1.0.0-beta.1 --no-git-tag-version` (substitute the next version) and merge both package files.
 2. Push a tag such as `v1.1.0`. The **Release** workflow packs macOS and Windows and leaves a draft on GitHub. Nobody sees a draft.
-3. Read it, write what changed, and publish. Open copies of Lathe look every hour and offer it at the foot of the sidebar.
+3. Check both disk images and the Windows installer on clean machines, review the release notes and confirm redistribution rights before publishing. The website lists a release only when all three installers are available. Open copies of Lathe look every hour and offer it at the foot of the sidebar.
 
-The packages hold Anthropic's Claude Agent SDK, which has [its own terms](https://code.claude.com/docs/en/legal-and-compliance). Check them before you publish one.
+The installers include the Claude Agent SDK JavaScript and exclude its optional native executables. Users install Claude Code separately and authenticate directly with the provider. Review [Anthropic’s conditions](https://code.claude.com/docs/en/legal-and-compliance) for running the unmodified binary and the SDK license separately.
+
+The release workflow requires signing and checks the signatures before uploading files. Local `npm run installers` builds can still be tested without certificates. For Windows configure Azure signing with the client, tenant, endpoint, account, profile and publisher secrets named in [the workflow](../.github/workflows/release.yml). Keep all credentials in GitHub Actions secrets.
+
+Run `node test/e2e/first-install.ts` after building to exercise the real uv and Python downloads with an empty profile. Set `LATHE_BINARY` to an absolute executable path to test a packaged build. This test needs internet access and checks the same query after restarting.
 
 Lathe can only see releases of a public repository. On macOS an app replaces itself only when it's signed, which needs a paid Apple Developer account: put the certificate in the `CSC_LINK` and `CSC_KEY_PASSWORD` secrets, and `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` for Apple's check. Without them **Download** opens the release page.
 

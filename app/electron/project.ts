@@ -7,6 +7,8 @@ import path from "node:path";
 import { nativeImage, safeStorage, shell } from "electron";
 import { NOT_DATA, Session, dataFiles, type AttachSpec, type DbHost } from "./session.js";
 import { readThread } from "./saved.js";
+import { RSCRIPT, rCandidates } from "./platform.js";
+import { ensureUv } from "./uv.js";
 import * as env from "./env.js";
 import { MAX_FACTS, tidy } from "../src/projectNotes.js";
 import type { Pin, Used, Article as Shown, ArticleEdit, ArticlePart, ArticleSource, Cover, Fact, Figure, EnvConfig, EnvJob, SavedTable, Connection, DbKind, DbTable, Item, Live, Model, NewConnection, Outline, Paper, PlotTheme, Settings, State, Step, ThreadMeta, ThreadSummary, Workspace } from "../src/types.js";
@@ -63,6 +65,13 @@ export class Project {
     this.lathe = path.join(dir, ".lathe");
     mkdirSync(path.join(this.lathe, "threads"), { recursive: true });
     this.meta = this.load();
+    // The official R installer may not add Rscript to PATH. Check again on reopen.
+    const config = this.envConfig;
+    if (config.r.path === RSCRIPT) {
+      const installed = rCandidates().filter(existsSync).sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+      config.r.path = installed[0] ?? RSCRIPT;
+    }
+    if (config.python.mode === "system" && !config.python.path) config.python = env.defaultEnv().python;
     if (startAt === "new") { this.newThread(); return; }
     const start = this.meta.threads.find((t) => t.id === (startAt ?? this.meta.active)) ?? this.meta.threads.sort((a, b) => b.updated - a.updated)[0];
     start ? this.open(start.id) : this.newThread();
@@ -602,6 +611,23 @@ export class Project {
   private restartAll(lang: "r" | "python") { for (const s of this.sessions.values()) s.restart(lang); }
 
   async interpreters(lang: "r" | "python") { return lang === "python" ? env.pythons() : env.rs(); }
+
+  async setupRuntime(lang: "python" | "r") {
+    const config = this.envConfig;
+    if (lang === "python") {
+      const current = config.python;
+      if (current.mode === "system" && ["pyproject.toml", "uv.lock", ".venv", ".python-version"].some(f => existsSync(path.join(this.dir, f)))) {
+        return { error: "This folder already has a Python environment. Choose it in Environment to keep its settings." };
+      }
+      const result = await this.runJob("python", "Preparing uv", async log => { await ensureUv(log); return { ok: true }; });
+      if (!result.ok) return { error: result.error };
+      return this.setEnv("python", current.mode === "uv" ? current : { mode: "uv", version: "3.13" });
+    }
+    const r = { ...config.r, mode: "project" as const };
+    const result = await this.runJob("r", "Installing jsonlite for this project", log => env.install("r", this.dir, { ...config, r }, ["jsonlite"], log));
+    if (!result.ok) return { error: result.error };
+    return this.setEnv("r", r);
+  }
 
   async setEnv(lang: "r" | "python", choice: EnvConfig["python"] | EnvConfig["r"]): Promise<{ error?: string }> {
     if (lang === "python") {

@@ -30,7 +30,7 @@ export class Kernel {
   parquet = false; // can read and write Parquet (pyarrow in Python, nanoparquet in R)
   missing: string[] = []; // packages the kernel itself needs and this environment lacks
   problem: string | null = null; // why it couldn't start
-  private proc!: ChildProcessWithoutNullStreams;
+  private proc?: ChildProcessWithoutNullStreams;
   private waiting = new Map<string, (reply: any) => void>();
   private ready!: Promise<void>;
   private started: () => void = () => {};
@@ -44,6 +44,13 @@ export class Kernel {
     const rt = this.runtime();
     const [cmd, file] = this.lang === "r" ? [rt.r, "kernel.R"] : [rt.python, "kernel.py"];
     this.status = "starting"; this.missing = []; this.problem = null;
+    if (!cmd) {
+      this.proc = undefined;
+      this.problem = "Python wasn't found";
+      this.status = "stopped";
+      this.ready = Promise.resolve();
+      return;
+    }
     const proc = spawn(cmd, [path.join(this.kernelsDir, file), this.work], { cwd: this.cwd, env: { ...process.env, ...utf8(process.env), ...rt.env, PYTHONUNBUFFERED: "1" } });
     this.proc = proc;
     // After a restart the old process still exits, maybe after the new one is ready: it must not touch the new one.
@@ -87,7 +94,7 @@ export class Kernel {
     const id = (msg.id as string) ?? `${this.lang}-${++this.count}`;
     return new Promise((resolve) => {
       this.waiting.set(id, resolve);
-      this.proc.stdin.write(JSON.stringify({ ...msg, id }) + "\n");
+      this.proc!.stdin.write(JSON.stringify({ ...msg, id }) + "\n");
     });
   }
 
@@ -106,10 +113,10 @@ export class Kernel {
     const old = this.proc, release = this.started;
     this.start();
     release(); // anyone still waiting for the old process to start waits for the new one instead (see send)
-    old.kill();
+    old?.kill();
     // Nothing the old process was asked will be answered now.
     for (const done of this.waiting.values()) done({ ok: false, error: `${this.lang === "r" ? "R" : "Python"} restarted before it finished.` });
     this.waiting.clear();
   }
-  stop() { this.proc.kill(); }
+  stop() { this.proc?.kill(); }
 }

@@ -23,6 +23,7 @@ try {
 <script defer src="growth.js"></script>
 <script defer src="survey.js"></script>
 <script defer src="page.js"></script>
+<script defer src="downloads.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -400,7 +401,7 @@ t.test(income ~ region,
 <section class="wrap faq" id="questions">
   <h2>Questions</h2>
   <div>
-  <details><summary>When can I try it?</summary><p>Now, if you’re happy to run it from source on macOS or Windows. The <a href="https://github.com/bbanyuls/lathe#run-it">steps are on GitHub</a>. There’s no installer yet.</p></details>
+  <details><summary>When can I try it?</summary><p id="try-lathe">Now, if you’re happy to run it from source on macOS or Windows. The <a href="https://github.com/bbanyuls/lathe#run-it">steps are on GitHub</a>. Check <a href="https://github.com/bbanyuls/lathe/releases">GitHub Releases</a> for installers.</p></details>
   <details><summary>Which AI does it use?</summary><p>Claude, through the Claude Code on your computer, with your own API key. Lathe sells no tokens and adds no charge.</p></details>
   <details><summary>Is it open source?</summary><p>Yes, under the MIT licence, so you can read it, change it and share your version. The toolkit it uses to talk to Claude belongs to Anthropic and has its own terms.</p></details>
   <details><summary>Can I write the code myself?</summary><p>Yes. Write a step in SQL, R or Python from the + menu, or change one the AI wrote.</p></details>
@@ -408,7 +409,7 @@ t.test(income ~ region,
   <details><summary>Where does the example data come from?</summary><p>Penn World Table 6.2, with 152 countries from 1970 to 2003. Growth is the constant yearly rate that takes a country from its first value to its last. The household survey is made up.</p><p>The airline passengers, the CO₂ record from Mauna Loa and the Palmer penguins come with R. The shop is made up.</p></details>
   </div>
 </section>
-<section class="tone night soon"><canvas class="ridges" aria-hidden="true"></canvas><div class="wrap"><img src="lathe.png" alt="" width="72" height="72"><h2>Open source, on your computer</h2><p>Run it from source on macOS or Windows.</p><div class="downloads"><a href="https://github.com/bbanyuls/lathe">See the code on GitHub <span aria-hidden="true">↗</span></a><a href="https://github.com/bbanyuls/lathe/blob/main/docs/guide.md">Read the guide <span aria-hidden="true">↗</span></a></div></div></section>
+<section class="tone night soon" id="download"><canvas class="ridges" aria-hidden="true"></canvas><div class="wrap"><img src="lathe.png" alt="" width="72" height="72"><h2>Open source, on your computer</h2><p>Run it from source on macOS or Windows.</p><div class="downloads" id="installers"></div><div class="downloads"><a href="https://github.com/bbanyuls/lathe">See the code on GitHub <span aria-hidden="true">↗</span></a><a href="https://github.com/bbanyuls/lathe/blob/main/docs/guide.md">Read the guide <span aria-hidden="true">↗</span></a></div></div></section>
 </main>
 <footer class="wrap"><p>Lathe is made by Bernard Banyuls. It isn’t made or endorsed by Anthropic.</p><p>Example data: Penn World Table 6.2, Heston, Summers and Aten, 2006. Penguins: Gorman, Williams and Fraser, 2014. CO₂: Keeling and Whorf, Scripps.</p></footer>
 <dialog class="viewer" aria-labelledby="picture-title">
